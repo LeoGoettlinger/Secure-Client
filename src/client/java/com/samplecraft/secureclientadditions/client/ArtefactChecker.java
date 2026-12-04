@@ -142,6 +142,16 @@ public final class ArtefactChecker {
 					|| entry.matchesName(stripVersion(stripFileName(artefact.name())))) {
 				return entry;
 			}
+
+			// The name of the file the artefact was loaded from is used as well, because the
+			// display name of a mod does not always match its file name.
+			String fileName = artefact.fileName();
+
+			if (!fileName.isEmpty() && (entry.matchesName(fileName)
+					|| entry.matchesName(stripFileName(fileName))
+					|| entry.matchesName(stripVersion(stripFileName(fileName))))) {
+				return entry;
+			}
 		}
 
 		return null;

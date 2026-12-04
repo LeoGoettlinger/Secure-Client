@@ -45,6 +45,10 @@ public final class InstalledArtefacts {
 			String sha256,
 			Path file
 	) {
+		/** The name of the file the artefact was loaded from. */
+		public String fileName() {
+			return file == null ? "" : file.getFileName().toString();
+		}
 	}
 
 	public enum Kind {
