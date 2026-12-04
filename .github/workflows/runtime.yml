@@ -232,6 +232,10 @@ jobs:
           check "/sc info <Spieler>" "the command /sc info is registered"
           check "/sc close <Spieler>" "the command /sc close is registered"
 
+          # The interesting lines are published as a notice so that they can be read
+          # through the GitHub API.
+          echo "::notice title=Server log::$(grep -E 'Secure Client|Mod pack|sc info|sc close|Done \(' "$LOG" | tr '\n' '|' | cut -c1-2000 | sed 's/%/%25/g')"
+
           if grep -q "Failed to load" "$LOG"; then
             echo "The server reported a loading error"
             FAILED=1
@@ -254,5 +258,185 @@ jobs:
         with:
           name: runtime-server-log
           path: server/server.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  client:
+    name: Fabric 26.3 client runtime test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      GAME_VERSION: "26.3"
+      LOADER_VERSION: "0.20.1"
+      FABRIC_API_VERSION: "0.168.0+26.3"
+      MOD_PACK_PORT: "8098"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build mod
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Install the software renderer
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa
+
+      - name: Download the Fabric client
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          mkdir -p client/mods
+
+          INSTALLERS=$(curl -sSL "https://meta.fabricmc.net/v2/versions/installer" 2>&1)
+
+          INSTALLER=$(printf '%s' "$INSTALLERS" | python3 -c "
+          import json, sys
+
+          try:
+              data = json.loads(sys.stdin.read())
+          except Exception:
+              print('')
+              raise SystemExit(0)
+
+          if isinstance(data, list) and data and isinstance(data[0], dict):
+              print(data[0].get('version', ''))
+          ")
+
+          echo "::notice title=Fabric installer::$INSTALLER"
+
+          if [ -z "$INSTALLER" ]; then
+            echo "No installer version was found"
+            exit 1
+          fi
+
+          URL="https://meta.fabricmc.net/v2/versions/loader/${GAME_VERSION}/${LOADER_VERSION}/${INSTALLER}/client/jar"
+          CODE=$(curl -sL -o fabric-client-launch.jar -w '%{http_code}' "$URL")
+
+          echo "::notice title=Fabric client::http=$CODE url=$URL"
+
+          if [ "$CODE" != "200" ]; then
+            exit 1
+          fi
+
+          curl -sfL -o "client/mods/fabric-api-${FABRIC_API_VERSION}.jar" \
+            "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/${FABRIC_API_VERSION}/fabric-api-${FABRIC_API_VERSION}.jar"
+
+          cp build/libs/secure-client-additions-*.jar client/mods/
+
+          ls -la client/mods
+
+      - name: Serve the mod pack
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cd src/test/resources/sc-modpack
+          nohup python3 -m http.server "${MOD_PACK_PORT}" --bind 127.0.0.1 > "$RUNNER_TEMP/modpack.log" 2>&1 &
+
+          sleep 2
+          curl -sf "http://127.0.0.1:${MOD_PACK_PORT}/main.json" | head -3
+
+      - name: Start the client
+        shell: bash
+        env:
+          SECURECLIENTADDITIONS_REPO_BASE_URL: "http://127.0.0.1:${{ env.MOD_PACK_PORT }}"
+        run: |
+          set -uo pipefail
+
+          rm -f client.log
+
+          xvfb-run -a java -Xmx2G -jar fabric-client-launch.jar \
+            --username Test --accessToken 0 --version "${GAME_VERSION}" \
+            --uuid 00000000000000000000000000000000 \
+            --gameDir "$(pwd)/client" \
+            --assetsDir "$(pwd)/client/assets" \
+            --assetIndex "${GAME_VERSION}" \
+            > client.log 2>&1 &
+          CLIENT_PID=$!
+
+          READY=0
+
+          for _ in $(seq 1 150); do
+            if grep -q "Secure Client Additions client initialised" client.log; then
+              READY=1
+              break
+            fi
+
+            if ! kill -0 "$CLIENT_PID" 2>/dev/null; then
+              break
+            fi
+
+            sleep 4
+          done
+
+          sleep 10
+          pkill -f fabric-client-launch.jar || true
+          wait "$CLIENT_PID" 2>/dev/null || true
+
+          {
+            echo "### Client log"
+            echo
+            echo '```'
+            tail -c 20000 client.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "::notice title=Client log::$(grep -E 'Secure Client|Mod pack|Configuration' client.log | tr '\n' '|' | cut -c1-2000 | sed 's/%/%25/g')"
+
+          if [ "$READY" -ne 1 ]; then
+            echo "The client did not initialise the mod in time"
+            tail -120 client.log
+            exit 1
+          fi
+
+      - name: Check the client cache
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          CACHE=client/secure-client-additions/cache
+
+          ls -la "$CACHE"
+
+          for FILE in main.json allowlist.json allowed-usernames.json disabled-norisk-functions.json bans.json; do
+            if [ -s "$CACHE/$FILE" ]; then
+              echo "OK: $FILE was downloaded and cached"
+            else
+              echo "MISSING: $FILE was not cached"
+              exit 1
+            fi
+          done
+
+          {
+            echo "### Client cache"
+            echo
+            echo '```'
+            ls -la "$CACHE"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the client log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-client-log
+          path: client.log
           if-no-files-found: warn
           retention-days: 7
