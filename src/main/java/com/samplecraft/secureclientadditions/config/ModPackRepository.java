@@ -77,6 +77,9 @@ public final class ModPackRepository {
 			}
 
 			SecureClientAdditions.LOGGER.warn("Repository answered {} for {}", response.statusCode(), url);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			SecureClientAdditions.LOGGER.warn("The download of {} was interrupted", url);
 		} catch (IOException | RuntimeException e) {
 			SecureClientAdditions.LOGGER.warn("Could not download {}: {}", url, e.toString());
 		}
