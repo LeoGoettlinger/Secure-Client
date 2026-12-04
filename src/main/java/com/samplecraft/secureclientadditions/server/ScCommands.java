@@ -71,7 +71,9 @@ public final class ScCommands {
 		}
 
 		ServerPlayNetworking.send(player, new CloseGamePayload("Das Spiel wird auf Befehl des Servers geschlossen."));
-		source.sendSuccess(() -> Component.literal("Das Spiel von " + player.getGameProfile().name() + " wird geschlossen."), true);
+
+		String name = player.getGameProfile().name();
+		source.sendSuccess(() -> Component.literal("Das Spiel von " + name + " wird geschlossen."), true);
 
 		return 1;
 	}
