@@ -167,7 +167,8 @@ public final class ScConfig {
 		String deactivationReason = string(deactivation, "reason", string(main, "deactivationReason", "Die Nutzung wurde deaktiviert."));
 		String deactivationDuration = string(deactivation, "duration", string(main, "deactivationDuration", "permanent"));
 
-		boolean globalDeactivated = bool(bans, "deactivated", bool(main, "deactivated", false));
+		boolean globalDeactivated = bool(bans, "deactivated",
+				bool(main, "deactivated", bool(deactivation, "deactivated", false)));
 		List<BanEntry> banEntries = bans(bans);
 
 		return new Data(
