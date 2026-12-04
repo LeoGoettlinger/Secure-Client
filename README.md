@@ -73,6 +73,25 @@ Die fertige Mod liegt danach unter `build/libs/secure-client-additions-<version>
 
 Voraussetzungen: **JDK 25** und der mitgelieferte Gradle Wrapper (Gradle 9.8.2).
 
+### Tests
+
+```bash
+./gradlew test
+```
+
+Die Tests decken die Konfiguration und das komplette ModPack ab:
+
+* `ScConfigTest` prueft das Parsen aller Konfigurationsdateien.
+* `ScModPackTest` laedt die Dateien des ModPacks ueber einen lokalen HTTP-Server mit genau
+  der Repository-Klasse, die auch zur Laufzeit benutzt wird, und prueft jedes Feld.
+
+Zusaetzlich laeuft in GitHub Actions der **Laufzeittest** (`.github/workflows/runtime.yml`):
+
+* Ein echter Fabric-26.3-Server startet mit der Mod, liest das ModPack und beantwortet
+  `/sc info` und `/sc close`.
+* Der echte Minecraft-26.3-Client wird ueber `runClient` in einem virtuellen Display gestartet,
+  initialisiert die Mod und laedt das ModPack in den Cache.
+
 ## Konfiguration (ModPack-Repo)
 
 Alle Dateien liegen unter `secure-client/` im ModPack-Repo
