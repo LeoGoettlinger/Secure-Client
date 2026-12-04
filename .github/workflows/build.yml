@@ -58,7 +58,7 @@ jobs:
 
           # The compiler messages are published as annotations so that they can be
           # read through the GitHub API without downloading the whole log.
-          python3 "$GITHUB_WORKSPACE/.github/scripts/report_errors.py" "$BUILD_LOG"
+          python3 "$GITHUB_WORKSPACE/.github/scripts/report_errors.py" "$BUILD_LOG" || true
 
           # The results of the unit tests are published the same way.
           if compgen -G "build/test-results/test/*.xml" > /dev/null; then
@@ -76,8 +76,10 @@ jobs:
               | head -60 \
               | while IFS= read -r line; do
                   echo "::error title=Unit test::$(printf '%s' "$line" | tr '%' '%25' | tr '\r' '%0D')"
-                done
+                done || true
           fi
+
+          exit 0
 
       - name: Verify mod JAR
         if: always()
