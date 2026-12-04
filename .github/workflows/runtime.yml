@@ -47,20 +47,57 @@ jobs:
       - name: Download the Fabric server
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
 
           mkdir -p server/mods
 
-          INSTALLER=$(curl -sf "https://meta.fabricmc.net/v2/versions/loader/${GAME_VERSION}/${LOADER_VERSION}" \
-            | python3 -c "import json,sys; print(json.load(sys.stdin)[0]['installer']['version'])")
+          META_URL="https://meta.fabricmc.net/v2/versions/loader/${GAME_VERSION}/${LOADER_VERSION}"
+          META=$(curl -sSL -w '\nHTTP:%{http_code}' "$META_URL" 2>&1)
+
+          echo "::notice title=Fabric meta::$(printf '%s' "$META" | tr '\n' '|' | cut -c1-1200 | sed 's/%/%25/g')"
+
+          INSTALLER=$(printf '%s' "$META" | python3 -c "
+          import json, sys
+
+          raw = sys.stdin.read().rsplit('HTTP:', 1)[0]
+
+          try:
+              data = json.loads(raw)
+          except Exception:
+              print('')
+              raise SystemExit(0)
+
+          if isinstance(data, list) and data:
+              print(data[0].get('installer', {}).get('version', ''))
+          ")
 
           echo "Fabric installer: $INSTALLER"
+          echo "::notice title=Fabric installer::$INSTALLER"
 
-          curl -sfL -o server/fabric-server-launch.jar \
-            "https://meta.fabricmc.net/v2/versions/loader/${GAME_VERSION}/${LOADER_VERSION}/${INSTALLER}/server/jar"
+          if [ -z "$INSTALLER" ]; then
+            echo "No installer version was found"
+            exit 1
+          fi
 
-          curl -sfL -o "server/mods/fabric-api-${FABRIC_API_VERSION}.jar" \
-            "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/${FABRIC_API_VERSION}/fabric-api-${FABRIC_API_VERSION}.jar"
+          LAUNCH_URL="https://meta.fabricmc.net/v2/versions/loader/${GAME_VERSION}/${LOADER_VERSION}/${INSTALLER}/server/jar"
+          CODE=$(curl -sL -o server/fabric-server-launch.jar -w '%{http_code}' "$LAUNCH_URL")
+
+          echo "launcher http: $CODE"
+          echo "::notice title=Fabric launcher::http=$CODE url=$LAUNCH_URL"
+
+          if [ "$CODE" != "200" ]; then
+            exit 1
+          fi
+
+          API_URL="https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/${FABRIC_API_VERSION}/fabric-api-${FABRIC_API_VERSION}.jar"
+          CODE=$(curl -sL -o "server/mods/fabric-api-${FABRIC_API_VERSION}.jar" -w '%{http_code}' "$API_URL")
+
+          echo "fabric api http: $CODE"
+          echo "::notice title=Fabric API::http=$CODE url=$API_URL"
+
+          if [ "$CODE" != "200" ]; then
+            exit 1
+          fi
 
           cp build/libs/secure-client-additions-*.jar server/mods/
 
