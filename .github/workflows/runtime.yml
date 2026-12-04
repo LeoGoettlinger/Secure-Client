@@ -51,9 +51,9 @@ jobs:
 
           mkdir -p server/mods
 
-          META=$(curl -sSL "https://meta.fabricmc.net/v2/versions/loader/${GAME_VERSION}/${LOADER_VERSION}" 2>&1)
+          META=$(curl -sSL "https://meta.fabricmc.net/v2/versions/loader/${GAME_VERSION}" 2>&1)
 
-          echo "::notice title=Fabric meta::$(printf '%s' "$META" | tr '\n' '|' | cut -c1-1200 | sed 's/%/%25/g')"
+          echo "::notice title=Fabric meta::$(printf '%s' "$META" | tr '\n' '|' | cut -c1-600 | sed 's/%/%25/g')"
 
           INSTALLER=$(printf '%s' "$META" | python3 -c "
           import json, sys
@@ -93,19 +93,25 @@ jobs:
           fi
 
           if [ "$CODE" != "200" ]; then
-            # Fallback: the official installer from the GitHub releases creates the launcher
-            # and downloads everything the server needs.
-            echo "::notice title=Fabric installer fallback::using the installer from GitHub"
+            # Fallback: ask the server directly which installer version works.
+            echo "::notice title=Fabric launcher fallback::probing the installer versions"
 
-            curl -sfL -o fabric-installer.jar \
-              "https://github.com/FabricMC/fabric-installer/releases/latest/download/fabric-installer.jar"
+            for CANDIDATE in 1.4.6 1.4.5 1.4.4 1.4.3 1.4.2 1.4.1 1.4.0 1.3.4 1.3.3 1.3.2 1.3.1 1.3.0; do
+              CANDIDATE_URL="https://meta.fabricmc.net/v2/versions/loader/${GAME_VERSION}/${LOADER_VERSION}/${CANDIDATE}/server/jar"
+              CANDIDATE_CODE=$(curl -sL -o server/fabric-server-launch.jar -w '%{http_code}' "$CANDIDATE_URL")
 
-            java -jar fabric-installer.jar server \
-              -mcversion "${GAME_VERSION}" -loader "${LOADER_VERSION}" -dir server
+              echo "::notice title=Fabric launcher candidate::version=$CANDIDATE http=$CANDIDATE_CODE"
+
+              if [ "$CANDIDATE_CODE" = "200" ]; then
+                INSTALLER="$CANDIDATE"
+                CODE="200"
+                break
+              fi
+            done
           fi
 
-          if [ ! -s server/fabric-server-launch.jar ]; then
-            echo "The Fabric server launcher was not created"
+          if [ "$CODE" != "200" ]; then
+            echo "The Fabric server launcher could not be downloaded"
             exit 1
           fi
 
