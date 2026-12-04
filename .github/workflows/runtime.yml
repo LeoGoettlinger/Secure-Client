@@ -67,8 +67,13 @@ jobs:
               print('')
               raise SystemExit(0)
 
-          if isinstance(data, list) and data:
-              print(data[0].get('installer', {}).get('version', ''))
+          # The endpoint answers with a single object when the loader version is part of the
+          # url and with a list when it is not.
+          if isinstance(data, list):
+              data = data[0] if data else {}
+
+          if isinstance(data, dict):
+              print(data.get('installer', {}).get('version', ''))
           ")
 
           echo "Fabric installer: $INSTALLER"
