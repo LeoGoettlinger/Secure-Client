@@ -66,7 +66,7 @@ jobs:
         run: |
           set -o pipefail
 
-          JAR=$(ls build/libs/*.jar 2>/dev/null | head -1)
+          JAR=$(ls build/libs/*.jar 2>/dev/null | grep -v -- "-sources" | grep -v -- "-dev" | head -1)
 
           if [ -z "$JAR" ]; then
             echo "No JAR was built" >> "$GITHUB_STEP_SUMMARY"
