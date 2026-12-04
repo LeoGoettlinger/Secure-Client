@@ -72,11 +72,8 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
-            grep -h -B2 -A8 "<failure" build/test-results/test/*.xml \
-              | head -60 \
-              | while IFS= read -r line; do
-                  echo "::error title=Unit test::$(printf '%s' "$line" | tr '%' '%25' | tr '\r' '%0D')"
-                done || true
+            python3 "$GITHUB_WORKSPACE/.github/scripts/report_tests.py" \
+              "$GITHUB_WORKSPACE/build/test-results/test" || true
           fi
 
           exit 0
