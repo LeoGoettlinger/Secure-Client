@@ -196,9 +196,10 @@ class ScConfigTest {
 
 	@Test
 	void namesAreNormalised() {
-		assertEquals("kill aura", ScConfig.normalize("Kill Aura"));
+		assertEquals("killaura", ScConfig.normalize("Kill Aura"));
 		assertEquals("killaura", ScConfig.normalize("kill_aura"));
 		assertEquals("killaura", ScConfig.normalize("kill-aura"));
+		assertEquals("killaura", ScConfig.normalize("KILL AURA"));
 		assertEquals("", ScConfig.normalize(null));
 	}
 }

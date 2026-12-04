@@ -60,6 +60,25 @@ jobs:
           # read through the GitHub API without downloading the whole log.
           python3 "$GITHUB_WORKSPACE/.github/scripts/report_errors.py" "$BUILD_LOG"
 
+          # The results of the unit tests are published the same way.
+          if compgen -G "build/test-results/test/*.xml" > /dev/null; then
+            {
+              echo "### Unit tests"
+              echo
+              echo '```'
+              grep -h -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' \
+                build/test-results/test/*.xml || true
+              grep -h -A5 "<failure" build/test-results/test/*.xml || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            grep -h -B2 -A8 "<failure" build/test-results/test/*.xml \
+              | head -60 \
+              | while IFS= read -r line; do
+                  echo "::error title=Unit test::$(printf '%s' "$line" | tr '%' '%25' | tr '\r' '%0D')"
+                done
+          fi
+
       - name: Verify mod JAR
         if: always()
         shell: bash
