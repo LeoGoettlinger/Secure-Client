@@ -1,2 +1,95 @@
-# Secure-Client
-The Secure-Client Repo! Made by SC!
+# Secure Client Additions
+
+Die **Secure Client Additions**-Mod ist die Erweiterung fuer den [NoRisk Client](https://github.com/NoRiskClient).
+Sie ist eine reine Fabric-Mod fuer **Minecraft 26.3** und wird mit dem Gradle Wrapper (`./gradlew build`)
+und ueber GitHub Actions gebaut.
+
+> Wichtig: Die gesamte Konfiguration liegt **nicht** in diesem Repo, sondern im ModPack-Repo
+> **[LeoGoettlinger/SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack)**.
+> Dieses Repo enthaelt ausschliesslich die Mod.
+
+## Funktionen
+
+| Funktion | Beschreibung |
+|---|---|
+| **Allowlist-Pruefung** | Installierte Mods, Resource Packs, Shader und Injections werden gegen die Allowlist des ModPack-Repos geprueft - nach **Name**, **SHA-256** und **Version**. |
+| **Reset & Neustart** | Alles was nicht erlaubt ist, wird entfernt, erlaubte Dateien werden aus dem ModPack-Repo nachgeladen und das Spiel wird neu gestartet. |
+| **Injections** | Java-Agents (`-javaagent`, `-agentpath`, `-agentlib`) werden erkannt und geprueft. |
+| **Erzwungene Config-Dateien** | Config-Dateien aus dem ModPack-Repo werden in das Spielverzeichnis geschrieben und überschreiben lokale Änderungen. |
+| **NoRisk-Funktionen deaktivieren** | Eine Datei im ModPack-Repo legt fest, welche NoRisk-Funktionen deaktiviert werden. |
+| **"Server Spielen"-Button** | Der Mehrspieler-Knopf im Hauptmenü wird durch **"Server Spielen"** ersetzt. Der Knopf verbindet sich direkt mit der IP aus der Haupt-Config des ModPack-Repos. |
+| **Ban-/Deaktivierungs-Screen** | Bei einer Sperre zeigt der Client einen Vollbild-Screen mit **Grund** und **Dauer**. |
+| **Erlaubte Benutzernamen** | Namen auf der Allowlist werden von **allen** Pruefungen und Blockaden ausgenommen. |
+| **Server-Kommunikation** | Der Server erkennt Clients ohne Mod und entfernt sie. |
+
+## Server
+
+Der Server benutzt **keine eigene Config-Datei**. Alle Einstellungen kommen aus dem ModPack-Repo.
+Es gibt genau zwei Befehle:
+
+| Befehl | Beschreibung |
+|---|---|
+| `/sc close [Spieler]` | Schliesst das Spiel des Spielers. Ohne Spieler: der eigene. |
+| `/sc info [Spieler]` | Zeigt Informationen ueber den Server und den Secure-Client-Status. Ohne Spieler: der eigene. |
+
+Spieler ohne die Mod werden nach `kickTimeoutSeconds` (Standard: 15) vom Server entfernt.
+
+## Installation
+
+1. Die JAR aus den [GitHub Actions-Builds](https://github.com/LeoGoettlinger/Secure-Client/actions) herunterladen
+   (Reiter **Actions** -> **Build** -> **Artifacts** -> `secure-client-additions-<sha>`).
+2. Die JAR in den `mods`-Ordner der Minecraft-Instanz legen.
+3. Minecraft starten - die Mod liest ihre Konfiguration automatisch aus dem ModPack-Repo.
+
+Alternativ kann die JAR auch von der [Releases](https://github.com/LeoGoettlinger/Secure-Client/releases)-Seite
+geladen werden.
+
+### Manuelles Bauen
+
+```bash
+./gradlew build
+```
+
+Die fertige Mod liegt danach unter `build/libs/secure-client-additions-<version>.jar`.
+
+Voraussetzungen: **JDK 25** und der mitgelieferte Gradle Wrapper (Gradle 9.8.2).
+
+## Konfiguration (ModPack-Repo)
+
+Alle Dateien liegen unter `secure-client/` im ModPack-Repo
+([LeoGoettlinger/SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack)):
+
+```
+secure-client/
+├── main.json                     # Server-IP, Feature-Schalter, erzwungene Config-Dateien
+├── allowlist.json                # Erlaubte Mods, Resource Packs, Shader, Agents
+├── allowed-usernames.json        # Benutzernamen ohne Pruefungen
+├── disabled-norisk-functions.json# Zu deaktivierende NoRisk-Funktionen
+├── bans.json                     # Sperren und Deaktivierungen
+├── files/                        # Dateien, die der Client nach einem Reset nachlaedt
+└── forced-configs/               # Config-Dateien, die erzwungen werden
+```
+
+Die Basis-URL des Repos kann ueberschrieben werden:
+
+* System-Property `-Dsecureclientadditions.repoBaseUrl=https://...`
+* Umgebungsvariable `SECURECLIENTADDITIONS_REPO_BASE_URL`
+* Datei `<gameDir>/secure-client-additions/repo-url.txt`
+
+## Projektstruktur
+
+```
+src/main/java/...            # Gemeinsamer Code (Config, Netzwerk, Server)
+src/client/java/...          # Client (Pruefungen, Screens, Reset, TitleScreen)
+src/main/resources/           # fabric.mod.json
+.github/workflows/            # Build & Release
+```
+
+## Kontakt
+
+* ModPack-Repo: <https://github.com/LeoGoettlinger/SC-ModPack>
+* Secure-Client-Repo: <https://github.com/LeoGoettlinger/Secure-Client>
+
+## Lizenz
+
+AGPL-3.0-only - siehe [LICENSE](LICENSE).

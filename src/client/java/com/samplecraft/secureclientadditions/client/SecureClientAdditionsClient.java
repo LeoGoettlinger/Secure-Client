@@ -1,0 +1,217 @@
+package com.samplecraft.secureclientadditions.client;
+
+import com.samplecraft.secureclientadditions.SecureClientAdditions;
+import com.samplecraft.secureclientadditions.config.ModPackRepository;
+import com.samplecraft.secureclientadditions.config.NoRiskConfigWriter;
+import com.samplecraft.secureclientadditions.config.ScConfig;
+import com.samplecraft.secureclientadditions.config.ScConfigService;
+import com.samplecraft.secureclientadditions.net.BanPayload;
+import com.samplecraft.secureclientadditions.net.CloseGamePayload;
+import com.samplecraft.secureclientadditions.net.HelloPayload;
+import com.samplecraft.secureclientadditions.net.InfoPayload;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ClientTickEvents;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.network.chat.Component;
+
+/**
+ * Client side of the mod.
+ *
+ * <p>The client checks the installed mods, resource packs and shaders against the allow list of
+ * the mod pack repository, resets everything that is not allowed, replaces the "Mehrspieler"
+ * button with a "Server Spielen" button and shows the ban screen the server sends.</p>
+ */
+public final class SecureClientAdditionsClient implements ClientModInitializer {
+	private static volatile boolean checksDone;
+	private static volatile boolean restartRequested;
+	private static volatile String lastViolation;
+
+	@Override
+	public void onInitializeClient() {
+		ScConfigService.get().refreshAsync().thenAccept(config -> {
+			SecureClientAdditions.LOGGER.info("Configuration loaded from {}", ScConfigService.get().repository().baseUrl());
+			applyConfiguration(config);
+		});
+
+		registerReceivers();
+		registerScreenHooks();
+
+		ClientTickEvents.END_CLIENT_TICK.register(client -> onTick(client));
+
+		SecureClientAdditions.LOGGER.info("Secure Client Additions client initialised");
+	}
+
+	/** Applies everything the mod pack defines: forced config files and disabled NoRisk functions. */
+	private void applyConfiguration(ScConfig config) {
+		ModPackRepository repository = ScConfigService.get().repository();
+
+		if (config.forceConfigFilesEnabled()) {
+			NoRiskConfigWriter.applyForcedConfigs(config, repository);
+		}
+
+		if (config.noriskFunctionsEnabled()) {
+			NoRiskConfigWriter.applyDisabledFunctions(config);
+		}
+	}
+
+	private void registerReceivers() {
+		ClientPlayNetworking.registerGlobalReceiver(BanPayload.TYPE, (payload, context) -> {
+			SecureClientAdditions.LOGGER.warn("Deactivated by the server: {} ({})", payload.reason(), payload.duration());
+			Minecraft client = context.client();
+
+			client.execute(() -> client.gui.setScreen(new ScBanScreen(payload.mode(), payload.reason(),
+					payload.duration(), payload.permanent())));
+		});
+
+		ClientPlayNetworking.registerGlobalReceiver(CloseGamePayload.TYPE, (payload, context) -> {
+			SecureClientAdditions.LOGGER.info("The server asked the game to close: {}", payload.message());
+			Minecraft client = context.client();
+
+			client.execute(() -> {
+				client.gui.setScreen(new ScBanScreen("closed", payload.message(), "permanent", false));
+				client.stop();
+			});
+		});
+
+		ClientPlayNetworking.registerGlobalReceiver(InfoPayload.TYPE, (payload, context) -> {
+			Minecraft client = context.client();
+
+			client.execute(() -> client.gui.setScreen(new ScInfoScreen(payload.title(), payload.message())));
+		});
+
+		ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
+			String username = client.getGameProfile().name();
+
+			if (!ClientPlayNetworking.canSend(HelloPayload.TYPE)) {
+				return;
+			}
+
+			ClientPlayNetworking.send(new HelloPayload(
+					SecureClientAdditions.version(),
+					clientVersion(),
+					username,
+					checksDone ? "checks-ok" : "checks-pending"
+			));
+		});
+	}
+
+	/** The Minecraft version the client is running. */
+	private static String clientVersion() {
+		try {
+			return net.minecraft.SharedConstants.getCurrentVersion().name();
+		} catch (Throwable t) {
+			return "unknown";
+		}
+	}
+
+	private void registerScreenHooks() {
+		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+			if (!(screen instanceof TitleScreen titleScreen)) {
+				return;
+			}
+
+			ScTitleScreen.decorate(titleScreen);
+		});
+	}
+
+	private void onTick(Minecraft client) {
+		if (restartRequested) {
+			return;
+		}
+
+		ScConfig.Data config = ScConfigService.get().config();
+
+		if (config.deactivated() || config.globalDeactivated()) {
+			if (!checksDone) {
+				checksDone = true;
+				client.execute(() -> client.gui.setScreen(new ScBanScreen("deactivated",
+						config.deactivationReason(), config.deactivationDuration(), false)));
+			}
+
+			return;
+		}
+
+		String username = client.getGameProfile().name();
+
+		if (config.isAllowedUsername(username)) {
+			// The player is on the allow list and is therefore not checked at all.
+			return;
+		}
+
+		ScConfig.BanEntry ban = config.banFor(username);
+
+		if (ban != null && !checksDone) {
+			checksDone = true;
+			client.execute(() -> client.gui.setScreen(new ScBanScreen("ban", ban.reason(), ban.duration(),
+					ban.permanent())));
+			return;
+		}
+
+		if (checksDone) {
+			return;
+		}
+
+		// The first check runs shortly after the game started, so that the resource packs and
+		// shaders are fully loaded.
+		if (client.level != null || client.getWindow() != null) {
+			checksDone = true;
+			runChecks(client, config);
+		}
+	}
+
+	private void runChecks(Minecraft client, ScConfig.Data config) {
+		ArtefactChecker.Result result = ArtefactChecker.check(config);
+
+		if (result.isClean()) {
+			SecureClientAdditions.LOGGER.info("All installed artefacts are allowed ({} checked)", result.allowed().size());
+			return;
+		}
+
+		for (ArtefactChecker.Violation violation : result.violations()) {
+			SecureClientAdditions.LOGGER.warn("Not allowed {}: {}", violation.kind().label(), violation);
+		}
+
+		lastViolation = result.violations().get(0).toString();
+		ScResetter.reset(client, config, result);
+	}
+
+	/** The last violation that was detected, used by the reset screen. */
+	public static String lastViolation() {
+		return lastViolation;
+	}
+
+	/** Marks the restart as requested so that the tick handler stops working on the client. */
+	public static void requestRestart() {
+		restartRequested = true;
+	}
+
+	/** The label of the button that replaces the multiplayer button. */
+	public static Component serverButtonLabel(ScConfig.Data config) {
+		return Component.literal(config.serverLabel().isBlank() ? "Server Spielen" : config.serverLabel());
+	}
+
+	/** Connects directly to the server of the mod pack. */
+	public static void connectToServer(Minecraft client, ScConfig.Data config) {
+		String address = config.serverHostPort();
+
+		if (address.isBlank()) {
+			SecureClientAdditions.LOGGER.warn("No server address is configured in the mod pack");
+			return;
+		}
+
+		ServerData serverData = new ServerData(config.serverLabel().isBlank() ? "Secure Client" : config.serverLabel(),
+				address, ServerData.Type.OTHER);
+		ServerAddress serverAddress = ServerAddress.parseString(address);
+
+		net.minecraft.client.gui.screens.ConnectScreen.startConnecting(client.gui.screen(), client, serverAddress,
+				serverData, false, null);
+	}
+}

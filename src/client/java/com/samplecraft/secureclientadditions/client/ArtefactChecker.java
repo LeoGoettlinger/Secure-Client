@@ -1,0 +1,201 @@
+package com.samplecraft.secureclientadditions.client;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import com.samplecraft.secureclientadditions.SecureClientAdditions;
+import com.samplecraft.secureclientadditions.config.ScConfig;
+
+/**
+ * Compares the installed artefacts with the allow list of the mod pack repository.
+ *
+ * <p>Every artefact is checked by name, by SHA-256 hash and - if the allow list entry defines
+ * one - by version. Artefacts that are not on the allow list are reported as a violation.</p>
+ */
+public final class ArtefactChecker {
+	/** A single violation of the allow list. */
+	public record Violation(InstalledArtefacts.Kind kind, String name, String id, String version,
+			String expectedHash, String actualHash, String reason) {
+		@Override
+		public String toString() {
+			return kind.label() + " '" + name + "'" + (reason.isEmpty() ? "" : " (" + reason + ")");
+		}
+	}
+
+	/** The result of a check run. */
+	public record Result(List<Violation> violations, List<String> allowed) {
+		public boolean isClean() {
+			return violations.isEmpty();
+		}
+	}
+
+	private ArtefactChecker() {
+	}
+
+	/** Checks all installed artefacts against the allow list. */
+	public static Result check(ScConfig.Data config) {
+		List<Violation> violations = new ArrayList<>();
+		List<String> allowed = new ArrayList<>();
+
+		if (config.modCheckEnabled()) {
+			checkMods(config, violations, allowed);
+		}
+
+		if (config.resourcePackCheckEnabled()) {
+			checkArtefacts(config.allowedResourcePacks(), InstalledArtefacts.resourcePacks(), violations, allowed);
+		}
+
+		if (config.shaderCheckEnabled()) {
+			checkArtefacts(config.allowedShaders(), InstalledArtefacts.shaders(), violations, allowed);
+		}
+
+		if (config.injectionCheckEnabled()) {
+			checkArtefacts(config.allowedAgents(), InstalledArtefacts.injections(), violations, allowed);
+		}
+
+		return new Result(List.copyOf(violations), List.copyOf(allowed));
+	}
+
+	private static void checkMods(ScConfig.Data config, List<Violation> violations, List<String> allowed) {
+		for (InstalledArtefacts.Artefact artefact : InstalledArtefacts.mods()) {
+			ScConfig.AllowedEntry entry = findEntry(config.allowedMods(), artefact);
+
+			if (entry == null) {
+				// The mod is not on the allow list at all.
+				if (isIgnored(config, artefact)) {
+					allowed.add(artefact.name());
+					continue;
+				}
+
+				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
+						artefact.version(), "", artefact.sha256(), "nicht auf der Allowlist"));
+				continue;
+			}
+
+			if (!entry.matchesHash(artefact.sha256())) {
+				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
+						artefact.version(), entry.sha256(), artefact.sha256(), "SHA-256 weicht ab"));
+				continue;
+			}
+
+			if (!entry.matchesVersion(artefact.version())) {
+				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
+						artefact.version(), entry.version(), artefact.version(), "Version weicht ab"));
+				continue;
+			}
+
+			allowed.add(artefact.name());
+		}
+	}
+
+	private static void checkArtefacts(List<ScConfig.AllowedEntry> allowList,
+			List<InstalledArtefacts.Artefact> artefacts, List<Violation> violations, List<String> allowed) {
+		for (InstalledArtefacts.Artefact artefact : artefacts) {
+			ScConfig.AllowedEntry entry = findEntry(allowList, artefact);
+
+			if (entry == null) {
+				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
+						artefact.version(), "", artefact.sha256(), "nicht auf der Allowlist"));
+				continue;
+			}
+
+			if (!entry.matchesHash(artefact.sha256())) {
+				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
+						artefact.version(), entry.sha256(), artefact.sha256(), "SHA-256 weicht ab"));
+				continue;
+			}
+
+			if (!entry.matchesVersion(artefact.version())) {
+				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
+						artefact.version(), entry.version(), artefact.version(), "Version weicht ab"));
+				continue;
+			}
+
+			allowed.add(artefact.name());
+		}
+	}
+
+	/** Finds the allow list entry that belongs to an artefact. */
+	public static ScConfig.AllowedEntry findEntry(List<ScConfig.AllowedEntry> allowList,
+			InstalledArtefacts.Artefact artefact) {
+		for (ScConfig.AllowedEntry entry : allowList) {
+			if (entry.matchesName(artefact.name()) || entry.matchesName(artefact.id())) {
+				return entry;
+			}
+
+			// A file name may carry a version suffix, for example "sodium-0.6.0.jar".
+			if (entry.matchesName(stripFileName(artefact.name()))) {
+				return entry;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Mods that are part of the mod pack itself are always allowed. The mod pack defines which
+	 * mods belong to it, everything else has to be listed explicitly.
+	 */
+	private static boolean isIgnored(ScConfig.Data config, InstalledArtefacts.Artefact artefact) {
+		String id = artefact.id() == null ? "" : artefact.id().toLowerCase(java.util.Locale.ROOT);
+
+		// The mod pack always contains the mod itself and Fabric API.
+		if (id.equals("secureclientadditions") || id.equals("fabric-api") || id.equals("fabricloader")
+				|| id.startsWith("fabric-")) {
+			return true;
+		}
+
+		for (String keyword : config.blockedKeywords()) {
+			if (keyword.isBlank()) {
+				continue;
+			}
+
+			if (id.contains(keyword.toLowerCase(java.util.Locale.ROOT))
+					|| artefact.name().toLowerCase(java.util.Locale.ROOT).contains(keyword.toLowerCase(java.util.Locale.ROOT))) {
+				return false;
+			}
+		}
+
+		return false;
+	}
+
+	/** Removes the file extension and the version suffix from a file name. */
+	public static String stripFileName(String name) {
+		String result = name;
+		int dot = result.lastIndexOf('.');
+
+		if (dot > 0) {
+			result = result.substring(0, dot);
+		}
+
+		return result;
+	}
+
+	/** Deletes every file that is not allowed. Returns the paths that were removed. */
+	public static List<Path> removeViolations(List<Violation> violations, List<InstalledArtefacts.Artefact> artefacts) {
+		List<Path> removed = new ArrayList<>();
+
+		for (Violation violation : violations) {
+			for (InstalledArtefacts.Artefact artefact : artefacts) {
+				if (artefact.kind() != violation.kind() || !artefact.name().equals(violation.name())) {
+					continue;
+				}
+
+				if (artefact.file() == null) {
+					continue;
+				}
+
+				try {
+					java.nio.file.Files.deleteIfExists(artefact.file());
+					removed.add(artefact.file());
+					SecureClientAdditions.LOGGER.warn("Removed not allowed {}: {}", violation.kind().label(), artefact.file());
+				} catch (java.io.IOException e) {
+					SecureClientAdditions.LOGGER.error("Could not remove {}", artefact.file(), e);
+				}
+			}
+		}
+
+		return removed;
+	}
+}

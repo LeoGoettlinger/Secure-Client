@@ -1,0 +1,463 @@
+package com.samplecraft.secureclientadditions.config;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+/**
+ * In memory representation of every configuration file that lives in the external mod pack
+ * repository. The mod never writes a configuration file of its own, everything is fetched from
+ * https://github.com/LeoGoettlinger/SC-ModPack at runtime.
+ */
+public final class ScConfig {
+	/** A single entry of the allow list (mod, resource pack, shader or java agent). */
+	public record AllowedEntry(String name, String id, String sha256, String version, String file, String target) {
+		public boolean hasHash() {
+			return sha256 != null && !sha256.isBlank();
+		}
+
+		public boolean matchesHash(String hash) {
+			return !hasHash() || (hash != null && sha256.equalsIgnoreCase(hash));
+		}
+
+		public boolean matchesName(String other) {
+			if (other == null) {
+				return false;
+			}
+
+			if (name != null && name.equalsIgnoreCase(other)) {
+				return true;
+			}
+
+			return id != null && id.equalsIgnoreCase(other);
+		}
+
+		public boolean matchesVersion(String other) {
+			return version == null || version.isBlank() || (other != null && version.equalsIgnoreCase(other));
+		}
+	}
+
+	/** A ban / deactivation entry. */
+	public record BanEntry(String username, String reason, String duration, boolean permanent) {
+	}
+
+	/** A config file that is forced onto the client by the mod pack. */
+	public record ForcedConfig(String path, String target, String sha256) {
+	}
+
+	/** The whole configuration of the mod, merged from all repository files. */
+	public record Data(
+			String serverAddress,
+			int serverPort,
+			String serverLabel,
+			boolean modCheckEnabled,
+			boolean resourcePackCheckEnabled,
+			boolean shaderCheckEnabled,
+			boolean injectionCheckEnabled,
+			boolean forceConfigFilesEnabled,
+			boolean noriskFunctionsEnabled,
+			boolean requireModOnServer,
+			int kickTimeoutSeconds,
+			int checkIntervalSeconds,
+			boolean deactivated,
+			String deactivationReason,
+			String deactivationDuration,
+			boolean globalDeactivated,
+			List<AllowedEntry> allowedMods,
+			List<AllowedEntry> allowedResourcePacks,
+			List<AllowedEntry> allowedShaders,
+			List<AllowedEntry> allowedAgents,
+			List<String> blockedKeywords,
+			boolean restoreMissingFiles,
+			List<String> allowedUsernames,
+			List<String> disabledNoriskFunctions,
+			List<BanEntry> bans,
+			List<ForcedConfig> forcedConfigFiles
+	) {
+		public String serverHostPort() {
+			if (serverAddress == null || serverAddress.isBlank()) {
+				return "";
+			}
+
+			if (serverAddress.contains(":") && !serverAddress.startsWith("[")) {
+				return serverAddress;
+			}
+
+			return serverAddress + ":" + serverPort;
+		}
+
+		public boolean isAllowedUsername(String username) {
+			if (username == null || username.isBlank()) {
+				return false;
+			}
+
+			for (String allowed : allowedUsernames) {
+				if (allowed.equalsIgnoreCase(username)) {
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		public BanEntry banFor(String username) {
+			if (username == null) {
+				return null;
+			}
+
+			for (BanEntry ban : bans) {
+				if (ban.username() != null && ban.username().equalsIgnoreCase(username)) {
+					return ban;
+				}
+			}
+
+			return null;
+		}
+	}
+
+	public static final Data DEFAULTS = new Data(
+			"", 25565, "Secure Client",
+			true, true, true, true, true, true, true,
+			15, 300,
+			false, "Die Nutzung wurde deaktiviert.", "permanent",
+			false,
+			List.of(), List.of(), List.of(), List.of(), List.of(),
+			false,
+			List.of(), List.of(), List.of(), List.of()
+	);
+
+	private ScConfig() {
+	}
+
+	/**
+	 * Merges the raw repository files into a single configuration object. Every argument may be
+	 * {@code null}, missing files simply fall back to the default values.
+	 */
+	public static Data merge(String mainJson, String allowlistJson, String allowedUsernamesJson,
+			String disabledFunctionsJson, String bansJson) {
+		JsonObject main = object(mainJson);
+		JsonObject allow = object(allowlistJson);
+		JsonObject functions = object(disabledFunctionsJson);
+		JsonObject bans = object(bansJson);
+
+		JsonObject server = sub(main, "server");
+		JsonObject features = sub(main, "features");
+		JsonObject deactivation = sub(main, "deactivation");
+
+		String serverAddress = string(server, "address", string(main, "serverAddress", ""));
+		int serverPort = integer(server, "port", integer(main, "serverPort", 25565));
+		String serverLabel = string(server, "label", string(main, "serverLabel", "Secure Client"));
+
+		boolean modCheck = bool(features, "modCheck", bool(main, "modCheck", true));
+		boolean packCheck = bool(features, "resourcePackCheck", bool(main, "resourcePackCheck", true));
+		boolean shaderCheck = bool(features, "shaderCheck", bool(main, "shaderCheck", true));
+		boolean injectionCheck = bool(features, "injectionCheck", bool(main, "injectionCheck", true));
+		boolean forceConfigs = bool(features, "forceConfigFiles", bool(main, "forceConfigFiles", true));
+		boolean noriskFunctions = bool(features, "noriskFunctions", bool(main, "noriskFunctions", true));
+		boolean requireMod = bool(features, "requireModOnServer", bool(main, "requireModOnServer", true));
+		int kickTimeout = integer(features, "kickTimeoutSeconds", integer(main, "kickTimeoutSeconds", 15));
+		int checkInterval = integer(features, "checkIntervalSeconds", integer(main, "checkIntervalSeconds", 300));
+
+		boolean deactivated = bool(main, "deactivated", false);
+		String deactivationReason = string(deactivation, "reason", string(main, "deactivationReason", "Die Nutzung wurde deaktiviert."));
+		String deactivationDuration = string(deactivation, "duration", string(main, "deactivationDuration", "permanent"));
+
+		boolean globalDeactivated = bool(bans, "deactivated", bool(main, "deactivated", false));
+		List<BanEntry> banEntries = bans(bans);
+
+		return new Data(
+				serverAddress,
+				serverPort,
+				serverLabel,
+				modCheck,
+				packCheck,
+				shaderCheck,
+				injectionCheck,
+				forceConfigs,
+				noriskFunctions,
+				requireMod,
+				Math.max(1, kickTimeout),
+				Math.max(30, checkInterval),
+				deactivated,
+				deactivationReason,
+				deactivationDuration,
+				globalDeactivated,
+				entries(allow, "mods"),
+				entries(allow, "resourcePacks"),
+				entries(allow, "shaders"),
+				entries(allow, "agents"),
+				strings(allow, "blockedKeywords"),
+				bool(allow, "restoreMissingFiles", false),
+				usernames(allowedUsernamesJson),
+				functions(functions),
+				banEntries,
+				forcedConfigs(main)
+		);
+	}
+
+	private static JsonObject object(String json) {
+		if (json == null || json.isBlank()) {
+			return new JsonObject();
+		}
+
+		try {
+			JsonElement element = JsonParser.parseString(json);
+
+			if (element.isJsonObject()) {
+				return element.getAsJsonObject();
+			}
+
+			if (element.isJsonArray()) {
+				JsonObject wrapper = new JsonObject();
+				wrapper.add("entries", element);
+				return wrapper;
+			}
+		} catch (Exception e) {
+			// Invalid JSON is treated like a missing file.
+		}
+
+		return new JsonObject();
+	}
+
+	private static JsonObject sub(JsonObject parent, String key) {
+		if (parent == null || !parent.has(key) || !parent.get(key).isJsonObject()) {
+			return new JsonObject();
+		}
+
+		return parent.getAsJsonObject(key);
+	}
+
+	private static String string(JsonObject object, String key, String fallback) {
+		if (object == null || !object.has(key)) {
+			return fallback;
+		}
+
+		JsonElement element = object.get(key);
+
+		if (element == null || element.isJsonNull() || !element.isJsonPrimitive()) {
+			return fallback;
+		}
+
+		String value = element.getAsString();
+		return value.isBlank() ? fallback : value;
+	}
+
+	private static boolean bool(JsonObject object, String key, boolean fallback) {
+		if (object == null || !object.has(key)) {
+			return fallback;
+		}
+
+		JsonElement element = object.get(key);
+
+		if (element == null || element.isJsonNull() || !element.isJsonPrimitive()) {
+			return fallback;
+		}
+
+		try {
+			return element.getAsBoolean();
+		} catch (Exception e) {
+			return fallback;
+		}
+	}
+
+	private static int integer(JsonObject object, String key, int fallback) {
+		if (object == null || !object.has(key)) {
+			return fallback;
+		}
+
+		JsonElement element = object.get(key);
+
+		if (element == null || element.isJsonNull() || !element.isJsonPrimitive()) {
+			return fallback;
+		}
+
+		try {
+			return element.getAsInt();
+		} catch (Exception e) {
+			return fallback;
+		}
+	}
+
+	private static List<String> strings(JsonObject object, String key) {
+		List<String> values = new ArrayList<>();
+
+		if (object == null || !object.has(key)) {
+			return values;
+		}
+
+		JsonElement element = object.get(key);
+
+		if (element == null || !element.isJsonArray()) {
+			return values;
+		}
+
+		for (JsonElement entry : element.getAsJsonArray()) {
+			if (entry != null && entry.isJsonPrimitive()) {
+				values.add(entry.getAsString());
+			}
+		}
+
+		return values;
+	}
+
+	private static List<String> usernames(String json) {
+		List<String> values = new ArrayList<>();
+
+		if (json == null || json.isBlank()) {
+			return values;
+		}
+
+		try {
+			JsonElement element = JsonParser.parseString(json);
+
+			if (element.isJsonArray()) {
+				for (JsonElement entry : element.getAsJsonArray()) {
+					if (entry != null && entry.isJsonPrimitive()) {
+						values.add(entry.getAsString());
+					}
+				}
+			} else if (element.isJsonObject()) {
+				JsonObject object = element.getAsJsonObject();
+				JsonArray array = object.has("usernames") && object.get("usernames").isJsonArray()
+						? object.getAsJsonArray("usernames")
+						: null;
+
+				if (array != null) {
+					for (JsonElement entry : array) {
+						if (entry != null && entry.isJsonPrimitive()) {
+							values.add(entry.getAsString());
+						}
+					}
+				}
+			}
+		} catch (Exception e) {
+			// ignore
+		}
+
+		return values;
+	}
+
+	private static List<String> functions(JsonObject object) {
+		List<String> values = new ArrayList<>(strings(object, "functions"));
+		values.addAll(strings(object, "disabledFunctions"));
+		return values;
+	}
+
+	private static List<BanEntry> bans(JsonObject object) {
+		List<BanEntry> entries = new ArrayList<>();
+
+		if (object == null) {
+			return entries;
+		}
+
+		JsonElement array = object.has("entries") ? object.get("entries") : object.get("bans");
+
+		if (array == null || !array.isJsonArray()) {
+			return entries;
+		}
+
+		for (JsonElement element : array.getAsJsonArray()) {
+			if (element == null || !element.isJsonObject()) {
+				continue;
+			}
+
+			JsonObject entry = element.getAsJsonObject();
+			String duration = string(entry, "duration", "permanent");
+			boolean permanent = bool(entry, "permanent", "permanent".equalsIgnoreCase(duration));
+
+			entries.add(new BanEntry(
+					string(entry, "username", ""),
+					string(entry, "reason", "Kein Grund angegeben."),
+					duration,
+					permanent
+			));
+		}
+
+		return entries;
+	}
+
+	private static List<ForcedConfig> forcedConfigs(JsonObject object) {
+		List<ForcedConfig> configs = new ArrayList<>();
+
+		if (object == null || !object.has("forcedConfigFiles")) {
+			return configs;
+		}
+
+		JsonElement element = object.get("forcedConfigFiles");
+
+		if (element == null || !element.isJsonArray()) {
+			return configs;
+		}
+
+		for (JsonElement entry : element.getAsJsonArray()) {
+			if (entry == null || !entry.isJsonObject()) {
+				continue;
+			}
+
+			JsonObject config = entry.getAsJsonObject();
+			String path = string(config, "path", string(config, "file", ""));
+			String target = string(config, "target", path);
+
+			if (path.isBlank()) {
+				continue;
+			}
+
+			configs.add(new ForcedConfig(path, target, string(config, "sha256", "")));
+		}
+
+		return configs;
+	}
+
+	private static List<AllowedEntry> entries(JsonObject object, String key) {		List<AllowedEntry> entries = new ArrayList<>();
+
+		if (object == null || !object.has(key)) {
+			return entries;
+		}
+
+		JsonElement array = object.get(key);
+
+		if (array == null || !array.isJsonArray()) {
+			return entries;
+		}
+
+		for (JsonElement element : array.getAsJsonArray()) {
+			if (element == null || !element.isJsonObject()) {
+				continue;
+			}
+
+			JsonObject entry = element.getAsJsonObject();
+			entries.add(new AllowedEntry(
+					string(entry, "name", ""),
+					string(entry, "id", ""),
+					string(entry, "sha256", ""),
+					string(entry, "version", ""),
+					string(entry, "file", ""),
+					string(entry, "target", "")
+			));
+		}
+
+		return entries;
+	}
+
+	/** Normalises a function or feature name so that {@code Kill Aura}, {@code kill_aura} and {@code kill-aura} match. */
+	public static String normalize(String value) {
+		if (value == null) {
+			return "";
+		}
+
+		StringBuilder builder = new StringBuilder(value.length());
+
+		for (char c : value.toLowerCase(Locale.ROOT).toCharArray()) {
+			if (Character.isLetterOrDigit(c)) {
+				builder.append(c);
+			}
+		}
+
+		return builder.toString();
+	}
+}

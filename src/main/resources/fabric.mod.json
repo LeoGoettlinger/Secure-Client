@@ -1,0 +1,31 @@
+{
+	"schemaVersion": 1,
+	"id": "secureclientadditions",
+	"version": "${version}",
+	"name": "Secure Client Additions",
+	"description": "Erweiterung fuer den NoRisk Client. Prueft Mods, Resource Packs und Shader gegen die Allowlist des ModPack-Repositories, erzwingt Konfigurationsdateien, ersetzt den Mehrspieler-Knopf durch 'Server Spielen' und Kommunikation mit dem Server.",
+	"authors": [
+		"SampleCraft"
+	],
+	"contact": {
+		"homepage": "https://github.com/LeoGoettlinger/Secure-Client",
+		"sources": "https://github.com/LeoGoettlinger/Secure-Client",
+		"issues": "https://github.com/LeoGoettlinger/Secure-Client/issues"
+	},
+	"license": "AGPL-3.0-only",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.samplecraft.secureclientadditions.SecureClientAdditions"
+		],
+		"client": [
+			"com.samplecraft.secureclientadditions.client.SecureClientAdditionsClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
