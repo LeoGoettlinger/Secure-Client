@@ -41,10 +41,10 @@ jobs:
       - name: Report build errors
         if: always()
         shell: bash
+        env:
+          BUILD_LOG: ${{ runner.temp }}/build.log
         run: |
-          LOG="$RUNNER_TEMP/build.log"
-
-          if [ ! -f "$LOG" ]; then
+          if [ ! -f "$BUILD_LOG" ]; then
             exit 0
           fi
 
@@ -52,17 +52,13 @@ jobs:
             echo "### Build log"
             echo
             echo '```'
-            tail -c 60000 "$LOG"
+            tail -c 60000 "$BUILD_LOG"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-          # Compiler messages are also published as annotations so that they can be
+          # The compiler messages are published as annotations so that they can be
           # read through the GitHub API without downloading the whole log.
-          grep -E "error: |^e: |\.java:[0-9]+: |error: could not |FAILURE:|What went wrong|Could not (resolve|find|download)|> Task .* FAILED|Caused by:" "$LOG" \
-            | head -60 \
-            | while IFS= read -r line; do
-                echo "::error title=Gradle::$(printf '%s' "$line" | tr '%' '%25' | tr '\r' '%0D')"
-              done
+          python3 "$GITHUB_WORKSPACE/.github/scripts/report_errors.py" "$BUILD_LOG" >> "$GITHUB_OUTPUT"
 
       - name: Upload mod JAR
         uses: actions/upload-artifact@v4
