@@ -5,6 +5,10 @@ import com.samplecraft.secureclientadditions.config.ModPackRepository;
 import com.samplecraft.secureclientadditions.config.NoRiskConfigWriter;
 import com.samplecraft.secureclientadditions.config.ScConfig;
 import com.samplecraft.secureclientadditions.config.ScConfigService;
+import com.samplecraft.secureclientadditions.net.BanPayload;
+import com.samplecraft.secureclientadditions.net.CloseGamePayload;
+import com.samplecraft.secureclientadditions.net.HelloPayload;
+import com.samplecraft.secureclientadditions.net.InfoPayload;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
