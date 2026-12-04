@@ -297,73 +297,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa
 
-      - name: Download the Fabric client
-        shell: bash
-        run: |
-          set -uo pipefail
-
-          mkdir -p client/mods
-
-          INSTALLERS=$(curl -sSL "https://meta.fabricmc.net/v2/versions/installer" 2>&1)
-
-          echo "::notice title=Fabric installers::$(printf '%s' "$INSTALLERS" | tr '\n' '|' | cut -c1-900 | sed 's/%/%25/g')"
-
-          # The newest installer version is tried first. The client launcher is only published
-          # for some of them.
-          VERSIONS=$(printf '%s' "$INSTALLERS" | python3 -c "
-          import json, sys
-
-          try:
-              data = json.loads(sys.stdin.read())
-          except Exception:
-              print('')
-              raise SystemExit(0)
-
-          versions = [entry.get('version', '') for entry in data
-                      if isinstance(entry, dict) and entry.get('version')]
-
-          def key(version):
-              return [int(part) if part.isdigit() else 0 for part in version.split('.')]
-
-          print(' '.join(sorted(versions, key=key, reverse=True)))
-          ")
-
-          echo "installer versions: $VERSIONS"
-          echo "::notice title=Fabric installer versions::$VERSIONS"
-
-          CODE="000"
-
-          for INSTALLER in $VERSIONS; do
-            URL="https://meta.fabricmc.net/v2/versions/loader/${GAME_VERSION}/${LOADER_VERSION}/${INSTALLER}/client/jar"
-            CODE=$(curl -sL -o fabric-client-launch.jar -w '%{http_code}' "$URL")
-
-            echo "::notice title=Fabric client::installer=$INSTALLER http=$CODE"
-
-            if [ "$CODE" = "200" ]; then
-              break
-            fi
-          done
-
-          if [ "$CODE" != "200" ]; then
-            # Some versions only publish the client without the jar in the path.
-            URL="https://meta.fabricmc.net/v2/versions/loader/${GAME_VERSION}/${LOADER_VERSION}/client/jar"
-            CODE=$(curl -sL -o fabric-client-launch.jar -w '%{http_code}' "$URL")
-
-            echo "::notice title=Fabric client fallback::http=$CODE url=$URL"
-          fi
-
-          if [ "$CODE" != "200" ]; then
-            echo "The Fabric client launcher could not be downloaded"
-            exit 1
-          fi
-
-          curl -sfL -o "client/mods/fabric-api-${FABRIC_API_VERSION}.jar" \
-            "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/${FABRIC_API_VERSION}/fabric-api-${FABRIC_API_VERSION}.jar"
-
-          cp build/libs/secure-client-additions-*.jar client/mods/
-
-          ls -la client/mods
-
       - name: Serve the mod pack
         shell: bash
         run: |
@@ -384,33 +317,28 @@ jobs:
 
           rm -f client.log
 
-          xvfb-run -a java -Xmx2G -jar fabric-client-launch.jar \
-            --username Test --accessToken 0 --version "${GAME_VERSION}" \
-            --uuid 00000000000000000000000000000000 \
-            --gameDir "$(pwd)/client" \
-            --assetsDir "$(pwd)/client/assets" \
-            --assetIndex "${GAME_VERSION}" \
-            > client.log 2>&1 &
-          CLIENT_PID=$!
+          # The development client of Loom is started inside a virtual display, so that no
+          # graphics card is needed on the runner. It runs the real Fabric loader with the
+          # real Minecraft 26.3 client and the mod from this repository.
+          xvfb-run -a ./gradlew --no-daemon runClient 2>&1 | tee client.log &
+          RUN_PID=$!
 
           READY=0
 
-          for _ in $(seq 1 150); do
+          for _ in $(seq 1 180); do
             if grep -q "Secure Client Additions client initialised" client.log; then
               READY=1
               break
             fi
 
-            if ! kill -0 "$CLIENT_PID" 2>/dev/null; then
-              break
-            fi
-
-            sleep 4
+            sleep 5
           done
 
-          sleep 10
-          pkill -f fabric-client-launch.jar || true
-          wait "$CLIENT_PID" 2>/dev/null || true
+          sleep 15
+
+          pkill -f KnotClient || true
+          pkill -f runClient || true
+          kill "$RUN_PID" 2>/dev/null || true
 
           {
             echo "### Client log"
@@ -420,11 +348,11 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "::notice title=Client log::$(grep -E 'Secure Client|Mod pack|Configuration' client.log | tr '\n' '|' | cut -c1-2000 | sed 's/%/%25/g')"
+          echo "::notice title=Client log::$(grep -E 'Secure Client|Mod pack|Configuration|Exception|ERROR' client.log | tr '\n' '|' | cut -c1-2000 | sed 's/%/%25/g')"
 
           if [ "$READY" -ne 1 ]; then
             echo "The client did not initialise the mod in time"
-            tail -120 client.log
+            tail -150 client.log
             exit 1
           fi
 
@@ -433,7 +361,7 @@ jobs:
         run: |
           set -uo pipefail
 
-          CACHE=client/secure-client-additions/cache
+          CACHE=run/secure-client-additions/cache
 
           ls -la "$CACHE"
 
