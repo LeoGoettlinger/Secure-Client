@@ -60,6 +60,33 @@ jobs:
           # read through the GitHub API without downloading the whole log.
           python3 "$GITHUB_WORKSPACE/.github/scripts/report_errors.py" "$BUILD_LOG"
 
+      - name: Verify mod JAR
+        if: always()
+        shell: bash
+        run: |
+          set -o pipefail
+
+          JAR=$(ls build/libs/*.jar 2>/dev/null | head -1)
+
+          if [ -z "$JAR" ]; then
+            echo "No JAR was built" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          {
+            echo "### Mod JAR"
+            echo
+            echo '```'
+            unzip -l "$JAR" | head -80
+            echo '```'
+            echo
+            echo "### fabric.mod.json"
+            echo
+            echo '```json'
+            unzip -p "$JAR" fabric.mod.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload mod JAR
         uses: actions/upload-artifact@v4
         with:

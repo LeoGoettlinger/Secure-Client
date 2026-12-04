@@ -38,19 +38,23 @@ public final class ArtefactChecker {
 		List<Violation> violations = new ArrayList<>();
 		List<String> allowed = new ArrayList<>();
 
-		if (config.modCheckEnabled()) {
+		// An empty allow list means "nothing is configured yet". Nothing is removed in that
+		// case, otherwise a temporarily unreachable repository would delete every mod.
+		if (config.modCheckEnabled() && !config.allowedMods().isEmpty()) {
 			checkMods(config, violations, allowed);
+		} else if (config.modCheckEnabled()) {
+			SecureClientAdditions.LOGGER.warn("The mod allow list is empty - no mod is checked");
 		}
 
-		if (config.resourcePackCheckEnabled()) {
+		if (config.resourcePackCheckEnabled() && !config.allowedResourcePacks().isEmpty()) {
 			checkArtefacts(config, config.allowedResourcePacks(), InstalledArtefacts.resourcePacks(), violations, allowed);
 		}
 
-		if (config.shaderCheckEnabled()) {
+		if (config.shaderCheckEnabled() && !config.allowedShaders().isEmpty()) {
 			checkArtefacts(config, config.allowedShaders(), InstalledArtefacts.shaders(), violations, allowed);
 		}
 
-		if (config.injectionCheckEnabled()) {
+		if (config.injectionCheckEnabled() && !config.allowedAgents().isEmpty()) {
 			checkArtefacts(config, config.allowedAgents(), InstalledArtefacts.injections(), violations, allowed);
 		}
 
