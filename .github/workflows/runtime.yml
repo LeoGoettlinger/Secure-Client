@@ -51,46 +51,61 @@ jobs:
 
           mkdir -p server/mods
 
-          META_URL="https://meta.fabricmc.net/v2/versions/loader/${GAME_VERSION}/${LOADER_VERSION}"
-          META=$(curl -sSL -w '\nHTTP:%{http_code}' "$META_URL" 2>&1)
+          META=$(curl -sSL "https://meta.fabricmc.net/v2/versions/loader/${GAME_VERSION}/${LOADER_VERSION}" 2>&1)
 
           echo "::notice title=Fabric meta::$(printf '%s' "$META" | tr '\n' '|' | cut -c1-1200 | sed 's/%/%25/g')"
 
           INSTALLER=$(printf '%s' "$META" | python3 -c "
           import json, sys
 
-          raw = sys.stdin.read().rsplit('HTTP:', 1)[0]
+          def find(data):
+              if isinstance(data, list):
+                  for item in data:
+                      version = find(item)
+                      if version:
+                          return version
+                  return ''
+              if isinstance(data, dict):
+                  installer = data.get('installer')
+                  if isinstance(installer, dict):
+                      return installer.get('version', '')
+                  if isinstance(installer, str):
+                      return installer
+              return ''
 
           try:
-              data = json.loads(raw)
+              print(find(json.loads(sys.stdin.read())))
           except Exception:
               print('')
-              raise SystemExit(0)
-
-          # The endpoint answers with a single object when the loader version is part of the
-          # url and with a list when it is not.
-          if isinstance(data, list):
-              data = data[0] if data else {}
-
-          if isinstance(data, dict):
-              print(data.get('installer', {}).get('version', ''))
           ")
 
           echo "Fabric installer: $INSTALLER"
           echo "::notice title=Fabric installer::$INSTALLER"
 
-          if [ -z "$INSTALLER" ]; then
-            echo "No installer version was found"
-            exit 1
+          CODE="000"
+
+          if [ -n "$INSTALLER" ]; then
+            LAUNCH_URL="https://meta.fabricmc.net/v2/versions/loader/${GAME_VERSION}/${LOADER_VERSION}/${INSTALLER}/server/jar"
+            CODE=$(curl -sL -o server/fabric-server-launch.jar -w '%{http_code}' "$LAUNCH_URL")
+
+            echo "launcher http: $CODE"
+            echo "::notice title=Fabric launcher::http=$CODE url=$LAUNCH_URL"
           fi
 
-          LAUNCH_URL="https://meta.fabricmc.net/v2/versions/loader/${GAME_VERSION}/${LOADER_VERSION}/${INSTALLER}/server/jar"
-          CODE=$(curl -sL -o server/fabric-server-launch.jar -w '%{http_code}' "$LAUNCH_URL")
-
-          echo "launcher http: $CODE"
-          echo "::notice title=Fabric launcher::http=$CODE url=$LAUNCH_URL"
-
           if [ "$CODE" != "200" ]; then
+            # Fallback: the official installer from the GitHub releases creates the launcher
+            # and downloads everything the server needs.
+            echo "::notice title=Fabric installer fallback::using the installer from GitHub"
+
+            curl -sfL -o fabric-installer.jar \
+              "https://github.com/FabricMC/fabric-installer/releases/latest/download/fabric-installer.jar"
+
+            java -jar fabric-installer.jar server \
+              -mcversion "${GAME_VERSION}" -loader "${LOADER_VERSION}" -dir server
+          fi
+
+          if [ ! -s server/fabric-server-launch.jar ]; then
+            echo "The Fabric server launcher was not created"
             exit 1
           fi
 
@@ -106,7 +121,7 @@ jobs:
 
           cp build/libs/secure-client-additions-*.jar server/mods/
 
-          ls -la server/mods
+          ls -la server server/mods
 
       - name: Prepare the server
         shell: bash
