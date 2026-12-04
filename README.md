@@ -44,6 +44,22 @@ Spieler ohne die Mod werden nach `kickTimeoutSeconds` (Standard: 15) vom Server 
 Alternativ kann die JAR auch von der [Releases](https://github.com/LeoGoettlinger/Secure-Client/releases)-Seite
 geladen werden.
 
+### Konfiguration einrichten (einmalig)
+
+Das ModPack-Repo ist aktuell noch leer. Das fertige Konfigurationsformat liegt als anwendbarer
+Patch in [Issue #2 des SC-ModPack-Repos](https://github.com/LeoGoettlinger/SC-ModPack/issues/2):
+
+```bash
+git clone https://github.com/LeoGoettlinger/SC-ModPack.git
+cd SC-ModPack
+# Patch aus dem Issue anwenden und die Dateien aus dem Issue anlegen
+git add -A && git commit -m "Add the Secure Client Additions configuration format"
+git push origin main
+```
+
+Danach in `secure-client/main.json` die Server-IP eintragen und in `secure-client/allowlist.json`
+die SHA-256 Hashes der erlaubten Mods ergaenzen.
+
 ### Manuelles Bauen
 
 ```bash
