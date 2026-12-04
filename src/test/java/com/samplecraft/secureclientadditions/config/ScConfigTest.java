@@ -1,0 +1,204 @@
+package com.samplecraft.secureclientadditions.config;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests for the parsing of the configuration files of the mod pack repository.
+ */
+class ScConfigTest {
+	@Test
+	void defaultsAreUsedWhenNoFileIsAvailable() {
+		ScConfig.Data config = ScConfig.merge(null, null, null, null, null);
+
+		assertEquals("", config.serverAddress());
+		assertEquals(25565, config.serverPort());
+		assertEquals("Secure Client", config.serverLabel());
+		assertTrue(config.modCheckEnabled());
+		assertTrue(config.requireModOnServer());
+		assertEquals(15, config.kickTimeoutSeconds());
+		assertTrue(config.allowedMods().isEmpty());
+		assertFalse(config.deactivated());
+	}
+
+	@Test
+	void theServerIsReadFromTheMainFile() {
+		String main = """
+				{
+				  "server": { "address": "play.example.com", "port": 25566, "label": "Mein Server" },
+				  "features": { "modCheck": false, "kickTimeoutSeconds": 42 }
+				}
+				""";
+
+		ScConfig.Data config = ScConfig.merge(main, null, null, null, null);
+
+		assertEquals("play.example.com", config.serverAddress());
+		assertEquals(25566, config.serverPort());
+		assertEquals("Mein Server", config.serverLabel());
+		assertFalse(config.modCheckEnabled());
+		assertEquals(42, config.kickTimeoutSeconds());
+		assertEquals("play.example.com:25566", config.serverHostPort());
+	}
+
+	@Test
+	void flatValuesAreAlsoAccepted() {
+		String main = """
+				{ "serverAddress": "flat.example.com", "serverPort": 25567, "modCheck": false }
+				""";
+
+		ScConfig.Data config = ScConfig.merge(main, null, null, null, null);
+
+		assertEquals("flat.example.com", config.serverAddress());
+		assertEquals(25567, config.serverPort());
+		assertFalse(config.modCheckEnabled());
+	}
+
+	@Test
+	void anAddressWithAPortIsNotChanged() {
+		String main = """
+				{ "server": { "address": "play.example.com:25599" } }
+				""";
+
+		ScConfig.Data config = ScConfig.merge(main, null, null, null, null);
+
+		assertEquals("play.example.com:25599", config.serverHostPort());
+	}
+
+	@Test
+	void theAllowListIsRead() {
+		String allowlist = """
+				{
+				  "mods": [
+				    { "id": "sodium", "name": "Sodium", "version": "0.6.0", "sha256": "abc" },
+				    { "name": "OptiFine" }
+				  ],
+				  "resourcePacks": [ { "name": "MyPack.zip" } ],
+				  "shaders": [ { "name": "Complementary.zip" } ],
+				  "agents": [ { "name": "agent.jar" } ],
+				  "blockedKeywords": [ "wurst" ],
+				  "restoreMissingFiles": true
+				}
+				""";
+
+		ScConfig.Data config = ScConfig.merge(null, allowlist, null, null, null);
+
+		assertEquals(2, config.allowedMods().size());
+		assertEquals(1, config.allowedResourcePacks().size());
+		assertEquals(1, config.allowedShaders().size());
+		assertEquals(1, config.allowedAgents().size());
+		assertEquals(List.of("wurst"), config.blockedKeywords());
+		assertTrue(config.restoreMissingFiles());
+
+		ScConfig.AllowedEntry sodium = config.allowedMods().get(0);
+		assertEquals("sodium", sodium.id());
+		assertEquals("Sodium", sodium.name());
+		assertTrue(sodium.hasHash());
+		assertTrue(sodium.matchesHash("ABC"));
+		assertFalse(sodium.matchesHash("def"));
+		assertTrue(sodium.matchesVersion("0.6.0"));
+		assertFalse(sodium.matchesVersion("0.5.0"));
+
+		ScConfig.AllowedEntry optifine = config.allowedMods().get(1);
+		assertFalse(optifine.hasHash());
+		assertTrue(optifine.matchesHash("irgendwas"));
+	}
+
+	@Test
+	void allowedUsernamesAreReadFromAnArrayAndFromAnObject() {
+		ScConfig.Data fromArray = ScConfig.merge(null, null, """
+				[ "SampleCraft", "Admin" ]
+				""", null, null);
+
+		assertEquals(2, fromArray.allowedUsernames().size());
+		assertTrue(fromArray.isAllowedUsername("samplecraft"));
+		assertTrue(fromArray.isAllowedUsername("ADMIN"));
+		assertFalse(fromArray.isAllowedUsername("someone"));
+
+		ScConfig.Data fromObject = ScConfig.merge(null, null, """
+				{ "usernames": [ "Player1" ] }
+				""", null, null);
+
+		assertEquals(List.of("Player1"), fromObject.allowedUsernames());
+	}
+
+	@Test
+	void bansAreRead() {
+		String bans = """
+				{
+				  "deactivated": true,
+				  "entries": [
+				    { "username": "Cheater", "reason": "Cheating", "duration": "7d" },
+				    { "username": "Permanent", "reason": "Worse", "duration": "permanent", "permanent": true }
+				  ]
+				}
+				""";
+
+		ScConfig.Data config = ScConfig.merge(null, null, null, null, bans);
+
+		assertTrue(config.globalDeactivated());
+		assertEquals(2, config.bans().size());
+
+		ScConfig.BanEntry ban = config.banFor("cheater");
+		assertNotNull(ban);
+		assertEquals("Cheating", ban.reason());
+		assertEquals("7d", ban.duration());
+		assertFalse(ban.permanent());
+
+		assertTrue(config.banFor("Permanent").permanent());
+		assertEquals(null, config.banFor("Nobody"));
+	}
+
+	@Test
+	void disabledFunctionsAreRead() {
+		ScConfig.Data config = ScConfig.merge(null, null, null, """
+				{ "functions": [ "KillAura", "Reach" ] }
+				""", null);
+
+		assertEquals(List.of("KillAura", "Reach"), config.disabledNoriskFunctions());
+	}
+
+	@Test
+	void forcedConfigFilesAreRead() {
+		String main = """
+				{
+				  "forcedConfigFiles": [
+				    { "path": "forced-configs/config/norisk/settings.json",
+				      "target": "config/norisk/settings.json",
+				      "sha256": "abc" },
+				    { "file": "forced-configs/options.txt" }
+				  ]
+				}
+				""";
+
+		ScConfig.Data config = ScConfig.merge(main, null, null, null, null);
+
+		assertEquals(2, config.forcedConfigFiles().size());
+		assertEquals("forced-configs/config/norisk/settings.json", config.forcedConfigFiles().get(0).path());
+		assertEquals("config/norisk/settings.json", config.forcedConfigFiles().get(0).target());
+		assertEquals("abc", config.forcedConfigFiles().get(0).sha256());
+		assertEquals("forced-configs/options.txt", config.forcedConfigFiles().get(1).path());
+		assertEquals("forced-configs/options.txt", config.forcedConfigFiles().get(1).target());
+	}
+
+	@Test
+	void invalidJsonIsIgnored() {
+		ScConfig.Data config = ScConfig.merge("{ kein json", "[", null, null, null);
+
+		assertEquals("", config.serverAddress());
+		assertTrue(config.allowedMods().isEmpty());
+	}
+
+	@Test
+	void namesAreNormalised() {
+		assertEquals("kill aura", ScConfig.normalize("Kill Aura"));
+		assertEquals("killaura", ScConfig.normalize("kill_aura"));
+		assertEquals("killaura", ScConfig.normalize("kill-aura"));
+		assertEquals("", ScConfig.normalize(null));
+	}
+}
