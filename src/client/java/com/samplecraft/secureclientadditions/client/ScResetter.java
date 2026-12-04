@@ -35,8 +35,17 @@ public final class ScResetter {
 
 		ModPackRepository repository = ScConfigService.get().repository();
 
-		removeNotAllowed(result.violations());
-		restoreAllowed(config, repository);
+		List<Path> removed = removeNotAllowed(result.violations());
+		List<Path> restored = config.restoreMissingFiles() ? restoreAllowed(config, repository) : List.of();
+
+		if (removed.isEmpty() && restored.isEmpty()) {
+			// Nothing could be changed. A restart would only lead to the same violation again,
+			// so the game is kept open and the player only sees the list of the violations.
+			SecureClientAdditions.LOGGER.error(
+					"The violations could not be removed - the game is not restarted to avoid a restart loop");
+			client.execute(() -> client.gui.setScreen(new ScResetScreen(result.violations())));
+			return;
+		}
 
 		SecureClientAdditions.LOGGER.warn("The client was reset to the allowed state, restarting the game ...");
 		SecureClientAdditionsClient.requestRestart();
@@ -48,26 +57,32 @@ public final class ScResetter {
 	}
 
 	/** Removes every artefact that is not on the allow list. */
-	private static void removeNotAllowed(List<ArtefactChecker.Violation> violations) {
+	private static List<Path> removeNotAllowed(List<ArtefactChecker.Violation> violations) {
 		List<InstalledArtefacts.Artefact> artefacts = new ArrayList<>();
 		artefacts.addAll(InstalledArtefacts.mods());
 		artefacts.addAll(InstalledArtefacts.resourcePacks());
 		artefacts.addAll(InstalledArtefacts.shaders());
+		artefacts.addAll(InstalledArtefacts.injections());
 
-		ArtefactChecker.removeViolations(violations, artefacts);
+		return ArtefactChecker.removeViolations(violations, artefacts);
 	}
 
 	/**
 	 * Downloads every allowed artefact that is missing or has the wrong hash from the mod pack
 	 * repository and puts it into the right place.
 	 */
-	private static void restoreAllowed(ScConfig.Data config, ModPackRepository repository) {
-		restore(config.allowedMods(), repository, "mods");
-		restore(config.allowedResourcePacks(), repository, "resourcepacks");
-		restore(config.allowedShaders(), repository, "shaderpacks");
+	private static List<Path> restoreAllowed(ScConfig.Data config, ModPackRepository repository) {
+		List<Path> restored = new ArrayList<>();
+
+		restored.addAll(restore(config.allowedMods(), repository, "mods"));
+		restored.addAll(restore(config.allowedResourcePacks(), repository, "resourcepacks"));
+		restored.addAll(restore(config.allowedShaders(), repository, "shaderpacks"));
+
+		return restored;
 	}
 
-	private static void restore(List<ScConfig.AllowedEntry> allowed, ModPackRepository repository, String folder) {
+	private static List<Path> restore(List<ScConfig.AllowedEntry> allowed, ModPackRepository repository, String folder) {
+		List<Path> restored = new ArrayList<>();
 		Path directory = FabricLoader.getInstance().getGameDir().resolve(folder);
 
 		for (ScConfig.AllowedEntry entry : allowed) {
@@ -99,11 +114,14 @@ public final class ScResetter {
 			try {
 				Files.createDirectories(target.getParent());
 				Files.write(target, content.get());
+				restored.add(target);
 				SecureClientAdditions.LOGGER.info("Restored allowed file {}", target);
 			} catch (IOException e) {
 				SecureClientAdditions.LOGGER.error("Could not restore {}", target, e);
 			}
 		}
+
+		return restored;
 	}
 
 	/**

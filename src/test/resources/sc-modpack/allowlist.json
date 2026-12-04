@@ -1,0 +1,141 @@
+{
+  "_comment": [
+    "Allowlist des Secure Client Additions.",
+    "Jeder Eintrag erlaubt eine Mod, ein Resource Pack, einen Shader oder eine Injection.",
+    "Pflichtfelder: 'id' (Fabric-Mod-ID) und/oder 'name' (Anzeigename).",
+    "Optional: 'version' (wird nur geprueft, wenn es gesetzt ist) und 'sha256' (ebenfalls nur, wenn gesetzt).",
+    "Nicht gelistete Mods werden entfernt und das Spiel neu gestartet.",
+    "Die SHA-256 Werte mit 'sha256sum <datei>' aus dem NoRisk Profil ermitteln und hier eintragen.",
+    "Ausnahme: 'secureclientadditions', 'fabric-api' und 'fabricloader' sind immer erlaubt.",
+    "Sonderregel fuer 'agents': ist die Liste leer, ist JEDE Injection (java agent) verboten.",
+    "Sonderregel fuer 'resourcePacks' und 'shaders': diese Listen sind aktuell leer, das heisst",
+    "  dass diese Kategorien nicht geprueft werden. Trage dort die erlaubten Dateien ein."
+  ],
+  "mods": [
+    {
+      "id": "nrc-abstraction",
+      "name": "nrc-abstraction"
+    },
+    {
+      "id": "nrc-animations",
+      "name": "nrc-animations"
+    },
+    {
+      "id": "nrc-client",
+      "name": "nrc-client"
+    },
+    {
+      "id": "nrc-compat",
+      "name": "nrc-compat"
+    },
+    {
+      "id": "nrc-cosmetics",
+      "name": "nrc-cosmetics"
+    },
+    {
+      "id": "nrc-friends",
+      "name": "nrc-friends"
+    },
+    {
+      "id": "nrc-mcreal",
+      "name": "nrc-mcreal"
+    },
+    {
+      "id": "nrc-minigames",
+      "name": "nrc-minigames"
+    },
+    {
+      "id": "nrc-owolib",
+      "name": "nrc-owolib"
+    },
+    {
+      "id": "nrc-voicechat",
+      "name": "nrc-voicechat"
+    },
+    {
+      "id": "nrc-mixin-bootstrap",
+      "name": "nrc-mixin-bootstrap"
+    },
+    {
+      "id": "sodium",
+      "name": "Sodium"
+    },
+    {
+      "id": "fabric-language-kotlin",
+      "name": "Fabric Language Kotlin"
+    },
+    {
+      "id": "fabric-api",
+      "name": "Fabric API"
+    },
+    {
+      "id": "immediatelyfast",
+      "name": "ImmediatelyFast"
+    },
+    {
+      "id": "entityculling",
+      "name": "Entity Culling"
+    },
+    {
+      "id": "ferrite-core",
+      "name": "FerriteCore"
+    },
+    {
+      "id": "lithium",
+      "name": "Lithium"
+    },
+    {
+      "id": "cloth-config",
+      "name": "Cloth Config API"
+    },
+    {
+      "id": "moreculling",
+      "name": "MoreCulling"
+    },
+    {
+      "id": "optifine",
+      "name": "optifine"
+    },
+    {
+      "id": "simple-voice-chat",
+      "name": "Simple Voice Chat"
+    },
+    {
+      "id": "modmenu",
+      "name": "Mod Menu"
+    },
+    {
+      "id": "3dskinlayers",
+      "name": "3D Skin Layers"
+    },
+    {
+      "id": "shulkerboxtooltip",
+      "name": "Shulker Box Tooltip"
+    },
+    {
+      "id": "waveycapes",
+      "name": "WaveyCapes"
+    },
+    {
+      "id": "appleskin",
+      "name": "AppleSkin"
+    }
+  ],
+  "resourcePacks": [],
+  "shaders": [],
+  "agents": [],
+  "blockedKeywords": [
+    "wurst",
+    "liquidbounce",
+    "meteorclient",
+    "inertia",
+    "bleach",
+    "freya",
+    "flarial",
+    "arisada",
+    "toxicity",
+    "autoclicker",
+    "kill aura"
+  ],
+  "restoreMissingFiles": true
+}

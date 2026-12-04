@@ -1,0 +1,9 @@
+{
+  "_comment": [
+    "NoRisk Client Funktionen, die deaktiviert werden sollen.",
+    "Die Mod schreibt die Liste nach <gameDir>/config/norisk/disabled-functions.json.",
+    "Das Format kann auch ein reines JSON-Array sein: [\"KillAura\", \"Reach\"]",
+    "Erlaubte Mod-IDs des NoRisk Clients koennen hier ebenfalls eingetragen werden."
+  ],
+  "functions": []
+}

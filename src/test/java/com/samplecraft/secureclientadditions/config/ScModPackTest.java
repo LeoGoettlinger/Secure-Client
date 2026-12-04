@@ -1,0 +1,228 @@
+package com.samplecraft.secureclientadditions.config;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import com.sun.net.httpserver.HttpServer;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Integration test of the mod pack configuration.
+ *
+ * <p>The test serves the files of the mod pack with a small HTTP server, reads them with the
+ * same repository class that the mod uses at runtime and checks that every field of the mod pack
+ * ends up in the configuration. The files in {@code src/test/resources/sc-modpack} are a copy of
+ * the {@code secure-client} folder of https://github.com/LeoGoettlinger/SC-ModPack.</p>
+ */
+class ScModPackTest {
+	private HttpServer server;
+	private Path fixture;
+	private Path gameDirectory;
+
+	@BeforeEach
+	void startServer() throws IOException {
+		fixture = Path.of(URI.create(ScModPackTest.class.getResource("/sc-modpack").toString()));
+		gameDirectory = Files.createTempDirectory("sc-modpack-test");
+
+		server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.createContext("/", exchange -> {
+			String name = exchange.getRequestURI().getPath();
+
+			if (name.startsWith("/")) {
+				name = name.substring(1);
+			}
+
+			Path file = fixture.resolve(name).normalize();
+
+			if (!file.startsWith(fixture) || !Files.isRegularFile(file)) {
+				exchange.sendResponseHeaders(404, -1);
+				exchange.close();
+				return;
+			}
+
+			byte[] body = Files.readAllBytes(file);
+
+			exchange.getResponseHeaders().add("Content-Type", "application/octet-stream");
+			exchange.sendResponseHeaders(200, body.length);
+			exchange.getResponseBody().write(body);
+			exchange.close();
+		});
+		server.start();
+
+		System.setProperty(ModPackRepository.GAME_DIR_PROPERTY, gameDirectory.toString());
+		System.setProperty(ModPackRepository.PROPERTY_BASE_URL, baseUrl());
+	}
+
+	@AfterEach
+	void stopServer() {
+		System.clearProperty(ModPackRepository.PROPERTY_BASE_URL);
+		System.clearProperty(ModPackRepository.GAME_DIR_PROPERTY);
+
+		if (server != null) {
+			server.stop(0);
+		}
+	}
+
+	private String baseUrl() {
+		return "http://127.0.0.1:" + server.getAddress().getPort();
+	}
+
+	@Test
+	void everyFileOfTheModPackIsDownloaded() {
+		ModPackRepository repository = new ModPackRepository();
+
+		assertTrue(repository.fetchText(ModPackRepository.MAIN_FILE).isPresent());
+		assertTrue(repository.fetchText(ModPackRepository.ALLOWLIST_FILE).isPresent());
+		assertTrue(repository.fetchText(ModPackRepository.ALLOWED_USERNAMES_FILE).isPresent());
+		assertTrue(repository.fetchText(ModPackRepository.DISABLED_FUNCTIONS_FILE).isPresent());
+		assertTrue(repository.fetchText(ModPackRepository.BANS_FILE).isPresent());
+	}
+
+	@Test
+	void theWholeModPackIsRead() {
+		ScConfig.Data config = readConfig();
+
+		// The server part of the main file.
+		assertEquals(25565, config.serverPort());
+		assertEquals("Server Spielen", config.serverLabel());
+
+		// The features of the main file.
+		assertTrue(config.modCheckEnabled());
+		assertTrue(config.resourcePackCheckEnabled());
+		assertTrue(config.shaderCheckEnabled());
+		assertTrue(config.injectionCheckEnabled());
+		assertTrue(config.forceConfigFilesEnabled());
+		assertTrue(config.noriskFunctionsEnabled());
+		assertTrue(config.requireModOnServer());
+		assertEquals(15, config.kickTimeoutSeconds());
+		assertEquals(300, config.checkIntervalSeconds());
+
+		// Nothing is deactivated and nobody is banned.
+		assertFalse(config.deactivated());
+		assertFalse(config.globalDeactivated());
+		assertTrue(config.bans().isEmpty());
+		assertTrue(config.allowedUsernames().isEmpty());
+		assertTrue(config.disabledNoriskFunctions().isEmpty());
+
+		// The allow list of the mod pack.
+		assertEquals(27, config.allowedMods().size());
+		assertTrue(config.allowedResourcePacks().isEmpty());
+		assertTrue(config.allowedShaders().isEmpty());
+		assertTrue(config.allowedAgents().isEmpty());
+		assertTrue(config.blockedKeywords().contains("wurst"));
+		assertTrue(config.restoreMissingFiles());
+
+		// The forced config file of the NoRisk Client.
+		assertEquals(1, config.forcedConfigFiles().size());
+		assertEquals("forced-configs/config/norisk/disabled-functions.json",
+				config.forcedConfigFiles().get(0).path());
+		assertEquals("config/norisk/disabled-functions.json", config.forcedConfigFiles().get(0).target());
+	}
+
+	@Test
+	void theAllowedModsAreTheOfficialNoRiskMods() {
+		ScConfig.Data config = readConfig();
+		List<String> ids = config.allowedMods().stream().map(ScConfig.AllowedEntry::id).toList();
+
+		assertTrue(ids.contains("nrc-client"));
+		assertTrue(ids.contains("nrc-abstraction"));
+		assertTrue(ids.contains("sodium"));
+		assertEquals(27, ids.size());
+		assertEquals(27, ids.stream().distinct().count());
+
+		for (ScConfig.AllowedEntry entry : config.allowedMods()) {
+			assertFalse(entry.id().isBlank());
+			assertFalse(entry.name().isBlank());
+		}
+	}
+
+	@Test
+	void noAllowedModIsOnTheBlockList() {
+		ScConfig.Data config = readConfig();
+
+		for (ScConfig.AllowedEntry entry : config.allowedMods()) {
+			for (String keyword : config.blockedKeywords()) {
+				String normalized = ScConfig.normalize(keyword);
+
+				assertFalse(ScConfig.normalize(entry.id()).contains(normalized),
+						entry.id() + " is blocked by " + keyword);
+				assertFalse(ScConfig.normalize(entry.name()).contains(normalized),
+						entry.name() + " is blocked by " + keyword);
+			}
+		}
+	}
+
+	@Test
+	void everyForcedConfigFileExistsInTheRepository() {
+		ScConfig.Data config = readConfig();
+		ModPackRepository repository = new ModPackRepository();
+
+		for (ScConfig.ForcedConfig forced : config.forcedConfigFiles()) {
+			assertNotNull(repository.fetchText(forced.path()).orElse(null),
+					"The forced config file " + forced.path() + " is missing in the mod pack");
+		}
+	}
+
+	@Test
+	void everyAllowedFileExistsInTheRepository() {
+		ScConfig.Data config = readConfig();
+		ModPackRepository repository = new ModPackRepository();
+
+		List<ScConfig.AllowedEntry> entries = new java.util.ArrayList<>();
+
+		entries.addAll(config.allowedMods());
+		entries.addAll(config.allowedResourcePacks());
+		entries.addAll(config.allowedShaders());
+		entries.addAll(config.allowedAgents());
+
+		for (ScConfig.AllowedEntry entry : entries) {
+			if (entry.file() == null || entry.file().isBlank()) {
+				continue;
+			}
+
+			assertNotNull(repository.fetch(entry.file()).orElse(null),
+					"The file " + entry.file() + " is missing in the mod pack");
+		}
+	}
+
+	@Test
+	void theFilesOfTheModPackAreValidJson() throws IOException {
+		for (String name : List.of(ModPackRepository.MAIN_FILE, ModPackRepository.ALLOWLIST_FILE,
+				ModPackRepository.ALLOWED_USERNAMES_FILE, ModPackRepository.DISABLED_FUNCTIONS_FILE,
+				ModPackRepository.BANS_FILE)) {
+			String content = Files.readString(fixture.resolve(name), StandardCharsets.UTF_8);
+
+			assertFalse(content.isBlank());
+
+			com.google.gson.JsonElement element = com.google.gson.JsonParser.parseString(content);
+
+			// A broken file would be treated like a missing file by the parser.
+			assertTrue(element.isJsonObject() || element.isJsonArray(),
+					name + " is not valid json");
+		}
+	}
+
+	private ScConfig.Data readConfig() {
+		ModPackRepository repository = new ModPackRepository();
+
+		return ScConfig.merge(
+				repository.fetchText(ModPackRepository.MAIN_FILE).orElse(null),
+				repository.fetchText(ModPackRepository.ALLOWLIST_FILE).orElse(null),
+				repository.fetchText(ModPackRepository.ALLOWED_USERNAMES_FILE).orElse(null),
+				repository.fetchText(ModPackRepository.DISABLED_FUNCTIONS_FILE).orElse(null),
+				repository.fetchText(ModPackRepository.BANS_FILE).orElse(null));
+	}
+}

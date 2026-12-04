@@ -47,18 +47,21 @@ geladen werden.
 ### Konfiguration einrichten (einmalig)
 
 Das ModPack-Repo ist aktuell noch leer. Das fertige Konfigurationsformat liegt als anwendbarer
-Patch in [Issue #2 des SC-ModPack-Repos](https://github.com/LeoGoettlinger/SC-ModPack/issues/2):
+Patch in diesem Repo (`docs/sc-modpack.patch`) und als
+[Issue #4 des SC-ModPack-Repos](https://github.com/LeoGoettlinger/SC-ModPack/issues/4):
 
 ```bash
 git clone https://github.com/LeoGoettlinger/SC-ModPack.git
 cd SC-ModPack
-# Patch aus dem Issue anwenden und die Dateien aus dem Issue anlegen
+git apply /pfad/zu/Secure-Client/docs/sc-modpack.patch
 git add -A && git commit -m "Add the Secure Client Additions configuration format"
 git push origin main
 ```
 
 Danach in `secure-client/main.json` die Server-IP eintragen und in `secure-client/allowlist.json`
 die SHA-256 Hashes der erlaubten Mods ergaenzen.
+
+Details: [`docs/SC-MODPACK.md`](docs/SC-MODPACK.md)
 
 ### Manuelles Bauen
 
@@ -98,6 +101,8 @@ Die Basis-URL des Repos kann ueberschrieben werden:
 src/main/java/...            # Gemeinsamer Code (Config, Netzwerk, Server)
 src/client/java/...          # Client (Pruefungen, Screens, Reset, TitleScreen)
 src/main/resources/           # fabric.mod.json
+src/test/...                  # Tests (Konfiguration + ModPack-Integration)
+docs/                         # SC-ModPack-Patch und Anleitung
 .github/workflows/            # Build & Release
 ```
 

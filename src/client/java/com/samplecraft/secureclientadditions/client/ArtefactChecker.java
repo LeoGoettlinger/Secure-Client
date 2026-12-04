@@ -54,7 +54,9 @@ public final class ArtefactChecker {
 			checkArtefacts(config, config.allowedShaders(), InstalledArtefacts.shaders(), violations, allowed);
 		}
 
-		if (config.injectionCheckEnabled() && !config.allowedAgents().isEmpty()) {
+		// Injections are always checked. An empty agent list means that no injection is allowed
+		// at all, otherwise an injected agent would slip through the check.
+		if (config.injectionCheckEnabled()) {
 			checkArtefacts(config, config.allowedAgents(), InstalledArtefacts.injections(), violations, allowed);
 		}
 
@@ -168,6 +170,8 @@ public final class ArtefactChecker {
 	private static boolean isBlocked(ScConfig.Data config, InstalledArtefacts.Artefact artefact) {
 		String id = artefact.id() == null ? "" : artefact.id().toLowerCase(java.util.Locale.ROOT);
 		String name = artefact.name() == null ? "" : artefact.name().toLowerCase(java.util.Locale.ROOT);
+		String normalizedId = ScConfig.normalize(id);
+		String normalizedName = ScConfig.normalize(name);
 
 		for (String keyword : config.blockedKeywords()) {
 			if (keyword == null || keyword.isBlank()) {
@@ -176,7 +180,19 @@ public final class ArtefactChecker {
 
 			String needle = keyword.toLowerCase(java.util.Locale.ROOT);
 
-			if (!needle.isEmpty() && (id.contains(needle) || name.contains(needle))) {
+			if (needle.isEmpty()) {
+				continue;
+			}
+
+			if (id.contains(needle) || name.contains(needle)) {
+				return true;
+			}
+
+			// "Kill Aura" has to block a mod that is called "KillAura" as well.
+			String normalizedNeedle = ScConfig.normalize(needle);
+
+			if (!normalizedNeedle.isEmpty()
+					&& (normalizedId.contains(normalizedNeedle) || normalizedName.contains(normalizedNeedle))) {
 				return true;
 			}
 		}

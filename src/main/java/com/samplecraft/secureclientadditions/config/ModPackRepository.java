@@ -28,6 +28,7 @@ public final class ModPackRepository {
 	public static final String DEFAULT_BASE_URL = "https://raw.githubusercontent.com/LeoGoettlinger/SC-ModPack/main/secure-client";
 	public static final String PROPERTY_BASE_URL = "secureclientadditions.repoBaseUrl";
 	public static final String ENV_BASE_URL = "SECURECLIENTADDITIONS_REPO_BASE_URL";
+	public static final String GAME_DIR_PROPERTY = "secureclientadditions.gameDir";
 
 	public static final String MAIN_FILE = "main.json";
 	public static final String ALLOWLIST_FILE = "allowlist.json";
@@ -155,8 +156,24 @@ public final class ModPackRepository {
 		}
 	}
 
+	/**
+	 * The directory of the game. The system property {@code secureclientadditions.gameDir} can be
+	 * used to point the mod at another directory, which is needed when the mod is tested outside
+	 * of a running game.
+	 */
 	public static Path gameDirectory() {
-		return FabricLoader.getInstance().getGameDir();
+		String override = System.getProperty(GAME_DIR_PROPERTY);
+
+		if (override != null && !override.isBlank()) {
+			return Path.of(override);
+		}
+
+		try {
+			return FabricLoader.getInstance().getGameDir();
+		} catch (Throwable t) {
+			// The mod runs outside of the game, for example in a test.
+			return Path.of(".");
+		}
 	}
 
 	private static String resolveBaseUrl() {

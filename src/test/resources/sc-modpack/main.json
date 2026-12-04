@@ -1,0 +1,35 @@
+{
+  "_comment": [
+    "Hauptkonfiguration des Secure Client Additions.",
+    "Der Server hat KEINE eigene Config-Datei - er liest genau diese Dateien.",
+    "Die Werte koennen auch flach auf der obersten Ebene stehen, z. B. 'serverAddress' statt 'server.address'.",
+    "'deactivated' auf der obersten Ebene deaktiviert den Client fuer ALLE Spieler global."
+  ],
+  "server": {
+    "address": "",
+    "port": 25565,
+    "label": "Server Spielen"
+  },
+  "features": {
+    "modCheck": true,
+    "resourcePackCheck": true,
+    "shaderCheck": true,
+    "injectionCheck": true,
+    "forceConfigFiles": true,
+    "noriskFunctions": true,
+    "requireModOnServer": true,
+    "kickTimeoutSeconds": 15,
+    "checkIntervalSeconds": 300
+  },
+  "deactivated": false,
+  "deactivation": {
+    "reason": "Die Nutzung des Clients wurde deaktiviert.",
+    "duration": "permanent"
+  },
+  "forcedConfigFiles": [
+    {
+      "path": "forced-configs/config/norisk/disabled-functions.json",
+      "target": "config/norisk/disabled-functions.json"
+    }
+  ]
+}

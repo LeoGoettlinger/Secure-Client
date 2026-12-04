@@ -127,7 +127,7 @@ public final class ScConfig {
 			false, "Die Nutzung wurde deaktiviert.", "permanent",
 			false,
 			List.of(), List.of(), List.of(), List.of(), List.of(),
-			false,
+			true,
 			List.of(), List.of(), List.of(), List.of()
 	);
 
@@ -163,7 +163,7 @@ public final class ScConfig {
 		int kickTimeout = integer(features, "kickTimeoutSeconds", integer(main, "kickTimeoutSeconds", 15));
 		int checkInterval = integer(features, "checkIntervalSeconds", integer(main, "checkIntervalSeconds", 300));
 
-		boolean deactivated = bool(main, "deactivated", false);
+		boolean deactivated = bool(main, "deactivated", bool(deactivation, "deactivated", false));
 		String deactivationReason = string(deactivation, "reason", string(main, "deactivationReason", "Die Nutzung wurde deaktiviert."));
 		String deactivationDuration = string(deactivation, "duration", string(main, "deactivationDuration", "permanent"));
 
@@ -192,7 +192,7 @@ public final class ScConfig {
 				entries(allow, "shaders"),
 				entries(allow, "agents"),
 				strings(allow, "blockedKeywords"),
-				bool(allow, "restoreMissingFiles", false),
+				bool(allow, "restoreMissingFiles", true),
 				usernames(allowedUsernamesJson),
 				functions(functions),
 				banEntries,

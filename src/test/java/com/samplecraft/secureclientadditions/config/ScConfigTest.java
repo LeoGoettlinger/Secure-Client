@@ -202,4 +202,28 @@ class ScConfigTest {
 		assertEquals("killaura", ScConfig.normalize("KILL AURA"));
 		assertEquals("", ScConfig.normalize(null));
 	}
+
+	@Test
+	void allowedFilesAreRestoredByDefault() {
+		assertTrue(ScConfig.merge(null, null, null, null, null).restoreMissingFiles());
+		assertTrue(ScConfig.DEFAULTS.restoreMissingFiles());
+
+		ScConfig.Data disabled = ScConfig.merge(null, "{ \"restoreMissingFiles\": false }", null, null, null);
+
+		assertFalse(disabled.restoreMissingFiles());
+	}
+
+	@Test
+	void theDeactivationCanBeSetInTheDeactivationObject() {
+		ScConfig.Data nested = ScConfig.merge("{ \"deactivation\": { \"deactivated\": true } }",
+				null, null, null, null);
+
+		assertTrue(nested.deactivated());
+		assertTrue(nested.globalDeactivated());
+
+		ScConfig.Data flat = ScConfig.merge("{ \"deactivated\": true }", null, null, null, null);
+
+		assertTrue(flat.deactivated());
+		assertTrue(flat.globalDeactivated());
+	}
 }
