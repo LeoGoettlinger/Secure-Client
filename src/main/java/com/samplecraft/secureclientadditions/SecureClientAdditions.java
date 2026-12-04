@@ -42,7 +42,11 @@ public final class SecureClientAdditions implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		ScNetwork.registerPayloads();
+
+		// The server side is registered on a dedicated server and on the integrated server of
+		// a singleplayer game, so that the commands are also available there.
 		ScServer.register();
+
 		ScConfigService.get().logSummary();
 
 		LOGGER.info("{} {} initialised", MOD_NAME, VERSION);

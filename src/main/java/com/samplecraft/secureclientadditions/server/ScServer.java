@@ -6,6 +6,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
+import com.samplecraft.secureclientadditions.config.ScConfig;
 import com.samplecraft.secureclientadditions.config.ScConfigService;
 import com.samplecraft.secureclientadditions.net.BanPayload;
 import com.samplecraft.secureclientadditions.net.HelloPayload;
@@ -98,20 +99,19 @@ public final class ScServer {
 		});
 
 		ServerPlayConnectionEvents.JOIN.register((listener, sender, server) -> {
-			for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-				if (player.connection == listener) {
-					PLAYERS.put(player.getUUID(), new PlayerState(player.getUUID(), nameOf(player), System.currentTimeMillis()));
-					break;
-				}
+			ServerPlayer player = listener.getPlayer();
+
+			if (player != null) {
+				PLAYERS.put(player.getUUID(), new PlayerState(player.getUUID(), nameOf(player),
+						System.currentTimeMillis()));
 			}
 		});
 
 		ServerPlayConnectionEvents.DISCONNECT.register((listener, server) -> {
-			for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-				if (player.connection == listener) {
-					PLAYERS.remove(player.getUUID());
-					break;
-				}
+			ServerPlayer player = listener.getPlayer();
+
+			if (player != null) {
+				PLAYERS.remove(player.getUUID());
 			}
 		});
 
@@ -122,7 +122,8 @@ public final class ScServer {
 			configResolved = false;
 			ScConfigService.get().refreshAsync().thenAccept(config -> {
 				configResolved = true;
-				SecureClientAdditions.LOGGER.info("Mod pack configuration loaded from {}", ScConfigService.get().repository().baseUrl());
+				SecureClientAdditions.LOGGER.info("Mod pack configuration loaded from {}",
+						ScConfigService.get().repository().baseUrl());
 			});
 		});
 
@@ -144,15 +145,36 @@ public final class ScServer {
 			}
 		}
 
-		if (!ScConfigService.get().config().requireModOnServer()) {
+		ScConfig.Data config = ScConfigService.get().config();
+
+		if (config.deactivated() || config.globalDeactivated()) {
+			deactivateEveryone(server, config, "deactivated", config.deactivationReason(),
+					config.deactivationDuration());
 			return;
 		}
 
-		long timeout = ScConfigService.get().config().kickTimeoutSeconds() * 1000L;
+		long timeout = config.kickTimeoutSeconds() * 1000L;
 		long now = System.currentTimeMillis();
 
 		for (PlayerState state : PLAYERS.values()) {
-			if (state.modInstalled()) {
+			if (config.isAllowedUsername(state.name())) {
+				continue;
+			}
+
+			ScConfig.BanEntry ban = config.banFor(state.name());
+
+			if (ban != null) {
+				ServerPlayer player = findPlayer(server, state.uuid());
+
+				if (player != null) {
+					deactivate(player, "ban", ban.reason(), ban.duration(), ban.permanent());
+				}
+
+				PLAYERS.remove(state.uuid());
+				continue;
+			}
+
+			if (!config.requireModOnServer() || state.modInstalled()) {
 				continue;
 			}
 
@@ -160,14 +182,11 @@ public final class ScServer {
 				continue;
 			}
 
-			if (ScConfigService.get().config().isAllowedUsername(state.name())) {
-				continue;
-			}
-
 			ServerPlayer player = findPlayer(server, state.uuid());
 
 			if (player != null) {
-				SecureClientAdditions.LOGGER.info("Removing {} - the Secure Client Additions mod is not installed", state.name());
+				SecureClientAdditions.LOGGER.info(
+						"Removing {} - the Secure Client Additions mod is not installed", state.name());
 				player.connection.disconnect(Component.literal(
 						"Secure Client Additions ist auf diesem Server Pflicht. Bitte installiere die Mod und verbinde dich erneut."));
 			}
@@ -176,11 +195,24 @@ public final class ScServer {
 		}
 	}
 
+	/** Sends the deactivation screen to every player that is online. */
+	private static void deactivateEveryone(MinecraftServer server, ScConfig.Data config, String mode,
+			String reason, String duration) {
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			if (config.isAllowedUsername(nameOf(player))) {
+				continue;
+			}
+
+			deactivate(player, mode, reason, duration, "permanent".equalsIgnoreCase(duration));
+		}
+	}
+
 	/**
 	 * Sends a ban / deactivation notice to a client. The client shows a full screen with the
 	 * reason and the duration of the deactivation.
 	 */
-	public static boolean deactivate(ServerPlayer player, String mode, String reason, String duration, boolean permanent) {
+	public static boolean deactivate(ServerPlayer player, String mode, String reason, String duration,
+			boolean permanent) {
 		if (!ServerPlayNetworking.canSend(player, BanPayload.TYPE)) {
 			return false;
 		}
