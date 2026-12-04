@@ -58,7 +58,7 @@ jobs:
 
           # The compiler messages are published as annotations so that they can be
           # read through the GitHub API without downloading the whole log.
-          python3 "$GITHUB_WORKSPACE/.github/scripts/report_errors.py" "$BUILD_LOG" >> "$GITHUB_OUTPUT"
+          python3 "$GITHUB_WORKSPACE/.github/scripts/report_errors.py" "$BUILD_LOG"
 
       - name: Upload mod JAR
         uses: actions/upload-artifact@v4

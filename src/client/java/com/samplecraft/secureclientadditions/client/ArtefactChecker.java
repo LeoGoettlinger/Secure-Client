@@ -43,15 +43,15 @@ public final class ArtefactChecker {
 		}
 
 		if (config.resourcePackCheckEnabled()) {
-			checkArtefacts(config.allowedResourcePacks(), InstalledArtefacts.resourcePacks(), violations, allowed);
+			checkArtefacts(config, config.allowedResourcePacks(), InstalledArtefacts.resourcePacks(), violations, allowed);
 		}
 
 		if (config.shaderCheckEnabled()) {
-			checkArtefacts(config.allowedShaders(), InstalledArtefacts.shaders(), violations, allowed);
+			checkArtefacts(config, config.allowedShaders(), InstalledArtefacts.shaders(), violations, allowed);
 		}
 
 		if (config.injectionCheckEnabled()) {
-			checkArtefacts(config.allowedAgents(), InstalledArtefacts.injections(), violations, allowed);
+			checkArtefacts(config, config.allowedAgents(), InstalledArtefacts.injections(), violations, allowed);
 		}
 
 		return new Result(List.copyOf(violations), List.copyOf(allowed));
@@ -59,6 +59,12 @@ public final class ArtefactChecker {
 
 	private static void checkMods(ScConfig.Data config, List<Violation> violations, List<String> allowed) {
 		for (InstalledArtefacts.Artefact artefact : InstalledArtefacts.mods()) {
+			if (isBlocked(config, artefact)) {
+				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
+						artefact.version(), "", artefact.sha256(), "Name ist auf der Blockliste"));
+				continue;
+			}
+
 			ScConfig.AllowedEntry entry = findEntry(config.allowedMods(), artefact);
 
 			if (entry == null) {
@@ -89,9 +95,15 @@ public final class ArtefactChecker {
 		}
 	}
 
-	private static void checkArtefacts(List<ScConfig.AllowedEntry> allowList,
+	private static void checkArtefacts(ScConfig.Data config, List<ScConfig.AllowedEntry> allowList,
 			List<InstalledArtefacts.Artefact> artefacts, List<Violation> violations, List<String> allowed) {
 		for (InstalledArtefacts.Artefact artefact : artefacts) {
+			if (isBlocked(config, artefact)) {
+				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
+						artefact.version(), "", artefact.sha256(), "Name ist auf der Blockliste"));
+				continue;
+			}
+
 			ScConfig.AllowedEntry entry = findEntry(allowList, artefact);
 
 			if (entry == null) {
@@ -124,13 +136,38 @@ public final class ArtefactChecker {
 				return entry;
 			}
 
-			// A file name may carry a version suffix, for example "sodium-0.6.0.jar".
-			if (entry.matchesName(stripFileName(artefact.name()))) {
+			// A file name may carry an extension and a version suffix, for example
+			// "sodium-0.6.0.jar".
+			if (entry.matchesName(stripFileName(artefact.name()))
+					|| entry.matchesName(stripVersion(stripFileName(artefact.name())))) {
 				return entry;
 			}
 		}
 
 		return null;
+	}
+
+	/**
+	 * Whether the artefact is on the block list of the mod pack. Blocked artefacts are always a
+	 * violation, even when they are on the allow list.
+	 */
+	private static boolean isBlocked(ScConfig.Data config, InstalledArtefacts.Artefact artefact) {
+		String id = artefact.id() == null ? "" : artefact.id().toLowerCase(java.util.Locale.ROOT);
+		String name = artefact.name() == null ? "" : artefact.name().toLowerCase(java.util.Locale.ROOT);
+
+		for (String keyword : config.blockedKeywords()) {
+			if (keyword == null || keyword.isBlank()) {
+				continue;
+			}
+
+			String needle = keyword.toLowerCase(java.util.Locale.ROOT);
+
+			if (!needle.isEmpty() && (id.contains(needle) || name.contains(needle))) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -141,26 +178,11 @@ public final class ArtefactChecker {
 		String id = artefact.id() == null ? "" : artefact.id().toLowerCase(java.util.Locale.ROOT);
 
 		// The mod pack always contains the mod itself and Fabric API.
-		if (id.equals("secureclientadditions") || id.equals("fabric-api") || id.equals("fabricloader")
-				|| id.startsWith("fabric-")) {
-			return true;
-		}
-
-		for (String keyword : config.blockedKeywords()) {
-			if (keyword.isBlank()) {
-				continue;
-			}
-
-			if (id.contains(keyword.toLowerCase(java.util.Locale.ROOT))
-					|| artefact.name().toLowerCase(java.util.Locale.ROOT).contains(keyword.toLowerCase(java.util.Locale.ROOT))) {
-				return false;
-			}
-		}
-
-		return false;
+		return id.equals("secureclientadditions") || id.equals("fabric-api") || id.equals("fabricloader")
+				|| id.startsWith("fabric-");
 	}
 
-	/** Removes the file extension and the version suffix from a file name. */
+	/** Removes the file extension from a file name. */
 	public static String stripFileName(String name) {
 		String result = name;
 		int dot = result.lastIndexOf('.');
@@ -170,6 +192,35 @@ public final class ArtefactChecker {
 		}
 
 		return result;
+	}
+
+	/**
+	 * Removes a trailing version suffix from a name, for example {@code sodium-0.6.0} becomes
+	 * {@code sodium}.
+	 */
+	public static String stripVersion(String name) {
+		int dash = name.lastIndexOf('-');
+
+		if (dash <= 0 || dash == name.length() - 1) {
+			return name;
+		}
+
+		String suffix = name.substring(dash + 1);
+
+		// A version starts with a digit and consists of digits, dots and dashes.
+		if (!Character.isDigit(suffix.charAt(0))) {
+			return name;
+		}
+
+		for (int i = 0; i < suffix.length(); i++) {
+			char c = suffix.charAt(i);
+
+			if (!Character.isDigit(c) && c != '.' && c != '-' && c != '+' && c != '_') {
+				return name;
+			}
+		}
+
+		return name.substring(0, dash);
 	}
 
 	/** Deletes every file that is not allowed. Returns the paths that were removed. */

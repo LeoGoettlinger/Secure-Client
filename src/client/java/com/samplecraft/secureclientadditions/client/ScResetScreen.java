@@ -2,7 +2,6 @@ package com.samplecraft.secureclientadditions.client;
 
 import java.util.List;
 
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.FocusableTextWidget;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
@@ -79,8 +78,4 @@ public class ScResetScreen extends Screen {
 		this.layout.arrangeElements();
 	}
 
-	@Override
-	public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		super.extractBackground(graphics, mouseX, mouseY, delta);
-	}
 }

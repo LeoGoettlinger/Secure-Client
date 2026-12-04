@@ -57,9 +57,6 @@ def main() -> int:
     for block in blocks:
         print("::error title=Gradle::" + escape(block))
 
-    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-        out.write("errors=" + str(len(blocks)) + "\n")
-
     return 0
 
 

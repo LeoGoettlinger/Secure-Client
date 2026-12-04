@@ -3,11 +3,14 @@ package com.samplecraft.secureclientadditions.client;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.ModPackRepository;
 import com.samplecraft.secureclientadditions.config.ScConfig;
+import com.samplecraft.secureclientadditions.config.ScConfigService;
 
 import net.fabricmc.loader.api.FabricLoader;
 
@@ -26,42 +29,32 @@ public final class ScResetter {
 
 	/** Performs the reset and restarts the game. */
 	public static void reset(Minecraft client, ScConfig.Data config, ArtefactChecker.Result result) {
-		ModPackRepository repository = com.samplecraft.secureclientadditions.config.ScConfigService.get().repository();
-
-		List<ArtefactChecker.Violation> violations = result.violations();
-
-		if (violations.isEmpty()) {
+		if (result.violations().isEmpty()) {
 			return;
 		}
 
-		removeNotAllowed(config, violations);
+		ModPackRepository repository = ScConfigService.get().repository();
+
+		removeNotAllowed(result.violations());
 		restoreAllowed(config, repository);
 
 		SecureClientAdditions.LOGGER.warn("The client was reset to the allowed state, restarting the game ...");
 		SecureClientAdditionsClient.requestRestart();
 
 		client.execute(() -> {
-			client.gui.setScreen(new ScResetScreen(violations));
+			client.gui.setScreen(new ScResetScreen(result.violations()));
 			restart(client);
 		});
 	}
 
 	/** Removes every artefact that is not on the allow list. */
-	private static void removeNotAllowed(ScConfig.Data config, List<ArtefactChecker.Violation> violations) {
-		List<InstalledArtefacts.Artefact> artefacts = new java.util.ArrayList<>();
+	private static void removeNotAllowed(List<ArtefactChecker.Violation> violations) {
+		List<InstalledArtefacts.Artefact> artefacts = new ArrayList<>();
 		artefacts.addAll(InstalledArtefacts.mods());
 		artefacts.addAll(InstalledArtefacts.resourcePacks());
 		artefacts.addAll(InstalledArtefacts.shaders());
 
-		for (ArtefactChecker.Violation violation : violations) {
-			for (InstalledArtefacts.Artefact artefact : artefacts) {
-				if (artefact.kind() != violation.kind() || !artefact.name().equals(violation.name())) {
-					continue;
-				}
-
-				delete(artefact.file());
-			}
-		}
+		ArtefactChecker.removeViolations(violations, artefacts);
 	}
 
 	/**
@@ -91,14 +84,15 @@ public final class ScResetter {
 			if (Files.isRegularFile(target)) {
 				String hash = InstalledArtefacts.hash(target);
 
-				if (entry.matchesHash(hash) && entry.hasHash()) {
+				if (entry.hasHash() && entry.matchesHash(hash)) {
 					continue;
 				}
 			}
 
-			java.util.Optional<byte[]> content = repository.fetch(entry.file());
+			Optional<byte[]> content = repository.fetch(entry.file());
 
 			if (content.isEmpty()) {
+				SecureClientAdditions.LOGGER.warn("The file {} is not available in the mod pack", entry.file());
 				continue;
 			}
 
@@ -109,19 +103,6 @@ public final class ScResetter {
 			} catch (IOException e) {
 				SecureClientAdditions.LOGGER.error("Could not restore {}", target, e);
 			}
-		}
-	}
-
-	private static void delete(Path file) {
-		if (file == null || !Files.isRegularFile(file)) {
-			return;
-		}
-
-		try {
-			Files.deleteIfExists(file);
-			SecureClientAdditions.LOGGER.warn("Removed not allowed file {}", file);
-		} catch (IOException e) {
-			SecureClientAdditions.LOGGER.error("Could not remove {}", file, e);
 		}
 	}
 
@@ -151,7 +132,7 @@ public final class ScResetter {
 
 	/** Splits a command line into its parts. */
 	static String[] splitCommand(String commandLine) {
-		java.util.List<String> parts = new java.util.ArrayList<>();
+		List<String> parts = new ArrayList<>();
 		StringBuilder current = new StringBuilder();
 		boolean quoted = false;
 

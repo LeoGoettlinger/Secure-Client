@@ -20,12 +20,22 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.metadata.ModMetadata;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.server.packs.repository.PackRepository;
+
 /**
  * Collects every artefact that is installed in the client: mods, resource packs, shaders and
  * injected agents. Every artefact is described by its name, its version and the SHA-256 hash of
  * the file it was loaded from.
  */
 public final class InstalledArtefacts {
+	/** Id prefix of resource packs that live in the resource pack folder. */
+	private static final String FILE_PREFIX = "file/";
+
+	/** Id prefix of resource packs that were downloaded by the game. */
+	private static final String DOWNLOADED_PREFIX = "downloaded/";
+
 	/** A single installed file (mod jar, resource pack, shader pack, agent, ...). */
 	public record Artefact(
 			Kind kind,
@@ -80,29 +90,61 @@ public final class InstalledArtefacts {
 		return artefacts;
 	}
 
-	/** Returns every resource pack that is currently enabled. */
+	/**
+	 * Returns every resource pack that is currently enabled.
+	 *
+	 * <p>Only the packs that the player actually selected are reported - a pack that lies in the
+	 * resource pack folder but is switched off is harmless. Packs that are provided by a mod are
+	 * not reported either, they are part of the mod itself and are checked with the mods.</p>
+	 */
 	public static List<Artefact> resourcePacks() {
 		List<Artefact> artefacts = new ArrayList<>();
 		Path directory = FabricLoader.getInstance().getGameDir().resolve("resourcepacks");
 
-		if (!Files.isDirectory(directory)) {
+		PackRepository repository;
+
+		try {
+			repository = Minecraft.getInstance().getResourcePackRepository();
+		} catch (Exception e) {
+			SecureClientAdditions.LOGGER.warn("Could not read the selected resource packs: {}", e.toString());
 			return artefacts;
 		}
 
-		try (var stream = Files.list(directory)) {
-			for (Path file : stream.toList()) {
-				if (!Files.isRegularFile(file)) {
-					continue;
-				}
+		if (repository == null) {
+			return artefacts;
+		}
 
-				String name = file.getFileName().toString();
-				artefacts.add(new Artefact(Kind.RESOURCE_PACK, name, name, "", hash(file), file));
+		for (Pack pack : repository.getSelectedPacks()) {
+			String id = pack.getId();
+
+			if (id == null || !isUserResourcePack(id)) {
+				continue;
 			}
-		} catch (IOException e) {
-			SecureClientAdditions.LOGGER.warn("Could not read the resource pack folder: {}", e.toString());
+
+			String title = pack.getTitle() == null ? id : pack.getTitle().getString();
+			Path file = null;
+
+			if (id.startsWith(FILE_PREFIX)) {
+				Path candidate = directory.resolve(id.substring(FILE_PREFIX.length()));
+
+				if (Files.isRegularFile(candidate)) {
+					file = candidate.toAbsolutePath();
+				}
+			}
+
+			artefacts.add(new Artefact(Kind.RESOURCE_PACK, title, id, "", file == null ? "" : hash(file), file));
 		}
 
 		return artefacts;
+	}
+
+	/**
+	 * Whether the pack comes from the resource pack folder of the player. Packs that are built
+	 * into the game or that are provided by a mod cannot be removed by the mod and are therefore
+	 * not part of the check.
+	 */
+	private static boolean isUserResourcePack(String id) {
+		return id.startsWith(FILE_PREFIX) || id.startsWith(DOWNLOADED_PREFIX);
 	}
 
 	/** Returns every shader pack that is installed. */

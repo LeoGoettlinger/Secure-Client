@@ -30,9 +30,13 @@ import net.minecraft.network.chat.Component;
  * button with a "Server Spielen" button and shows the ban screen the server sends.</p>
  */
 public final class SecureClientAdditionsClient implements ClientModInitializer {
+	/** Number of ticks the mod waits before the first check runs. */
+	private static final int CHECK_DELAY_TICKS = 40;
+
 	private static volatile boolean checksDone;
 	private static volatile boolean restartRequested;
 	private static volatile String lastViolation;
+	private static int startupTicks;
 
 	@Override
 	public void onInitializeClient() {
@@ -50,7 +54,7 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 	}
 
 	/** Applies everything the mod pack defines: forced config files and disabled NoRisk functions. */
-	private void applyConfiguration(ScConfig config) {
+	private void applyConfiguration(ScConfig.Data config) {
 		ModPackRepository repository = ScConfigService.get().repository();
 
 		if (config.forceConfigFilesEnabled()) {
@@ -159,12 +163,16 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 			return;
 		}
 
-		// The first check runs shortly after the game started, so that the resource packs and
-		// shaders are fully loaded.
-		if (client.level != null || client.getWindow() != null) {
-			checksDone = true;
-			runChecks(client, config);
+		// The first check runs a short moment after the game started, so that the resource packs
+		// and shaders are fully loaded.
+		startupTicks++;
+
+		if (startupTicks < CHECK_DELAY_TICKS) {
+			return;
 		}
+
+		checksDone = true;
+		runChecks(client, config);
 	}
 
 	private void runChecks(Minecraft client, ScConfig.Data config) {

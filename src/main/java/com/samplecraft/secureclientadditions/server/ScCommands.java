@@ -19,6 +19,8 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permission;
+import net.minecraft.server.permissions.PermissionLevel;
 
 /**
  * The only two commands of the mod: {@code /sc close} and {@code /sc info}.
@@ -49,15 +51,15 @@ public final class ScCommands {
 		ServerPlayer player = target;
 
 		if (player == null) {
-			Optional<ServerPlayer> self = source.getPlayer();
+			ServerPlayer self = source.getPlayer();
 
-			if (self.isEmpty()) {
+			if (self == null) {
 				source.sendFailure(Component.literal("Es muss ein Spieler angegeben werden: /sc close <Spieler>"));
 				return 0;
 			}
 
-			player = self.get();
-		} else if (!source.hasPermission(2) && !isSelf(source, player)) {
+			player = self;
+		} else if (!isOperator(source) && !isSelf(source, player)) {
 			source.sendFailure(Component.literal("Dafuer fehlen dir die Rechte."));
 			return 0;
 		}
@@ -78,15 +80,15 @@ public final class ScCommands {
 		ServerPlayer player = target;
 
 		if (player == null) {
-			Optional<ServerPlayer> self = source.getPlayer();
+			ServerPlayer self = source.getPlayer();
 
-			if (self.isEmpty()) {
+			if (self == null) {
 				source.sendFailure(Component.literal("Es muss ein Spieler angegeben werden: /sc info <Spieler>"));
 				return 0;
 			}
 
-			player = self.get();
-		} else if (!source.hasPermission(2) && !isSelf(source, player)) {
+			player = self;
+		} else if (!isOperator(source) && !isSelf(source, player)) {
 			source.sendFailure(Component.literal("Dafuer fehlen dir die Rechte."));
 			return 0;
 		}
@@ -127,6 +129,14 @@ public final class ScCommands {
 	}
 
 	private static boolean isSelf(CommandSourceStack source, ServerPlayer player) {
-		return source.getPlayer().map(other -> other.getUUID().equals(player.getUUID())).orElse(false);
+		ServerPlayer self = source.getPlayer();
+		return self != null && self.getUUID().equals(player.getUUID());
+	}
+
+	/**
+	 * Whether the source has the permission level of a game master (operator level 2).
+	 */
+	private static boolean isOperator(CommandSourceStack source) {
+		return source.permissions().hasPermission(new Permission.HasCommandLevel(PermissionLevel.GAMEMASTERS));
 	}
 }
