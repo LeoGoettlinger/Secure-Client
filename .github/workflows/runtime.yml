@@ -51,32 +51,24 @@ jobs:
 
           mkdir -p server/mods
 
-          META=$(curl -sSL "https://meta.fabricmc.net/v2/versions/loader/${GAME_VERSION}" 2>&1)
+          # The meta api lists every installer version. The first entry is the newest one.
+          INSTALLERS=$(curl -sSL "https://meta.fabricmc.net/v2/versions/installer" 2>&1)
 
-          echo "::notice title=Fabric meta::$(printf '%s' "$META" | tr '\n' '|' | cut -c1-600 | sed 's/%/%25/g')"
+          echo "::notice title=Fabric installers::$(printf '%s' "$INSTALLERS" | tr '\n' '|' | cut -c1-600 | sed 's/%/%25/g')"
 
-          INSTALLER=$(printf '%s' "$META" | python3 -c "
+          INSTALLER=$(printf '%s' "$INSTALLERS" | python3 -c "
           import json, sys
 
-          def find(data):
-              if isinstance(data, list):
-                  for item in data:
-                      version = find(item)
-                      if version:
-                          return version
-                  return ''
-              if isinstance(data, dict):
-                  installer = data.get('installer')
-                  if isinstance(installer, dict):
-                      return installer.get('version', '')
-                  if isinstance(installer, str):
-                      return installer
-              return ''
-
           try:
-              print(find(json.loads(sys.stdin.read())))
+              data = json.loads(sys.stdin.read())
           except Exception:
               print('')
+              raise SystemExit(0)
+
+          if isinstance(data, list) and data:
+              first = data[0]
+              if isinstance(first, dict):
+                  print(first.get('version', ''))
           ")
 
           echo "Fabric installer: $INSTALLER"
@@ -96,7 +88,7 @@ jobs:
             # Fallback: ask the server directly which installer version works.
             echo "::notice title=Fabric launcher fallback::probing the installer versions"
 
-            for CANDIDATE in 1.4.6 1.4.5 1.4.4 1.4.3 1.4.2 1.4.1 1.4.0 1.3.4 1.3.3 1.3.2 1.3.1 1.3.0; do
+            for CANDIDATE in 1.5.3 1.5.2 1.5.1 1.5.0 1.4.9 1.4.8 1.4.7 1.4.6 1.4.5 1.4.4 1.4.3 1.4.2 1.4.1 1.4.0; do
               CANDIDATE_URL="https://meta.fabricmc.net/v2/versions/loader/${GAME_VERSION}/${LOADER_VERSION}/${CANDIDATE}/server/jar"
               CANDIDATE_CODE=$(curl -sL -o server/fabric-server-launch.jar -w '%{http_code}' "$CANDIDATE_URL")
 
