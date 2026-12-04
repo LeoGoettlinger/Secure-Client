@@ -117,7 +117,7 @@ public final class ScResetter {
 
 			if (!commandLine.isBlank()) {
 				new ProcessBuilder(splitCommand(commandLine))
-						.directory(current.info().workingDirectory().orElse(FabricLoader.getInstance().getGameDir().toFile()))
+						.directory(FabricLoader.getInstance().getGameDir().toFile())
 						.inheritIO()
 						.start();
 
