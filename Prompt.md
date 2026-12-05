@@ -272,6 +272,12 @@ So funktioniert es:
   Entwicklungsumgebung wird nie angefasst.
 * Ist die JAR gesperrt (Windows), wird die alte zuerst geloescht. Das Spiel liest die JAR nur
   beim Start, deshalb ist das unproblematisch.
+* **Die Mod prueft sich nicht selbst.** Die Artefakt-Pruefung erkennt die Mod selbst und
+  laesst sie immer zu - sonst wuerde sie beim ersten Start mit einer aelteren Version ihre
+  eigene JAR loeschen, weil der Hash der installierten Datei nicht zum Hash der Allowlist
+  passt. Den Hash prueft das Selbst-Update, und zwar **bevor** etwas installiert wird.
+* Die Mod wird nicht noch einmal unter `files/` abgelegt. Das Spiel startet nicht mit zwei
+  Kopien derselben Mod - das Selbst-Update ersetzt die laufende JAR.
 
 **Wichtig:** Ein Client ohne die Mod kann das ModPack nicht lesen und die Mod deshalb nicht
 selbst nachladen. Die **erste** Installation bleibt immer eine Handarbeit - danach laeuft

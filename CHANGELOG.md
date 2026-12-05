@@ -4,6 +4,20 @@ Die Aenderungen an der Mod. Der Stand des ModPack-Repos steht in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack); die vollstaendige
 Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
+## v1.1.2
+
+### Behoben
+
+* **Die Mod konnte sich selbst loeschen.** Seit die Allowlist des ModPack-Repos die Mod
+  selbst nennt (damit sich der Client aus dem Repo aktualisieren kann), wurde die
+  installierte JAR mit dem Hash und der Version aus der Allowlist verglichen. Auf einem
+  Client mit einer aelteren Version passt der Hash nicht - die Mod haette ihre eigene
+  JAR entfernt und das Spiel ohne die Mod neu gestartet. Die Artefakt-Pruefung erkennt
+  die Mod jetzt selbst und laesst sie immer zu. Den Hash prueft das Selbst-Update, und
+  zwar bevor etwas installiert wird.
+* Die Mod wird nicht mehr unter `files/` abgelegt - das Spiel startet nicht mit zwei
+  Kopien derselben Mod.
+
 ## v1.1.1
 
 ### Behoben
