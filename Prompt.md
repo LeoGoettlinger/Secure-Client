@@ -98,6 +98,11 @@ Alle Pfade sind **relativ** zu `secure-client/`.
 }
 ```
 
+> `server.address` ist der einzige Wert, der vom Deployment abhaengt: im Beispiel
+> oben ist er leer, in der ausgelieferten `main.json` steht die Adresse des Servers.
+> `scripts/check_prompt.py` vergleicht deshalb alle Felder exakt, die Adresse aber
+> nur daraufhin, dass beide sie nennen.
+
 ### Erklaerung der Felder
 
 | Feld | Typ | Standard | Bedeutung |

@@ -9,10 +9,10 @@ index 0000000..f5d1254
 +.cache/
 diff --git a/Prompt.md b/Prompt.md
 new file mode 100644
-index 0000000..961a7bc
+index 0000000..92b8722
 --- /dev/null
 +++ b/Prompt.md
-@@ -0,0 +1,631 @@
+@@ -0,0 +1,636 @@
 +# Prompt fuer den Agenten im SC-ModPack-Repo
 +
 +Dieses Dokument ist die **vollstaendige Spezifikation** fuer das Repo
@@ -112,6 +112,11 @@ index 0000000..961a7bc
 +  "forcedConfigFiles": []
 +}
 +```
++
++> `server.address` ist der einzige Wert, der vom Deployment abhaengt: im Beispiel
++> oben ist er leer, in der ausgelieferten `main.json` steht die Adresse des Servers.
++> `scripts/check_prompt.py` vergleicht deshalb alle Felder exakt, die Adresse aber
++> nur daraufhin, dass beide sie nennen.
 +
 +### Erklaerung der Felder
 +
@@ -762,10 +767,10 @@ index 06a30dc..a25be34 100644
 +* Fabric: <https://fabricmc.net/develop/>
 diff --git a/scripts/check_prompt.py b/scripts/check_prompt.py
 new file mode 100644
-index 0000000..a055e92
+index 0000000..994b586
 --- /dev/null
 +++ b/scripts/check_prompt.py
-@@ -0,0 +1,213 @@
+@@ -0,0 +1,224 @@
 +#!/usr/bin/env python3
 +"""Prueft, ob die Prompt.md und die ausgelieferten Dateien zusammenpassen.
 +
@@ -854,7 +859,18 @@ index 0000000..a055e92
 +
 +    if example:
 +        parsed = json.loads(example.group(1))
-+        check(parsed.get("server") == main_json.get("server"), "server ist identisch")
++
++        # Die Adresse ist der einzige Wert, der vom Deployment abhaengt: im Beispiel
++        # der Prompt.md ist sie leer, in der ausgelieferten Datei steht die echte
++        # Adresse. Alles andere muss exakt uebereinstimmen.
++        server_example = dict(parsed.get("server") or {})
++        server_real = dict(main_json.get("server") or {})
++        address_example = server_example.pop("address", None)
++        address_real = server_real.pop("address", None)
++        check(server_example == server_real, "server ist identisch (ohne die Adresse)")
++        check(address_example is not None and address_real is not None,
++              "der Server nennt eine Adresse")
++
 +        check(parsed.get("features") == main_json.get("features"), "features sind identisch")
 +        check(parsed.get("deactivated") == main_json.get("deactivated"), "deactivated ist identisch")
 +        check(parsed.get("deactivation") == main_json.get("deactivation"),

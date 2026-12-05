@@ -86,7 +86,18 @@ def main() -> int:
 
     if example:
         parsed = json.loads(example.group(1))
-        check(parsed.get("server") == main_json.get("server"), "server ist identisch")
+
+        # Die Adresse ist der einzige Wert, der vom Deployment abhaengt: im Beispiel
+        # der Prompt.md ist sie leer, in der ausgelieferten Datei steht die echte
+        # Adresse. Alles andere muss exakt uebereinstimmen.
+        server_example = dict(parsed.get("server") or {})
+        server_real = dict(main_json.get("server") or {})
+        address_example = server_example.pop("address", None)
+        address_real = server_real.pop("address", None)
+        check(server_example == server_real, "server ist identisch (ohne die Adresse)")
+        check(address_example is not None and address_real is not None,
+              "der Server nennt eine Adresse")
+
         check(parsed.get("features") == main_json.get("features"), "features sind identisch")
         check(parsed.get("deactivated") == main_json.get("deactivated"), "deactivated ist identisch")
         check(parsed.get("deactivation") == main_json.get("deactivation"),
