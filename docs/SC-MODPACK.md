@@ -26,7 +26,12 @@ git push origin main
 ```
 
 Derselbe Patch steht auch als
-[Issue #4](https://github.com/LeoGoettlinger/SC-ModPack/issues/4) im SC-ModPack-Repo.
+[Issue #5](https://github.com/LeoGoettlinger/SC-ModPack/issues/5) im SC-ModPack-Repo und kann
+direkt geladen werden:
+
+```
+https://raw.githubusercontent.com/LeoGoettlinger/Secure-Client/main/docs/sc-modpack.patch
+```
 
 ## Danach anpassen
 
@@ -35,15 +40,19 @@ Derselbe Patch steht auch als
    "server": { "address": "dein-server.example.com", "port": 25565, "label": "Server Spielen" }
    ```
    Leer bedeutet: der Knopf „Server Spielen" verbindet nicht.
-2. **SHA-256 der Mods** in `secure-client/allowlist.json`:
+2. **Allowlist und Dateien** mit dem Skript aus dem ModPack erzeugen:
    ```bash
-   sha256sum ~/.local/share/PrismLauncher/instances/noriskclient/new/mods/*.jar
+   python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
+   git add secure-client/allowlist.json secure-client/files
+   git commit -m "Update the allowed mods" && git push origin main
    ```
-   Der Wert gehört zu dem Eintrag mit der passenden `id`. Ohne `sha256` wird nur der Name
-   geprüft.
-3. **Ausnahmen** in `secure-client/allowed-usernames.json` und
-   `secure-client/disabled-norisk-functions.json`.
-4. **Sperren** in `secure-client/bans.json`.
+   Das Skript ermittelt ID, Name, Version und SHA-256 jeder Mod, kopiert die JARs nach
+   `secure-client/files/mods/` und schreibt `secure-client/allowlist.json`.
+3. **Ausnahmen** in `secure-client/allowed-usernames.json`. `Sample_Craft` ist fest
+   eingetragen und darf nicht entfernt werden.
+4. **NoRisk-Module** in `secure-client/disabled-norisk-functions.json`, z. B. `ZoomModule`.
+   Der NoRisk Client ist ein Utility-Client, deshalb geht es um Module und nicht um Cheats.
+5. **Sperren** in `secure-client/bans.json`.
 
 Die vollständige Spezifikation steht in [`Prompt.md`](../Prompt.md) dieses Repos und in
 `Prompt.md` des SC-ModPack-Repos.

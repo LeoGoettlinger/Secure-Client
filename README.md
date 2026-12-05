@@ -48,7 +48,7 @@ geladen werden.
 
 Das ModPack-Repo ist aktuell noch leer. Das fertige Konfigurationsformat liegt als anwendbarer
 Patch in diesem Repo (`docs/sc-modpack.patch`) und als
-[Issue #4 des SC-ModPack-Repos](https://github.com/LeoGoettlinger/SC-ModPack/issues/4):
+[Issue #5 des SC-ModPack-Repos](https://github.com/LeoGoettlinger/SC-ModPack/issues/5):
 
 ```bash
 git clone https://github.com/LeoGoettlinger/SC-ModPack.git
@@ -58,8 +58,18 @@ git add -A && git commit -m "Add the Secure Client Additions configuration forma
 git push origin main
 ```
 
-Danach in `secure-client/main.json` die Server-IP eintragen und in `secure-client/allowlist.json`
-die SHA-256 Hashes der erlaubten Mods ergaenzen.
+Danach in `secure-client/main.json` die Server-IP eintragen und die Allowlist mit der echten
+NoRisk-Instanz erzeugen:
+
+```bash
+python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
+git add secure-client/allowlist.json secure-client/files
+git commit -m "Update the allowed mods" && git push origin main
+```
+
+Das Skript liest die Mods der Instanz, uebernimmt ID, Name und Version aus dem
+`fabric.mod.json`, berechnet die SHA-256, kopiert die JARs nach `secure-client/files/mods/`
+und schreibt `secure-client/allowlist.json`.
 
 Details: [`docs/SC-MODPACK.md`](docs/SC-MODPACK.md)
 
@@ -91,6 +101,22 @@ Zusaetzlich laeuft in GitHub Actions der **Laufzeittest** (`.github/workflows/ru
   `/sc info` und `/sc close`.
 * Der echte Minecraft-26.3-Client wird ueber `runClient` in einem virtuellen Display gestartet,
   initialisiert die Mod und laedt das ModPack in den Cache.
+
+## Verhalten
+
+* **Immer aktuelle Dateien.** Die erlaubten Mods, Resource Packs und Shader stehen im ModPack
+  unter `secure-client/files/`. Der Client laedt sie bei **jedem Start** neu herunter und
+  vergleicht sie anhand der SHA-256. Weicht eine Datei ab, wird sie ersetzt und das Spiel neu
+  gestartet.
+* **Pruefungen.** Mods, Resource Packs, Shader und Injections werden gegen die Allowlist und
+  die Blockliste geprueft. Was nicht erlaubt ist, wird entfernt.
+* **NoRisk-Module.** Der Server schaltet die in `disabled-norisk-functions.json` gelisteten
+  Module des NoRisk Clients mit dem Payload der offiziellen
+  [NoRisk Server API](https://docs.norisk.gg) ab. Der NoRisk Client ist ein Utility-Client
+  (Kosmetik, Emotes, Animationen, Komfortmodule) und kein Hack-Client.
+* **Ausnahmen.** `Sample_Craft` ist in `allowed-usernames.json` fest eingetragen und von allen
+  Pruefungen ausgenommen.
+* **Server.** Der Server hat keine Konfigurationsdatei und bietet nur `/sc close` und `/sc info`.
 
 ## Konfiguration (ModPack-Repo)
 
