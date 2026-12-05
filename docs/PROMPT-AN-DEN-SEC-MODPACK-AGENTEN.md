@@ -151,6 +151,7 @@ muss die Allowlist die Mod selbst benennen:
 Diesen Eintrag **als erstes** in die Liste `mods` der `secure-client/allowlist.json`
 eintragen. Er steht in der `Prompt.md` (Abschnitt *Die Mod aktualisiert sich selbst*) und im
 Mod-Repo in `src/test/resources/sc-modpack/allowlist.json` - dort kannst du ihn dir holen.
+Im fertigen `docs/sc-modpack.patch` ist er schon enthalten.
 
 So funktioniert es: Der Client vergleicht die `version` aus der Allowlist mit der laufenden
 Version. Sind sie gleich, passiert nichts. Sind sie verschieden, holt er die Datei von der
@@ -172,6 +173,25 @@ gh api repos/LeoGoettlinger/Secure-Client/releases/tags/v1.1.0 \
 
 Der Eintrag fuer die Mod selbst wird vom Checker **nicht** in der Tabelle *Die Mods des
 offiziellen Produktionspacks* verlangt - die 25 Mods des NoRisk-Packs bleiben wie sie sind.
+
+### Den SHA-256 selbst nachsehen
+
+Der Hash im Eintrag muss der des Release-Assets sein. Die GitHub-API liefert ihn:
+
+```bash
+gh api repos/LeoGoettlinger/Secure-Client/releases/tags/v1.1.0 \
+  --jq '.assets[] | .name + " " + .digest'
+```
+
+Erwartet wird:
+
+```
+secure-client-additions-1.1.0.jar sha256:476d01e2d9048a7c64988bb9055b6ccba0f9ca350287cefb7844f009207ca5d2
+```
+
+**Achtung:** Der Hash des Releases 1.0.0 lautet
+`b58f218c73421ed3822a314fa32604ec0f0617e2df0ed5c7cec9c7b64a82e465`. Der passt **nicht** zu
+1.1.0 - damit wuerde der Client die Datei als falsch verwerfen und kein Update machen.
 
 ---
 
