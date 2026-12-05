@@ -1,5 +1,5 @@
 diff --git a/Prompt.md b/Prompt.md
-index 92b8722..26997a7 100644
+index 92b8722..30e3f10 100644
 --- a/Prompt.md
 +++ b/Prompt.md
 @@ -46,7 +46,8 @@ SC-ModPack/
@@ -12,7 +12,7 @@ index 92b8722..26997a7 100644
  └── secure-client/
      ├── main.json                    # Hauptkonfiguration
      ├── allowlist.json               # Allowlist
-@@ -185,6 +186,101 @@ Alle Pfade sind **relativ** zu `secure-client/`.
+@@ -185,6 +186,118 @@ Alle Pfade sind **relativ** zu `secure-client/`.
  }
  ```
  
@@ -82,10 +82,10 @@ index 92b8722..26997a7 100644
 +{
 +  "id": "secureclientadditions",
 +  "name": "Secure Client Additions",
-+  "version": "1.1.0",
-+  "sha256": "476d01e2d9048a7c64988bb9055b6ccba0f9ca350287cefb7844f009207ca5d2",
-+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.0/secure-client-additions-1.1.0.jar",
-+  "target": "secure-client-additions-1.1.0.jar"
++  "version": "1.1.1",
++  "sha256": "8eb0fb04a2f9c6abfa81e2b878258e814610da733e089b5a6ece4aa3f9e1eb42",
++  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.1/secure-client-additions-1.1.1.jar",
++  "target": "secure-client-additions-1.1.1.jar"
 +}
 +```
 +
@@ -111,10 +111,27 @@ index 92b8722..26997a7 100644
 +der Mod sein (sie steht im `fabric.mod.json` der JAR). Eine Build-ID des Launchers waere
 +falsch - sie wuerde einen Update ausloesen, der nichts aendert.
 +
++### Eine neue Version der Mod
++
++Kommt eine neue Version der Mod heraus, wandern **drei** Felder im Eintrag mit: die
++`version`, der `sha256` und die `url` samt `target`. Der Hash gehoert immer zu genau
++einer Version - ein Hash passt nicht zu einer anderen.
++
++Die Werte stehen im Release:
++
++```bash
++gh api repos/LeoGoettlinger/Secure-Client/releases/latest \
++  --jq '.tag_name, (.assets[] | .name + " " + .digest + " " + .browser_download_url)'
++```
++
++Der Generator kann das nicht von allein - er sieht nur die lokale Instanz und kennt die
++Release-Adresse nicht. `scripts/update_modpack.py` uebernimmt den Eintrag aus der
++bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
++
  ### Regeln der Allowlist
  
  * **Jedes Feld ist optional.** Ein Eintrag darf nur aus `name` bestehen.
-@@ -301,13 +397,25 @@ entfernt werden. Weitere Ausnahmen duerfen ergaenzt werden.
+@@ -301,13 +414,25 @@ entfernt werden. Weitere Ausnahmen duerfen ergaenzt werden.
  
  Diese Benutzernamen werden von **allen** Pruefungen und Blockaden ausgenommen:
  
@@ -143,7 +160,7 @@ index 92b8722..26997a7 100644
  ---
  
  ## 6. `disabled-norisk-functions.json` - NoRisk-Module deaktivieren
-@@ -551,6 +659,8 @@ Die Datei `main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst imme
+@@ -551,6 +676,8 @@ Die Datei `main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst imme
      <https://github.com/LeoGoettlinger/Secure-Client/blob/main/scripts/check_prompt.py>
    * `scripts/generate_allowlist.py`:
      <https://github.com/LeoGoettlinger/Secure-Client/blob/main/scripts/generate_allowlist.py>
@@ -153,10 +170,10 @@ index 92b8722..26997a7 100644
      <https://github.com/LeoGoettlinger/Secure-Client/raw/main/docs/sc-modpack.patch>
  
 diff --git a/README.md b/README.md
-index 99cbb2f..04af488 100644
+index 99cbb2f..7c7925b 100644
 --- a/README.md
 +++ b/README.md
-@@ -142,6 +142,44 @@ Die Skripte unter `scripts/` sind **Werkzeug, kein Inhalt**. Sie stammen aus dem
+@@ -142,6 +142,45 @@ Die Skripte unter `scripts/` sind **Werkzeug, kein Inhalt**. Sie stammen aus dem
  |---|---|
  | `scripts/check_prompt.py` | prueft, dass `Prompt.md` und die Dateien unter `secure-client/` zusammenpassen |
  | `scripts/generate_allowlist.py` | erzeugt `allowlist.json` (und bei einer Instanz `files/`) |
@@ -196,8 +213,9 @@ index 99cbb2f..04af488 100644
 +
 +Der Eintrag der Mod selbst (`secureclientadditions`) ist Sonderfall: der Generator sieht
 +nur die lokale Instanz und kennt die Release-Adresse nicht. Das Skript uebernimmt den
-+Eintrag aus der bisherigen Allowlist und holt die Adresse aus dem Release, wenn sie fehlt.
-+Ohne diese Adresse kann sich der Client nicht selbst aktualisieren.
++Eintrag aus der bisherigen Allowlist und holt die Adresse und den Hash des juengsten
++Releases ueber die GitHub-API, wenn sie fehlen. Ohne diese Angaben kann sich der Client
++nicht selbst aktualisieren.
  
  ```bash
  python3 scripts/check_prompt.py secure-client --strict   # muss mit "Fehler: 0" enden
@@ -763,7 +781,7 @@ index 0000000..27c73e2
 +if __name__ == "__main__":
 +    sys.exit(main())
 diff --git a/secure-client/allowlist.json b/secure-client/allowlist.json
-index adb34ab..e1b17f4 100644
+index adb34ab..26365b6 100644
 --- a/secure-client/allowlist.json
 +++ b/secure-client/allowlist.json
 @@ -12,6 +12,15 @@
@@ -773,11 +791,11 @@ index adb34ab..e1b17f4 100644
 +    {
 +      "id": "secureclientadditions",
 +      "name": "Secure Client Additions",
-+      "version": "1.1.0",
++      "version": "1.1.1",
 +      "versionFromJar": true,
-+      "sha256": "476d01e2d9048a7c64988bb9055b6ccba0f9ca350287cefb7844f009207ca5d2",
-+      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.0/secure-client-additions-1.1.0.jar",
-+      "target": "secure-client-additions-1.1.0.jar"
++      "sha256": "8eb0fb04a2f9c6abfa81e2b878258e814610da733e089b5a6ece4aa3f9e1eb42",
++      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.1/secure-client-additions-1.1.1.jar",
++      "target": "secure-client-additions-1.1.1.jar"
 +    },
      {
        "id": "nrc-abstraction",

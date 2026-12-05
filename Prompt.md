@@ -252,10 +252,10 @@ Adresse aus der Allowlist:
 {
   "id": "secureclientadditions",
   "name": "Secure Client Additions",
-  "version": "1.1.0",
-  "sha256": "476d01e2d9048a7c64988bb9055b6ccba0f9ca350287cefb7844f009207ca5d2",
-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.0/secure-client-additions-1.1.0.jar",
-  "target": "secure-client-additions-1.1.0.jar"
+  "version": "1.1.1",
+  "sha256": "8eb0fb04a2f9c6abfa81e2b878258e814610da733e089b5a6ece4aa3f9e1eb42",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.1/secure-client-additions-1.1.1.jar",
+  "target": "secure-client-additions-1.1.1.jar"
 }
 ```
 
@@ -280,6 +280,23 @@ alles ueber die Allowlist.
 Damit die Aktualisierung funktioniert, muss die `version` in der Allowlist die echte Version
 der Mod sein (sie steht im `fabric.mod.json` der JAR). Eine Build-ID des Launchers waere
 falsch - sie wuerde einen Update ausloesen, der nichts aendert.
+
+### Eine neue Version der Mod
+
+Kommt eine neue Version der Mod heraus, wandern **drei** Felder im Eintrag mit: die
+`version`, der `sha256` und die `url` samt `target`. Der Hash gehoert immer zu genau
+einer Version - ein Hash passt nicht zu einer anderen.
+
+Die Werte stehen im Release:
+
+```bash
+gh api repos/LeoGoettlinger/Secure-Client/releases/latest \
+  --jq '.tag_name, (.assets[] | .name + " " + .digest + " " + .browser_download_url)'
+```
+
+Der Generator kann das nicht von allein - er sieht nur die lokale Instanz und kennt die
+Release-Adresse nicht. `scripts/update_modpack.py` uebernimmt den Eintrag aus der
+bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
 
 ### Regeln der Allowlist
 

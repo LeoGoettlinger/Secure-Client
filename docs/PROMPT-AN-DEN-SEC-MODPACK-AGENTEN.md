@@ -7,9 +7,23 @@ Stand: 2026-12-05. Du arbeitest im Repo
 Konfiguration von dort.
 
 Es gibt **drei Änderungen**, die du übernehmen musst. Alle stammen aus dem Mod-Repo
-[Secure-Client](https://github.com/LeoGoettlinger/Secure-Client).
+[Secure-Client](https://github.com/LeoGoettlinger/Secure-Client), dessen `main` den
+Stand `f388588` hat (Release `v1.1.1`).
 
-**Der einfachste Weg:** Im Mod-Repo liegt fertig `docs/sc-modpack.patch`. Er enthält
+**Der einfachste Weg:** Das Skript `scripts/update_modpack.py` im Mod-Repo macht alles in
+einem Schritt - Allowlist erzeugen, Artefakte kopieren, prüfen, committen:
+
+```bash
+python3 scripts/update_modpack.py /pfad/zu/deiner/Instanz /pfad/zu/SC-ModPack
+```
+
+Es committet, aber **pusht nicht**. Das Pushen bleibt deine Entscheidung:
+
+```bash
+cd /pfad/zu/SC-ModPack && git push
+```
+
+**Oder mit dem Patch:** Im Mod-Repo liegt fertig `docs/sc-modpack.patch`. Er enthält
 alle drei Änderungen. Im SC-ModPack-Repo:
 
 ```bash
@@ -18,19 +32,6 @@ python3 scripts/check_prompt.py secure-client --strict
 ```
 
 Der letzte Befehl muss `Fehler: 0` melden.
-
-**Oder noch einfacher:** Das Skript `scripts/update_modpack.py` im Mod-Repo macht alles
-in einem Schritt - Allowlist erzeugen, Artefakte kopieren, prüfen, committen:
-
-```bash
-python3 scripts/update_modpack.py /pfad/zu/minecraft/instance /pfad/zu/SC-ModPack
-```
-
-Es committet, aber **pusht nicht**. Das Pushen bleibt deine Entscheidung:
-
-```bash
-cd /pfad/zu/SC-ModPack && git push
-```
 
 Weitere Wege des Skripts:
 
@@ -172,18 +173,19 @@ done
 
 ## 3. Die Allowlist braucht einen Eintrag fuer die Mod selbst
 
-Seit der Version **1.1.0** aktualisiert sich die Mod selbst aus dem ModPack-Repo. Dafuer
+Seit der Version **1.1.0** aktualisiert sich die Mod selbst aus dem ModPack-Repo (aktuell
+ist die Version **1.1.1**). Dafuer
 muss die Allowlist die Mod selbst benennen:
 
 ```json
 {
   "id": "secureclientadditions",
   "name": "Secure Client Additions",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "versionFromJar": true,
-  "sha256": "476d01e2d9048a7c64988bb9055b6ccba0f9ca350287cefb7844f009207ca5d2",
-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.0/secure-client-additions-1.1.0.jar",
-  "target": "secure-client-additions-1.1.0.jar"
+  "sha256": "8eb0fb04a2f9c6abfa81e2b878258e814610da733e089b5a6ece4aa3f9e1eb42",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.1/secure-client-additions-1.1.1.jar",
+  "target": "secure-client-additions-1.1.1.jar"
 }
 ```
 
@@ -199,14 +201,15 @@ neu und die neue Version wird verwendet.
 
 **Wichtig:** Steht in der `version` eine **Build-ID** des Launchers statt der echten Version,
 startet der Client jedes Mal ein Update, das nichts aendert. Die `version` muss die Version
-sein, die im `fabric.mod.json` der JAR steht - hier also `1.1.0`.
+sein, die im `fabric.mod.json` der JAR steht - hier also die Version des aktuellen
+Releases.
 
 **Wenn du eine neue Version veroeffentlichst**, aktualisierst du diesen Eintrag: neue
 `version`, neue `sha256` und die `url` des neuen Releases. Den SHA-256 des Release-Assets
-liefert die GitHub-API:
+liefert die GitHub-API - ohne Angabe des Tags kommt immer das juengste Release:
 
 ```bash
-gh api repos/LeoGoettlinger/Secure-Client/releases/tags/v1.1.0 \
+gh api repos/LeoGoettlinger/Secure-Client/releases/latest \
   --jq '.assets[] | .digest'
 ```
 
@@ -215,34 +218,52 @@ offiziellen Produktionspacks* verlangt - die 25 Mods des NoRisk-Packs bleiben wi
 
 ### Den SHA-256 selbst nachsehen
 
-Der Hash im Eintrag muss der des Release-Assets sein. Die GitHub-API liefert ihn:
+Der Hash im Eintrag muss der des Release-Assets sein. Die GitHub-API liefert ihn - immer
+das **juengste** Release:
 
 ```bash
-gh api repos/LeoGoettlinger/Secure-Client/releases/tags/v1.1.0 \
+gh api repos/LeoGoettlinger/Secure-Client/releases/latest \
   --jq '.assets[] | .name + " " + .digest'
 ```
 
-Erwartet wird:
+Erwartet wird (Stand 1.1.1):
 
 ```
-secure-client-additions-1.1.0.jar sha256:476d01e2d9048a7c64988bb9055b6ccba0f9ca350287cefb7844f009207ca5d2
+secure-client-additions-1.1.1.jar sha256:8eb0fb04a2f9c6abfa81e2b878258e814610da733e089b5a6ece4aa3f9e1eb42
 ```
 
-**Achtung:** Der Hash des Releases 1.0.0 lautet
-`b58f218c73421ed3822a314fa32604ec0f0617e2df0ed5c7cec9c7b64a82e465`. Der passt **nicht** zu
-1.1.0 - damit wuerde der Client die Datei als falsch verwerfen und kein Update machen.
+**Achtung:** Der Hash muss zur Version im Eintrag gehoeren. Der Hash des Releases 1.0.0
+lautet `b58f218c73421ed3822a314fa32604ec0f0617e2df0ed5c7cec9c7b64a82e465`, der von 1.1.0
+`476d01e2d9048a7c64988bb9055b6ccba0f9ca350287cefb7844f009207ca5d2` - ein Hash passt immer
+nur zu **einer** Version. Mit dem falschen Hash wuerde der Client die Datei als falsch
+verwerfen und kein Update machen.
+
+### Wenn eine neue Version der Mod herauskommt
+
+Das Skript `scripts/update_modpack.py` erledigt das von allein. Es uebernimmt den Eintrag
+aus der bisherigen Allowlist und holt die Adresse und den Hash des juengsten Releases
+ueber die GitHub-API. Danach prueft es das Ergebnis und committet.
+
+Wenn du den Eintrag von Hand pflegst, sind es diese Felder:
+
+1. `version` - die Version aus dem `fabric.mod.json` der JAR (die aus dem Release),
+2. `sha256` - der Hash desselben Release-Assets,
+3. `url` und `target` - der Dateiname des Release-Assets, meist
+   `secure-client-additions/<version>.jar`.
 
 ---
 
 ## 4. Was du **nicht** änderst
 
-* `secure-client/allowlist.json` bleibt, wie sie ist: **25** Mods des offiziellen Packs
-  `norisk-prod` (26.3/Fabric), alle mit `url`, ohne `version` und ohne `sha256`.
+* Die **25 Mods** des offiziellen Packs `norisk-prod` (26.3/Fabric) in
+  `secure-client/allowlist.json` bleiben, wie sie sind: alle mit `url`, ohne `version` und
+  ohne `sha256`. Nur die Mod selbst kommt dazu (siehe Abschnitt 3).
 * `secure-client/main.json` bleibt mit `server.address = play.samplecraft.net`.
 * `secure-client/disabled-norisk-functions.json` bleibt leer — die Module werden
   serverseitig abgeschaltet.
 * `secure-client/files/` bleibt leer — das offizielle Pack besteht nur aus Mods.
-* `scripts/check_prompt.py` ist bereits identisch mit dem des Mod-Repos.
+* `scripts/` nicht von Hand aendern - die Skripte stammen aus dem Mod-Repo und werden
+  uebernommen. `scripts/update_modpack.py` macht das automatisch.
 
 ## 5. Was du **nicht** tust
 
@@ -253,7 +274,10 @@ secure-client-additions-1.1.0.jar sha256:476d01e2d9048a7c64988bb9055b6ccba0f9ca3
   dem JAR mit `"versionFromJar": true`.
 * **Keine eigene Mod in die Allowlist, die nicht in der Tabelle steht.** Resource Packs
   und Shader darfst du frei ergaenzen, eigene Mods nicht — der Checker vergleicht die
-  Allowlist mit der Tabelle *Die Mods des offiziellen Produktionspacks*.
+  Allowlist mit der Tabelle *Die Mods des offiziellen Produktionspacks*. **Eine Ausnahme
+  gibt es:** die Mod `secureclientadditions` selbst. Sie wird nicht in der Tabelle
+  verlangt, aber sie steht in der Allowlist — sonst könnte sich der Client nicht
+  aktualisieren.
 * **Keine JARs der offiziellen Mods ins Repo legen.** Das offizielle Pack nennt nur
   Adressen; die Allowlist traegt die `url`. Nur Resource Packs und Shader aus einer
   installierten Instanz kommen als Datei nach `files/`.
@@ -263,16 +287,30 @@ secure-client-additions-1.1.0.jar sha256:476d01e2d9048a7c64988bb9055b6ccba0f9ca3
 ## 6. So pruefst du
 
 ```bash
-# 1. Die Konfiguration muss passen
+# 1. Alles in einem Schritt: Allowlist erzeugen, pruefen, committen
+#    (nimmt eine echte Instanz als Argument, sonst gibt es nichts zu sehen)
+python3 scripts/update_modpack.py /pfad/zu/deiner/Instanz /pfad/zu/SC-ModPack
+#    Erwartet: "Fehler: 0" und ein Commit. Gepusht wird nicht.
+
+# 2. Nur die Konfiguration pruefen
 python3 scripts/check_prompt.py secure-client --strict
 #    muss mit "Fehler: 0" enden
 
-# 2. Der Generator muss eine ganze Instanz verarbeiten koennen
-#    (mit einer echten Instanz als Argument, sonst gibt es nichts zu sehen)
+# 3. Nur der Generator, ohne Commit
 python3 scripts/generate_allowlist.py /pfad/zu/deiner/Instanz
 #    Erwartet: Mods, Resource Packs und Shader in der Allowlist,
 #    die Dateien unter files/, und der Checker meldet weiterhin "Fehler: 0"
 ```
+
+**Was nach dem Lauf in der Allowlist stehen muss:**
+
+* die 25 Mods des offiziellen Packs `norisk-prod`,
+* die Mod `secureclientadditions` mit `version`, `sha256` und `url` des juengsten
+  Releases — als **erster** Eintrag,
+* die Resource Packs und Shader der Instanz, mit ihren Dateien unter `files/`.
+
+Und was **nicht** veraendert sein darf: `allowed-usernames.json`, `bans.json`,
+`disabled-norisk-functions.json` und `forced-configs/`.
 
 Wenn der Generator bei dir ohne Netz laeuft, ueberspringt er die nicht erreichbaren
 Adressen und macht mit den anderen weiter. Das dauert ein paar Minuten, weil je Adresse
