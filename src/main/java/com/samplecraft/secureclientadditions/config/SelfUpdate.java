@@ -42,6 +42,18 @@ public final class SelfUpdate {
 	}
 
 	/**
+	 * Whether an entry of the allow list names this mod itself.
+	 *
+	 * @param id the mod id of the entry
+	 * @param name the name of the entry
+	 * @return whether the entry names this mod
+	 */
+	public static boolean namesThisMod(String id, String name) {
+		return MOD_ID.equalsIgnoreCase(id == null ? "" : id)
+				|| MOD_ID.equalsIgnoreCase(name == null ? "" : name);
+	}
+
+	/**
 	 * Whether the mod pack names another version than the one that is running.
 	 *
 	 * <p>The version of the mod pack always wins. It is not compared, because the versions do

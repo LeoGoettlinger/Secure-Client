@@ -199,6 +199,11 @@ Version. Sind sie gleich, passiert nichts. Sind sie verschieden, holt er die Dat
 `url`, prueft sie gegen die `sha256` und ersetzt die laufende JAR. Danach startet das Spiel
 neu und die neue Version wird verwendet.
 
+Die Mod prueft sich dabei **nicht selbst** - der Eintrag der Mod in der Allowlist ist nur der
+Auftrag fuer das Update, nicht eine Erlaubnis, die die Mod pruefen muss. Das ist wichtig,
+weil ein Client mit einer aelteren Version sonst seine eigene JAR loeschen wuerde: der Hash
+der installierten Datei passt nicht zum Hash der Allowlist, bis das Update durch ist.
+
 **Wichtig:** Steht in der `version` eine **Build-ID** des Launchers statt der echten Version,
 startet der Client jedes Mal ein Update, das nichts aendert. Die `version` muss die Version
 sein, die im `fabric.mod.json` der JAR steht - hier also die Version des aktuellen

@@ -79,6 +79,20 @@ class SelfUpdateTest {
 	}
 
 	@Test
+	void theModIsRecognisedByItsIdAndByItsName() {
+		assertTrue(SelfUpdate.namesThisMod("secureclientadditions", "Secure Client Additions"));
+		assertTrue(SelfUpdate.namesThisMod("SecureClientAdditions", null));
+		assertTrue(SelfUpdate.namesThisMod(null, "secureclientadditions"));
+	}
+
+	@Test
+	void anotherModIsNotTheModItself() {
+		assertFalse(SelfUpdate.namesThisMod("sodium", "Sodium"));
+		assertFalse(SelfUpdate.namesThisMod(null, null));
+		assertFalse(SelfUpdate.namesThisMod("", ""));
+	}
+
+	@Test
 	void withoutAnEntryThereIsNoUpdate() {
 		ScConfig.Data config = ScConfig.merge(null, "{\"mods\": []}", null, null, null);
 

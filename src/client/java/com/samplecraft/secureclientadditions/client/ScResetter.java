@@ -11,6 +11,7 @@ import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.ModPackRepository;
 import com.samplecraft.secureclientadditions.config.ScConfig;
 import com.samplecraft.secureclientadditions.config.ScConfigService;
+import com.samplecraft.secureclientadditions.config.SelfUpdate;
 
 import net.fabricmc.loader.api.FabricLoader;
 
@@ -100,6 +101,13 @@ public final class ScResetter {
 				continue;
 			}
 
+			if (isThisMod(entry)) {
+				// The mod replaces itself - see ScSelfUpdate. It must not be installed a
+				// second time here: that would put a second copy of the same mod into the
+				// mods folder, and the game refuses to start with two copies.
+				continue;
+			}
+
 			String targetName = entry.targetName();
 
 			if (targetName.isBlank()) {
@@ -174,6 +182,12 @@ public final class ScResetter {
 	 * them. If such a mod is already there, it must not be installed a second time - the game
 	 * does not start with two copies of the same mod.</p>
 	 */
+	/** Whether the entry names this mod itself. */
+	private static boolean isThisMod(ScConfig.AllowedEntry entry) {
+		return SelfUpdate.namesThisMod(entry.id(), entry.name())
+				|| SelfUpdate.namesThisMod(entry.modId(), null);
+	}
+
 	private static boolean isAlreadyInstalled(ScConfig.AllowedEntry entry,
 			List<InstalledArtefacts.Artefact> installed, Path target) {
 		for (InstalledArtefacts.Artefact artefact : installed) {
