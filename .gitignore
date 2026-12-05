@@ -29,3 +29,7 @@ Thumbs.db
 
 # Lokale Arbeitskopie des SC-ModPack-Repos (wird ueber docs/sc-modpack.patch gepflegt)
 .work/
+
+# Python
+__pycache__/
+*.py[cod]

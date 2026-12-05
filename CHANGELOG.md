@@ -4,6 +4,17 @@ Die Aenderungen an der Mod. Der Stand des ModPack-Repos steht in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack); die vollstaendige
 Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
+## v1.1.1
+
+### Behoben
+
+* **Eine Version mit Leerzeichen galt als andere Version.** Der Client verglich die
+  laufende Version unbeschritten mit der Version aus der Allowlist. Eine Version wie
+  `"1.1.1 "` haette deshalb bei jedem Start ein Update gestartet, das nichts geaendert
+  hat.
+* **Eine liegengebliebene Datei im `mods`-Ordner.** Blaet der Schreibvorgang fehl, blieb
+  die temporaere Datei liegen - beim naechsten Start waere sie als Mod gelesen worden.
+
 ## v1.1.0
 
 ### Neu
