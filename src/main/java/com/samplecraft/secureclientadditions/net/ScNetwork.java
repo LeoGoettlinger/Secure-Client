@@ -26,5 +26,8 @@ public final class ScNetwork {
 		PayloadTypeRegistry.clientboundPlay().register(BanPayload.TYPE, BanPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(CloseGamePayload.TYPE, CloseGamePayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(InfoPayload.TYPE, InfoPayload.CODEC);
+
+		// The channel of the official NoRisk Client server API.
+		NoRiskPayload.register();
 	}
 }

@@ -18,7 +18,7 @@ import net.fabricmc.loader.api.FabricLoader;
 public final class NoRiskConfigWriter {
 	public static final String CONFIG_DIR = "config";
 	public static final String NORISK_CONFIG_DIR = "config/norisk";
-	public static final String NORISK_FUNCTIONS_FILE = "config/norisk/disabled-functions.json";
+	public static final String NORISK_FUNCTIONS_FILE = "config/norisk/secure-client-disabled-modules.json";
 
 	private NoRiskConfigWriter() {
 	}
@@ -58,11 +58,14 @@ public final class NoRiskConfigWriter {
 	}
 
 	/**
-	 * Disables the NoRisk Client functions the mod pack lists. The information is written into
-	 * the NoRisk config folder so that the NoRisk Client itself disables them.
+	 * Writes the NoRisk Client modules that the mod pack does not allow into the game directory.
+	 *
+	 * <p>The modules are switched off by the server with the payload of the official NoRisk
+	 * Client server API. The file is written so that the policy is also visible on the client
+	 * and can be used by other tools.</p>
 	 */
 	public static void applyDisabledFunctions(ScConfig.Data config) {
-		List<String> disabled = config.disabledNoriskFunctions();
+		List<String> disabled = NoRiskModules.canonicalAll(config.disabledNoriskFunctions());
 
 		if (disabled.isEmpty()) {
 			return;
@@ -74,7 +77,7 @@ public final class NoRiskConfigWriter {
 			Files.createDirectories(target.getParent());
 
 			StringBuilder builder = new StringBuilder();
-			builder.append("{\n  \"disabledFunctions\": [\n");
+			builder.append("{\n  \"disabledModules\": [\n");
 
 			for (int i = 0; i < disabled.size(); i++) {
 				builder.append("    \"").append(disabled.get(i).replace("\"", "\\\"")).append('"');
@@ -88,9 +91,9 @@ public final class NoRiskConfigWriter {
 
 			builder.append("  ]\n}\n");
 			Files.writeString(target, builder.toString(), StandardCharsets.UTF_8);
-			SecureClientAdditions.LOGGER.info("Disabled NoRisk functions: {}", String.join(", ", disabled));
+			SecureClientAdditions.LOGGER.info("Disabled NoRisk modules: {}", String.join(", ", disabled));
 		} catch (IOException e) {
-			SecureClientAdditions.LOGGER.error("Could not write the disabled NoRisk functions", e);
+			SecureClientAdditions.LOGGER.error("Could not write the disabled NoRisk modules", e);
 		}
 	}
 

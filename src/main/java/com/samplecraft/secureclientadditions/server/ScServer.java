@@ -1,15 +1,18 @@
 package com.samplecraft.secureclientadditions.server;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
+import com.samplecraft.secureclientadditions.config.NoRiskModules;
 import com.samplecraft.secureclientadditions.config.ScConfig;
 import com.samplecraft.secureclientadditions.config.ScConfigService;
 import com.samplecraft.secureclientadditions.net.BanPayload;
 import com.samplecraft.secureclientadditions.net.HelloPayload;
+import com.samplecraft.secureclientadditions.net.NoRiskPayload;
 
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -44,6 +47,7 @@ public final class ScServer {
 		private final String name;
 		private final long joinTime;
 		private volatile boolean modInstalled;
+		private volatile boolean modulesApplied;
 		private volatile String modVersion = "";
 		private volatile String clientVersion = "";
 		private volatile String clientState = "";
@@ -68,6 +72,10 @@ public final class ScServer {
 
 		public boolean modInstalled() {
 			return modInstalled;
+		}
+
+		public boolean modulesApplied() {
+			return modulesApplied;
 		}
 
 		public String modVersion() {
@@ -175,6 +183,7 @@ public final class ScServer {
 			}
 
 			if (!config.requireModOnServer() || state.modInstalled()) {
+				applyModuleRestrictions(server, state);
 				continue;
 			}
 
@@ -193,6 +202,51 @@ public final class ScServer {
 
 			PLAYERS.remove(state.uuid());
 		}
+	}
+
+	/**
+	 * Switches off the NoRisk Client modules that the mod pack does not allow.
+	 *
+	 * <p>The modules are switched off with the payload of the official NoRisk Client server API.
+	 * It is only sent to players that registered the channel of the NoRisk Client, so players
+	 * without the NoRisk Client are not affected.</p>
+	 */
+	private static void applyModuleRestrictions(MinecraftServer server, PlayerState state) {
+		if (state.modulesApplied()) {
+			return;
+		}
+
+		if (ScConfigService.get().lastFetch() <= 0) {
+			// The configuration of the mod pack is not loaded yet, the modules are switched off
+			// as soon as it is available.
+			return;
+		}
+
+		List<String> modules = NoRiskModules.canonicalAll(ScConfigService.get().config().disabledNoriskFunctions());
+
+		if (modules.isEmpty()) {
+			state.modulesApplied = true;
+			return;
+		}
+
+		ServerPlayer player = findPlayer(server, state.uuid());
+
+		if (player == null) {
+			return;
+		}
+
+		if (!ServerPlayNetworking.canSend(player, NoRiskPayload.TYPE)) {
+			// The player does not use the NoRisk Client, so there is nothing to switch off.
+			state.modulesApplied = true;
+			return;
+		}
+
+		ServerPlayNetworking.send(player, NoRiskPayload.moduleDeactivate(modules));
+
+		SecureClientAdditions.LOGGER.info("Switched off the NoRisk modules {} for {}",
+				String.join(", ", modules), state.name);
+
+		state.modulesApplied = true;
 	}
 
 	/** Sends the deactivation screen to every player that is online. */

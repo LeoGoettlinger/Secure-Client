@@ -36,7 +36,7 @@ public final class ScResetter {
 		ModPackRepository repository = ScConfigService.get().repository();
 
 		List<Path> removed = removeNotAllowed(result.violations());
-		List<Path> restored = config.restoreMissingFiles() ? restoreAllowed(config, repository) : List.of();
+		List<Path> restored = config.restoreMissingFiles() ? syncAllowedFiles(config, repository) : List.of();
 
 		if (removed.isEmpty() && restored.isEmpty()) {
 			// Nothing could be changed. A restart would only lead to the same violation again,
@@ -68,10 +68,16 @@ public final class ScResetter {
 	}
 
 	/**
-	 * Downloads every allowed artefact that is missing or has the wrong hash from the mod pack
-	 * repository and puts it into the right place.
+	 * Downloads every allowed artefact from the mod pack repository and puts it into the right
+	 * place.
+	 *
+	 * <p>The files are downloaded on every start of the game, so that the client always uses the
+	 * current version of the mod pack. A file is only written when its content differs from the
+	 * file that is already on the disk, otherwise the game would restart again and again.</p>
+	 *
+	 * @return the files that were written
 	 */
-	private static List<Path> restoreAllowed(ScConfig.Data config, ModPackRepository repository) {
+	public static List<Path> syncAllowedFiles(ScConfig.Data config, ModPackRepository repository) {
 		List<Path> restored = new ArrayList<>();
 
 		restored.addAll(restore(config.allowedMods(), repository, "mods"));
@@ -91,18 +97,10 @@ public final class ScResetter {
 			}
 
 			String targetName = entry.target() == null || entry.target().isBlank()
-					? entry.file()
+					? Path.of(entry.file()).getFileName().toString()
 					: entry.target();
 
 			Path target = directory.resolve(targetName);
-
-			if (Files.isRegularFile(target)) {
-				String hash = InstalledArtefacts.hash(target);
-
-				if (entry.hasHash() && entry.matchesHash(hash)) {
-					continue;
-				}
-			}
 
 			Optional<byte[]> content = repository.fetch(entry.file());
 
@@ -111,17 +109,39 @@ public final class ScResetter {
 				continue;
 			}
 
+			byte[] data = content.get();
+			String hash = hash(data);
+
+			if (Files.isRegularFile(target)) {
+				String current = InstalledArtefacts.hash(target);
+
+				if (current.equalsIgnoreCase(hash)) {
+					// The file on the disk is already the current one.
+					continue;
+				}
+			}
+
 			try {
 				Files.createDirectories(target.getParent());
-				Files.write(target, content.get());
+				Files.write(target, data);
 				restored.add(target);
-				SecureClientAdditions.LOGGER.info("Restored allowed file {}", target);
+				SecureClientAdditions.LOGGER.info("Updated the allowed file {}", target);
 			} catch (IOException e) {
 				SecureClientAdditions.LOGGER.error("Could not restore {}", target, e);
 			}
 		}
 
 		return restored;
+	}
+
+	/** Calculates the SHA-256 hash of a byte array. */
+	private static String hash(byte[] data) {
+		try {
+			return java.util.HexFormat.of().formatHex(
+					java.security.MessageDigest.getInstance("SHA-256").digest(data));
+		} catch (java.security.NoSuchAlgorithmException e) {
+			return "";
+		}
 	}
 
 	/**

@@ -1,5 +1,8 @@
 package com.samplecraft.secureclientadditions.client;
 
+import java.nio.file.Path;
+import java.util.List;
+
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.ModPackRepository;
 import com.samplecraft.secureclientadditions.config.NoRiskConfigWriter;
@@ -41,6 +44,7 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 
 	private static volatile boolean checksDone;
 	private static volatile boolean restartRequested;
+	private static volatile boolean filesSynced;
 	private static volatile String lastViolation;
 	private static int startupTicks;
 	private static int ticksSinceRefresh;
@@ -78,6 +82,38 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 		if (config.noriskFunctionsEnabled()) {
 			NoRiskConfigWriter.applyDisabledFunctions(config);
 		}
+
+		syncFiles(config, repository);
+	}
+
+	/**
+	 * Downloads the allowed files of the mod pack, so that the client always uses the current
+	 * version of them. When a file changed, the game is restarted, because the new version is
+	 * only used after the restart.
+	 */
+	private void syncFiles(ScConfig.Data config, ModPackRepository repository) {
+		if (!config.restoreMissingFiles()) {
+			filesSynced = true;
+			return;
+		}
+
+		List<Path> updated = ScResetter.syncAllowedFiles(config, repository);
+
+		filesSynced = true;
+
+		if (updated.isEmpty()) {
+			return;
+		}
+
+		SecureClientAdditions.LOGGER.info("{} allowed files were updated, the game is restarted",
+				updated.size());
+
+		Minecraft client = Minecraft.getInstance();
+
+		client.execute(() -> {
+			SecureClientAdditionsClient.requestRestart();
+			ScResetter.restart(client);
+		});
 	}
 
 	private void registerReceivers() {
@@ -190,6 +226,12 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 						"The mod pack configuration is not available - no artefact is checked");
 			}
 
+			return;
+		}
+
+		// The check waits for the files of the mod pack, so that an old version of a mod is not
+		// removed while it is being updated.
+		if (!filesSynced) {
 			return;
 		}
 
