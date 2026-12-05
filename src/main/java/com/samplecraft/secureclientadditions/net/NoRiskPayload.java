@@ -3,9 +3,10 @@ package com.samplecraft.secureclientadditions.net;
 import java.util.List;
 import java.util.UUID;
 
+import io.netty.buffer.ByteBuf;
+
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 
-import net.minecraft.network.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -68,5 +69,10 @@ public record NoRiskPayload(String json) implements CustomPacketPayload {
 	 */
 	public static void register() {
 		PayloadTypeRegistry.clientboundPlay().register(TYPE, CODEC);
+	}
+
+	@Override
+	public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+		return TYPE;
 	}
 }
