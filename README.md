@@ -47,14 +47,10 @@ geladen werden.
 ### Konfiguration einrichten (einmalig)
 
 Die Mod liest ihre Konfiguration aus `SC-ModPack/main/secure-client/`. Der fertige Stand
-liegt dort bereits auf dem Branch `arena/d9c41493-sc-modpack` (Commit `1536e56`) und muss
-noch nach `main`:
+liegt dort bereits (PR #6, Merge-Commit `03e693d`). Für ein späteres Update genügt:
 
 ```bash
-git clone https://github.com/LeoGoettlinger/SC-ModPack.git
-cd SC-ModPack
-git fetch origin arena/d9c41493-sc-modpack
-git push origin origin/arena/d9c41493-sc-modpack:main
+bash scripts/publish_modpack.sh
 ```
 
 Wer den Inhalt selbst erzeugen will, nimmt stattdessen den Patch aus diesem Repo
@@ -169,6 +165,7 @@ src/main/java/...            # Gemeinsamer Code (Config, Netzwerk, Server)
 src/client/java/...          # Client (Pruefungen, Screens, Reset, TitleScreen)
 src/main/resources/           # fabric.mod.json
 src/test/...                  # Tests (Konfiguration + ModPack-Integration)
+scripts/                      # Werkzeuge fuer das ModPack-Repo (Allowlist, Pruefung, Publish)
 docs/                         # SC-ModPack-Patch und Anleitung
 .github/workflows/            # Build & Release
 ```

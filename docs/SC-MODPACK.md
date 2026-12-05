@@ -10,10 +10,10 @@ Das Verzeichnis `secure-client/` liegt also **nicht** in diesem Repo, sondern in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack). Der Server liest dieselben Dateien
 und hat keine eigene Konfiguration.
 
-## Der Stand liegt auf einem Branch
+## Der Stand liegt auf `main`
 
-Der Inhalt liegt bereits fertig auf dem Branch `arena/d9c41493-sc-modpack`
-(Commit `1536e56`) im SC-ModPack-Repo. Dort steht alles, was die Mod braucht:
+Der Inhalt ist über **PR #6** in `main` des SC-ModPack-Repos gelandet (Merge-Commit
+`03e693d`). Die Mod liest von `main` und findet dort alles, was sie braucht:
 
 | Datei | Stand |
 |---|---|
@@ -25,26 +25,15 @@ Der Inhalt liegt bereits fertig auf dem Branch `arena/d9c41493-sc-modpack`
 
 `python3 scripts/check_prompt.py secure-client --strict` meldet dort **`Fehler: 0`**.
 
-**Wichtig:** Die Mod liest von `main`, nicht von einem Branch:
-
-```
-https://raw.githubusercontent.com/LeoGoettlinger/SC-ModPack/main/secure-client/
-```
-
-`main` enthält bisher nur `LICENSE` und `README.md`. Bis der Inhalt dort liegt, findet die
-Mod keine Konfiguration. Der Branch muss also noch nach `main`:
+Für ein späteres Update reicht das Skript in diesem Repo:
 
 ```bash
-git clone https://github.com/LeoGoettlinger/SC-ModPack.git
-cd SC-ModPack
-git fetch origin arena/d9c41493-sc-modpack
-git push origin origin/arena/d9c41493-sc-modpack:main
+bash scripts/publish_modpack.sh
 ```
 
-## Patch anwenden
-
-Wer den Inhalt lieber selbst erzeugt, kann stattdessen den Patch verwenden. Er enthält
-denselben Stand wie der Branch und wurde gegen `main` (Commit `15b1404`) geprüft:
+Es holt den Stand vom Branch, prüft ihn und schiebt ihn nach `main`. Wer den Inhalt lieber
+selbst erzeugt, kann stattdessen den Patch verwenden. Er enthält denselben Stand und wurde
+gegen `main` (Commit `15b1404`) geprüft:
 
 ```bash
 git clone https://github.com/LeoGoettlinger/SC-ModPack.git
