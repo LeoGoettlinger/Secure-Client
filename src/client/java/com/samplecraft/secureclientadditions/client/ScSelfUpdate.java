@@ -168,6 +168,14 @@ public final class ScSelfUpdate {
 			}
 		} catch (IOException e) {
 			SecureClientAdditions.LOGGER.error("Could not write the new version of the mod: {}", e.toString());
+
+			// A leftover file would be read as a mod at the next start.
+			try {
+				Files.deleteIfExists(temporary);
+			} catch (IOException ignored) {
+				// Nothing to do - the file stays in the mods folder.
+			}
+
 			return false;
 		}
 

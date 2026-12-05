@@ -58,6 +58,8 @@ public final class SelfUpdate {
 			return false;
 		}
 
-		return !wanted.equalsIgnoreCase(runningVersion == null ? "" : runningVersion);
+		String running = runningVersion == null ? "" : runningVersion.trim();
+
+		return !wanted.equalsIgnoreCase(running);
 	}
 }

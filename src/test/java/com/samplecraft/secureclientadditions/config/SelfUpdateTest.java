@@ -57,6 +57,15 @@ class SelfUpdateTest {
 	}
 
 	@Test
+	void theRunningVersionIsTrimmed() {
+		ScConfig.Data config = ScConfig.merge(null, ALLOWLIST, null, null, null);
+
+		// A version with a space is the same version - otherwise the client would
+		// start an update at every start.
+		assertFalse(SelfUpdate.needsUpdate(config, " 1.1.0 "));
+	}
+
+	@Test
 	void theVersionIsComparedWithoutCase() {
 		ScConfig.Data config = ScConfig.merge(null, """
 				{
