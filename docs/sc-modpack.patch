@@ -9,10 +9,10 @@ index 0000000..f5d1254
 +.cache/
 diff --git a/Prompt.md b/Prompt.md
 new file mode 100644
-index 0000000..4ab021e
+index 0000000..84bacd0
 --- /dev/null
 +++ b/Prompt.md
-@@ -0,0 +1,687 @@
+@@ -0,0 +1,725 @@
 +# Prompt fuer den Agenten im SC-ModPack-Repo
 +
 +Dieses Dokument ist die **vollstaendige Spezifikation** fuer das Repo
@@ -238,6 +238,44 @@ index 0000000..4ab021e
 +  *Die Mods des offiziellen Produktionspacks* stehen. **Eigene Mods** muessen dort also
 +  eingetragen werden. **Resource Packs und Shader** sind davon nicht betroffen - die kann
 +  man frei ergaenzen.
++
++### Die Mod aktualisiert sich selbst
++
++Die Allowlist darf die **Mod selbst** benennen. Dann aktualisiert sich der Client von der
++Adresse aus der Allowlist:
++
++```json
++{
++  "id": "secureclientadditions",
++  "name": "Secure Client Additions",
++  "version": "1.1.0",
++  "sha256": "b58f218c73421ed3822a314fa32604ec0f0617e2df0ed5c7cec9c7b64a82e465",
++  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.0/secure-client-additions-1.1.0.jar",
++  "target": "secure-client-additions-1.1.0.jar"
++}
++```
++
++So funktioniert es:
++
++* Die Mod liest ihren eigenen Eintrag und vergleicht die `version` mit der laufenden Version.
++  Sind sie gleich, passiert nichts. Sind sie verschieden, gewinnt die Version aus der
++  Allowlist - der Administrator entscheidet also, welche Version die Spieler bekommen.
++* Die Datei wird von der `url` (oder aus `files/`) geholt und gegen die `sha256` geprueft.
++  Passt der Hash nicht, wird sie **nicht** installiert.
++* Die neue Datei ersetzt die JAR der laufenden Mod, danach startet das Spiel neu. Die neue
++  Version wird beim nächsten Start verwendet.
++* Aktualisiert wird nur eine Mod, die im `mods`-Ordner des Spiels liegt. Eine Mod aus einer
++  Entwicklungsumgebung wird nie angefasst.
++* Ist die JAR gesperrt (Windows), wird die alte zuerst geloescht. Das Spiel liest die JAR nur
++  beim Start, deshalb ist das unproblematisch.
++
++**Wichtig:** Ein Client ohne die Mod kann das ModPack nicht lesen und die Mod deshalb nicht
++selbst nachladen. Die **erste** Installation bleibt immer eine Handarbeit - danach laeuft
++alles ueber die Allowlist.
++
++Damit die Aktualisierung funktioniert, muss die `version` in der Allowlist die echte Version
++der Mod sein (sie steht im `fabric.mod.json` der JAR). Eine Build-ID des Launchers waere
++falsch - sie wuerde einen Update ausloesen, der nichts aendert.
 +
 +### Regeln der Allowlist
 +
@@ -867,10 +905,10 @@ index 06a30dc..99cbb2f 100644
 +* Fabric: <https://fabricmc.net/develop/>
 diff --git a/scripts/check_prompt.py b/scripts/check_prompt.py
 new file mode 100644
-index 0000000..994b586
+index 0000000..97ae6ef
 --- /dev/null
 +++ b/scripts/check_prompt.py
-@@ -0,0 +1,224 @@
+@@ -0,0 +1,229 @@
 +#!/usr/bin/env python3
 +"""Prueft, ob die Prompt.md und die ausgelieferten Dateien zusammenpassen.
 +
@@ -1083,6 +1121,11 @@ index 0000000..994b586
 +    if pack_table:
 +        documented = set(re.findall(r"\| `([a-z0-9-]+)` \|", pack_table.group(1)))
 +        allowed = {entry.get("id") for entry in allowlist.get("mods", [])}
++
++        # Die Mod selbst darf in der Allowlist stehen - sie aktualisiert sich damit
++        # selbst. Jede andere Mod muss in der Prompt.md dokumentiert sein.
++        allowed = allowed - {"secureclientadditions"}
++
 +        check(documented == allowed,
 +              "die Mods der Prompt.md stimmen mit der Allowlist ueberein: "
 +              + str(sorted(documented ^ allowed)))
@@ -1785,10 +1828,10 @@ index 0000000..0f0ed3f
 +}
 diff --git a/secure-client/allowlist.json b/secure-client/allowlist.json
 new file mode 100644
-index 0000000..adb34ab
+index 0000000..e1b17f4
 --- /dev/null
 +++ b/secure-client/allowlist.json
-@@ -0,0 +1,208 @@
+@@ -0,0 +1,217 @@
 +{
 +  "_comment": [
 +    "Allowlist des Secure Client Additions.",
@@ -1803,6 +1846,15 @@ index 0000000..adb34ab
 +    "  dass diese Kategorien nicht geprueft werden. Trage dort die erlaubten Dateien ein."
 +  ],
 +  "mods": [
++    {
++      "id": "secureclientadditions",
++      "name": "Secure Client Additions",
++      "version": "1.1.0",
++      "versionFromJar": true,
++      "sha256": "476d01e2d9048a7c64988bb9055b6ccba0f9ca350287cefb7844f009207ca5d2",
++      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.0/secure-client-additions-1.1.0.jar",
++      "target": "secure-client-additions-1.1.0.jar"
++    },
 +    {
 +      "id": "nrc-abstraction",
 +      "name": "nrc-abstraction",

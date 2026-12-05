@@ -210,6 +210,11 @@ def main() -> int:
     if pack_table:
         documented = set(re.findall(r"\| `([a-z0-9-]+)` \|", pack_table.group(1)))
         allowed = {entry.get("id") for entry in allowlist.get("mods", [])}
+
+        # Die Mod selbst darf in der Allowlist stehen - sie aktualisiert sich damit
+        # selbst. Jede andere Mod muss in der Prompt.md dokumentiert sein.
+        allowed = allowed - {"secureclientadditions"}
+
         check(documented == allowed,
               "die Mods der Prompt.md stimmen mit der Allowlist ueberein: "
               + str(sorted(documented ^ allowed)))
