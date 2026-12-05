@@ -71,16 +71,12 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 		});
 	}
 
-	/** Applies everything the mod pack defines: forced config files and disabled NoRisk functions. */
+	/** Applies everything the mod pack defines: forced config files and the allowed files. */
 	private void applyConfiguration(ScConfig.Data config) {
 		ModPackRepository repository = ScConfigService.get().repository();
 
 		if (config.forceConfigFilesEnabled()) {
 			NoRiskConfigWriter.applyForcedConfigs(config, repository);
-		}
-
-		if (config.noriskFunctionsEnabled()) {
-			NoRiskConfigWriter.applyDisabledFunctions(config);
 		}
 
 		syncFiles(config, repository);

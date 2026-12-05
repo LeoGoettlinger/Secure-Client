@@ -38,7 +38,8 @@ SC-ModPack/
 ├── README.md
 ├── Prompt.md                        # dieses Dokument
 ├── scripts/
-│   └── generate_allowlist.py        # erzeugt die Allowlist aus einer NoRisk-Instanz
+│   ├── check_prompt.py              # prueft, dass die Dateien zu dieser Prompt passen
+│   └── generate_allowlist.py        # erzeugt die Allowlist aus dem offiziellen NoRisk-Pack
 └── secure-client/
     ├── main.json                    # Hauptkonfiguration
     ├── allowlist.json               # Allowlist
@@ -50,9 +51,7 @@ SC-ModPack/
     │   ├── resourcepacks/
     │   └── shaderpacks/
     └── forced-configs/              # erzwungene Config-Dateien
-        └── config/
-            └── norisk/
-                └── secure-client-disabled-modules.json
+        └── README.md
 ```
 
 Alle Pfade sind **relativ** zu `secure-client/`.
@@ -88,12 +87,7 @@ Alle Pfade sind **relativ** zu `secure-client/`.
     "duration": "permanent"
   },
 
-  "forcedConfigFiles": [
-    {
-      "path": "forced-configs/config/norisk/secure-client-disabled-modules.json",
-      "target": "config/norisk/secure-client-disabled-modules.json"
-    }
-  ]
+  "forcedConfigFiles": []
 }
 ```
 
@@ -109,7 +103,7 @@ Alle Pfade sind **relativ** zu `secure-client/`.
 | `features.shaderCheck` | bool | `true` | Shader werden geprueft. |
 | `features.injectionCheck` | bool | `true` | Java-Agents (`-javaagent`) werden geprueft. |
 | `features.forceConfigFiles` | bool | `true` | `forcedConfigFiles` werden geschrieben. |
-| `features.noriskFunctions` | bool | `true` | `disabled-norisk-functions.json` wird angewendet. |
+| `features.noriskFunctions` | bool | `true` | Der Server schaltet die in `disabled-norisk-functions.json` genannten NoRisk-Module ab. |
 | `features.requireModOnServer` | bool | `true` | Spieler ohne Mod werden vom Server entfernt. |
 | `features.kickTimeoutSeconds` | int | `15` | Wartezeit, bevor ein Spieler ohne Mod entfernt wird. |
 | `features.checkIntervalSeconds` | int | `300` | Intervall fuer erneute Pruefungen (Minimum 30). |
@@ -200,6 +194,50 @@ Alle Pfade sind **relativ** zu `secure-client/`.
 Ein Eintrag **ohne** `sha256` erlaubt die Mod, prueft aber nur den Namen. Das ist praktisch,
 wenn sich der Hash bei jedem Update aendert - dann aber muss `version` stimmen.
 
+### Die Mods des offiziellen Produktionspacks
+
+Die Allowlist des Produktionspacks (`norisk-prod` aus
+<https://github.com/NoRiskClient/nrc-configs>) besteht fuer **Minecraft 26.3 mit Fabric**
+aus genau diesen 25 Mods:
+
+| Mod-ID | Anzeigename | Quelle | Build im Pack |
+| --- | --- | --- | --- |
+| `nrc-abstraction` | nrc-abstraction | norisk | `26.4.4986007-working+fabric.26.3` |
+| `nrc-animations` | nrc-animations | norisk | `26.4.4986007-working+fabric.26.3` |
+| `nrc-client` | nrc-client | norisk | `26.4.4987138-working+fabric.26.3` |
+| `nrc-compat` | nrc-compat | norisk | `26.4.4986007-working+fabric.26.3` |
+| `nrc-cosmetics` | nrc-cosmetics | norisk | `26.4.4986007-working+fabric.26.3` |
+| `nrc-friends` | nrc-friends | norisk | `26.4.4986007-working+fabric.26.3` |
+| `nrc-mcreal` | nrc-mcreal | norisk | `26.4.4986007-working+fabric.26.3` |
+| `nrc-minigames` | nrc-minigames | norisk | `26.4.4986007-working+fabric.26.3` |
+| `nrc-owolib` | nrc-owolib | norisk | `26.4.4986007-working+fabric.26.3` |
+| `nrc-voicechat` | nrc-voicechat | norisk | `26.4.4986007-working+fabric.26.3` |
+| `sodium` | Sodium | modrinth | `bAZQdGpg` |
+| `fabric-language-kotlin` | Fabric Language Kotlin | modrinth | `SKW1BTL3` |
+| `fabric-api` | Fabric API | modrinth | `LEklt8GT` |
+| `immediatelyfast` | ImmediatelyFast | modrinth | `3MP9UR23` |
+| `entityculling` | Entity Culling | modrinth | `X1g3VhTx` |
+| `ferrite-core` | FerriteCore | modrinth | `d5ddUdiB` |
+| `lithium` | Lithium | modrinth | `xS0Q8LSi` |
+| `cloth-config` | Cloth Config API | modrinth | `fg2uyxOW` |
+| `moreculling` | MoreCulling | modrinth | `t7vAlfgO` |
+| `simple-voice-chat` | Simple Voice Chat | modrinth | `OLnMVWXy` |
+| `modmenu` | Mod Menu | modrinth | `kyy7dbrZ` |
+| `3dskinlayers` | 3D Skin Layers | modrinth | `gjM2TO0L` |
+| `shulkerboxtooltip` | Shulker Box Tooltip | modrinth | `Cj9VEeGt` |
+| `waveycapes` | WaveyCapes | modrinth | `HzJI5xeL` |
+| `appleskin` | AppleSkin | modrinth | `PHjDtQay` |
+
+Die Mods `nrc-mixin-bootstrap` und `optifine` gehoeren zwar zum Pack, gibt es aber nur fuer
+Minecraft 1.7.10 bis 1.12.2 - fuer 26.3 sind sie nicht relevant.
+
+Die IDs und Anzeigenamen sind die aus dem offiziellen Pack. Die Spalte `Build` ist die
+Version, die der offizielle Launcher fuer diese Minecraft-Version benutzt. Bei den Mods von
+Modrinth ist das die Modrinth-Version-ID.
+
+`scripts/generate_allowlist.py` loest genau diese Liste auf und laedt die JARs dazu, sodass
+in der Allowlist auch `version`, `sha256` und `file` stehen.
+
 ---
 
 ## 5. `allowed-usernames.json` - Benutzernamen ohne Pruefungen
@@ -273,6 +311,9 @@ Die Enum der Server API wurde umbenannt: aus `FULL_BRIGHT_MODULE`, `ZOOM_MODULE`
 `NO_FOG`. Die alten Namen werden weiterhin akzeptiert, aber auf die neuen normalisiert.
 Gesendet werden immer die Namen aus der Tabelle.
 
+Diese Datei ist die **Konfiguration des Servers**. Der Client hat keine eigene Liste -
+die Module werden ausschliesslich auf dem Server abgeschaltet.
+
 **Wie wird das durchgesetzt?** Der Server schickt dem Client beim Verbinden das Payload
 `module_deactivate` der offiziellen Server API auf dem Kanal `norisk:main`:
 
@@ -287,19 +328,8 @@ dann nicht mehr lesen.
 Das Payload wird nur an Spieler geschickt, die den Kanal registriert haben - also nur an
 Spieler mit dem NoRisk Client. Die Deaktivierung gilt nur fuer die laufende Sitzung.
 
-Zusaetzlich schreibt die Mod die Liste nach
-`<gameDir>/config/norisk/secure-client-disabled-modules.json`:
-
-```json
-{
-  "disabledModules": [
-    "ZOOM"
-  ]
-}
-```
-
-Diese Datei wird **nach** den erzwungenen Config-Dateien geschrieben und ist damit der
-kanonische Ort fuer die NoRisk-Seite.
+Die Liste wird nur angewendet, wenn `features.noriskFunctions` in `main.json` auf `true`
+steht.
 
 ---
 
@@ -377,8 +407,7 @@ Der Zielordner ergibt sich aus der Liste, in der der Eintrag steht:
 Dateien in diesem Ordner werden ungefragt in das Spielverzeichnis geschrieben und
 **ueberschreiben** lokale Aenderungen bei jedem Start des Clients.
 
-Beispiel: `forced-configs/config/norisk/secure-client-disabled-modules.json` wird nach
-`<gameDir>/config/norisk/secure-client-disabled-modules.json` geschrieben.
+Beispiel: `forced-configs/options.txt` wird nach `<gameDir>/options.txt` geschrieben.
 
 Verzeichnisse, die dafuer gedacht sind:
 
@@ -396,6 +425,8 @@ Praefix `forced-configs/`.
 Der Server hat **keine Config-Datei**. Er liest dieselben Dateien wie der Client.
 
 * Spieler, die sich verbinden, senden automatisch ein `hello`-Paket.
+* Die in `disabled-norisk-functions.json` genannten NoRisk-Module werden beim Beitreten
+  abgeschaltet - nur wenn `features.noriskFunctions` auf `true` steht.
 * Spieler **ohne** `hello` werden nach `kickTimeoutSeconds` entfernt
   (Ausnahme: Benutzernamen aus `allowed-usernames.json`).
 * Befehle des Servers:
@@ -429,10 +460,16 @@ Die Datei `main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst imme
   Spezifikation an - und umgekehrt. Die Mod liest genau diese Felder.
 * **Die Allowlist wird mit einem Skript erzeugt**, nicht von Hand:
   ```bash
-  python3 scripts/generate_allowlist.py <pfad/zur/norisk-instanz>
+  python3 scripts/generate_allowlist.py
   ```
-  Das Skript schreibt `secure-client/allowlist.json` und legt die JARs nach
+  Das Skript laedt das offizielle NoRisk-Pack `norisk-prod` fuer Minecraft 26.3 mit
+  Fabric, laedt die JARs dazu und schreibt `secure-client/allowlist.json` samt
   `secure-client/files/mods/`. Beides gehoert dann mit committet und hochgeladen.
+  Mit einem Pfad als Argument liest das Skript stattdessen eine bereits installierte
+  NoRisk-Instanz:
+  ```bash
+  python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
+  ```
 * **`Sample_Craft` bleibt in `allowed-usernames.json`.** Das ist der Administrator.
 * **Die Dateien unter `files/` sind der Lieferweg.** Ohne die JARs dort kann der Client die
   erlaubten Mods nicht wiederherstellen.
@@ -449,10 +486,15 @@ Die Datei `main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst imme
 2. `secure-client/allowlist.json` und `secure-client/files/` mit einem Lauf von
    `scripts/generate_allowlist.py` erzeugen:
    ```bash
+   python3 scripts/generate_allowlist.py
+   ```
+   Das Skript laedt das offizielle NoRisk-Pack `norisk-prod` fuer Minecraft 26.3 mit
+   Fabric, ermittelt ID, Name, Version und SHA-256 jeder JAR, kopiert die JARs nach
+   `secure-client/files/mods/` und schreibt die Allowlist. Ohne Netzverbindung
+   funktioniert der Lauf nicht - dann hilft nur eine installierte NoRisk-Instanz:
+   ```bash
    python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
    ```
-   Das Skript liest die Mods der NoRisk-Instanz, ermittelt ID, Name, Version und SHA-256,
-   kopiert die JARs nach `secure-client/files/mods/` und schreibt die Allowlist.
 3. `secure-client/allowed-usernames.json` anlegen - `Sample_Craft` ist der Administrator und
    darf nicht entfernt werden.
 4. `secure-client/disabled-norisk-functions.json` mit den NoRisk-**Modulen**, die deaktiviert

@@ -163,6 +163,22 @@ class ScConfigTest {
 		assertEquals(List.of("KillAura", "Reach"), config.disabledNoriskFunctions());
 	}
 
+	/**
+	 * The switch decides whether the server switches off the NoRisk modules at all. It is the
+	 * only place where the modules are switched off.
+	 */
+	@Test
+	void theNoRiskModulesCanBeSwitchedOff() {
+		ScConfig.Data on = ScConfig.merge("{ \"features\": { \"noriskFunctions\": true } }",
+				null, null, null, null);
+		ScConfig.Data off = ScConfig.merge("{ \"features\": { \"noriskFunctions\": false } }",
+				null, null, null, null);
+
+		assertTrue(on.noriskFunctionsEnabled());
+		assertFalse(off.noriskFunctionsEnabled());
+		assertTrue(ScConfig.merge(null, null, null, null, null).noriskFunctionsEnabled());
+	}
+
 	@Test
 	void forcedConfigFilesAreRead() {
 		String main = """

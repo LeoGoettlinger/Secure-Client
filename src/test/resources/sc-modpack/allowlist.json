@@ -53,10 +53,6 @@
       "name": "nrc-voicechat"
     },
     {
-      "id": "nrc-mixin-bootstrap",
-      "name": "nrc-mixin-bootstrap"
-    },
-    {
       "id": "sodium",
       "name": "Sodium"
     },
@@ -91,10 +87,6 @@
     {
       "id": "moreculling",
       "name": "MoreCulling"
-    },
-    {
-      "id": "optifine",
-      "name": "optifine"
     },
     {
       "id": "simple-voice-chat",

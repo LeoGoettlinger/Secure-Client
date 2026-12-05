@@ -42,16 +42,26 @@ https://raw.githubusercontent.com/LeoGoettlinger/Secure-Client/main/docs/sc-modp
    Leer bedeutet: der Knopf „Server Spielen" verbindet nicht.
 2. **Allowlist und Dateien** mit dem Skript aus dem ModPack erzeugen:
    ```bash
-   python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
+   python3 scripts/generate_allowlist.py
    git add secure-client/allowlist.json secure-client/files
    git commit -m "Update the allowed mods" && git push origin main
    ```
-   Das Skript ermittelt ID, Name, Version und SHA-256 jeder Mod, kopiert die JARs nach
-   `secure-client/files/mods/` und schreibt `secure-client/allowlist.json`.
+   Das Skript lädt das offizielle NoRisk-Pack `norisk-prod` für Minecraft 26.3 mit Fabric
+   aus <https://github.com/NoRiskClient/nrc-configs>, ermittelt ID, Name, Version und
+   SHA-256 jeder Mod, kopiert die JARs nach `secure-client/files/mods/` und schreibt
+   `secure-client/allowlist.json`. Eine installierte NoRisk-Instanz ist dafür **nicht**
+   nötig. Mit einem Pfad als Argument liest das Skript stattdessen eine bereits
+   installierte Instanz:
+   ```bash
+   python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
+   ```
 3. **Ausnahmen** in `secure-client/allowed-usernames.json`. `Sample_Craft` ist fest
    eingetragen und darf nicht entfernt werden.
 4. **NoRisk-Module** in `secure-client/disabled-norisk-functions.json`, z. B. `ZoomModule`.
    Der NoRisk Client ist ein Utility-Client, deshalb geht es um Module und nicht um Cheats.
+   Das ist die Konfiguration des **Servers**: er schickt beim Beitreten das offizielle
+   `module_deactivate`-Payload, und die genannten Module sind in dieser Sitzung abgeschaltet.
+   Der Client hat keine eigene Liste.
 5. **Sperren** in `secure-client/bans.json`.
 
 Die vollständige Spezifikation steht in [`Prompt.md`](../Prompt.md) dieses Repos und in

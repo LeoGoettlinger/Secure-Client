@@ -149,6 +149,19 @@ def main() -> int:
         ast.parse(script.read_text(encoding="utf-8"))
         print("OK    python", script.relative_to(ROOT))
 
+    # 8. the mods of the prompt have to be the ones of the allow list
+    pack_table = re.search(r"### Die Mods des offiziellen Produktionspacks.*?"
+                            r"\n\| Mod-ID \|[^\n]*\n\| --- \|[^\n]*\n((?:\| `[^\n]*\n)+)",
+                            prompt, re.S)
+    check(pack_table is not None, "die Tabelle der Produktionsmods ist vorhanden")
+
+    if pack_table:
+        documented = set(re.findall(r"\| `([a-z0-9-]+)` \|", pack_table.group(1)))
+        allowed = {entry.get("id") for entry in allowlist.get("mods", [])}
+        check(documented == allowed,
+              "die Mods der Prompt.md stimmen mit der Allowlist ueberein: "
+              + str(sorted(documented ^ allowed)))
+
     print()
     print("Fehler:", len(errors))
 

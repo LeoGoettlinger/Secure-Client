@@ -120,20 +120,17 @@ class ScModPackTest {
 		assertEquals(List.of("Sample_Craft"), config.allowedUsernames());
 		assertTrue(config.isAllowedUsername("sample_craft"));
 
-		// The allow list of the mod pack.
-		assertEquals(27, config.allowedMods().size());
+		// The allow list of the mod pack: the 25 mods of the official production pack
+		// for Minecraft 26.3 with Fabric.
+		assertEquals(25, config.allowedMods().size());
 		assertTrue(config.allowedResourcePacks().isEmpty());
 		assertTrue(config.allowedShaders().isEmpty());
 		assertTrue(config.allowedAgents().isEmpty());
 		assertTrue(config.blockedKeywords().contains("wurst"));
 		assertTrue(config.restoreMissingFiles());
 
-		// The forced config file of the NoRisk Client.
-		assertEquals(1, config.forcedConfigFiles().size());
-		assertEquals("forced-configs/config/norisk/secure-client-disabled-modules.json",
-				config.forcedConfigFiles().get(0).path());
-		assertEquals("config/norisk/secure-client-disabled-modules.json",
-				config.forcedConfigFiles().get(0).target());
+		// The mod pack does not force any config file at the moment.
+		assertEquals(0, config.forcedConfigFiles().size());
 	}
 
 	@Test
@@ -144,8 +141,8 @@ class ScModPackTest {
 		assertTrue(ids.contains("nrc-client"));
 		assertTrue(ids.contains("nrc-abstraction"));
 		assertTrue(ids.contains("sodium"));
-		assertEquals(27, ids.size());
-		assertEquals(27, ids.stream().distinct().count());
+		assertEquals(25, ids.size());
+		assertEquals(25, ids.stream().distinct().count());
 
 		for (ScConfig.AllowedEntry entry : config.allowedMods()) {
 			assertFalse(entry.id().isBlank());

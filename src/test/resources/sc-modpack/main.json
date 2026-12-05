@@ -28,10 +28,5 @@
     "reason": "Die Nutzung des Clients wurde deaktiviert.",
     "duration": "permanent"
   },
-  "forcedConfigFiles": [
-    {
-      "path": "forced-configs/config/norisk/secure-client-disabled-modules.json",
-      "target": "config/norisk/secure-client-disabled-modules.json"
-    }
-  ]
+  "forcedConfigFiles": []
 }

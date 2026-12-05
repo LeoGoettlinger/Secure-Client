@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Optional;
 
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
@@ -13,19 +12,14 @@ import net.fabricmc.loader.api.FabricLoader;
 
 /**
  * Writes the config files of the mod pack into the game directory. This is used to force the
- * NoRisk Client configuration and every other config file the mod pack defines.
+ * config files that the mod pack defines, for example the settings of the NoRisk Client.
+ *
+ * <p>The NoRisk modules are not switched off here. That happens on the server alone, which
+ * sends the payload of the official NoRisk Client server API to the players that use the
+ * NoRisk Client.</p>
  */
 public final class NoRiskConfigWriter {
-	public static final String CONFIG_DIR = "config";
-	public static final String NORISK_CONFIG_DIR = "config/norisk";
-	public static final String NORISK_FUNCTIONS_FILE = "config/norisk/secure-client-disabled-modules.json";
-
 	private NoRiskConfigWriter() {
-	}
-
-	/** The directory the config files are written to. */
-	public static Path configDirectory() {
-		return FabricLoader.getInstance().getGameDir().resolve(CONFIG_DIR);
 	}
 
 	/**
@@ -54,46 +48,6 @@ public final class NoRiskConfigWriter {
 			SecureClientAdditions.LOGGER.info("Forced config file written: {}", target);
 		} catch (IOException e) {
 			SecureClientAdditions.LOGGER.error("Could not write the forced config file {}", target, e);
-		}
-	}
-
-	/**
-	 * Writes the NoRisk Client modules that the mod pack does not allow into the game directory.
-	 *
-	 * <p>The modules are switched off by the server with the payload of the official NoRisk
-	 * Client server API. The file is written so that the policy is also visible on the client
-	 * and can be used by other tools.</p>
-	 */
-	public static void applyDisabledFunctions(ScConfig.Data config) {
-		List<String> disabled = NoRiskModules.canonicalAll(config.disabledNoriskFunctions());
-
-		if (disabled.isEmpty()) {
-			return;
-		}
-
-		Path target = FabricLoader.getInstance().getGameDir().resolve(NORISK_FUNCTIONS_FILE);
-
-		try {
-			Files.createDirectories(target.getParent());
-
-			StringBuilder builder = new StringBuilder();
-			builder.append("{\n  \"disabledModules\": [\n");
-
-			for (int i = 0; i < disabled.size(); i++) {
-				builder.append("    \"").append(disabled.get(i).replace("\"", "\\\"")).append('"');
-
-				if (i < disabled.size() - 1) {
-					builder.append(',');
-				}
-
-				builder.append('\n');
-			}
-
-			builder.append("  ]\n}\n");
-			Files.writeString(target, builder.toString(), StandardCharsets.UTF_8);
-			SecureClientAdditions.LOGGER.info("Disabled NoRisk modules: {}", String.join(", ", disabled));
-		} catch (IOException e) {
-			SecureClientAdditions.LOGGER.error("Could not write the disabled NoRisk modules", e);
 		}
 	}
 

@@ -209,7 +209,8 @@ public final class ScServer {
 	 *
 	 * <p>The modules are switched off with the payload of the official NoRisk Client server API.
 	 * It is only sent to players that registered the channel of the NoRisk Client, so players
-	 * without the NoRisk Client are not affected.</p>
+	 * without the NoRisk Client are not affected. This is the only place where the modules are
+	 * switched off - the client does not read a list of its own.</p>
 	 */
 	private static void applyModuleRestrictions(MinecraftServer server, PlayerState state) {
 		if (state.modulesApplied()) {
@@ -222,7 +223,14 @@ public final class ScServer {
 			return;
 		}
 
-		List<String> modules = NoRiskModules.canonicalAll(ScConfigService.get().config().disabledNoriskFunctions());
+		ScConfig.Data config = ScConfigService.get().config();
+
+		if (!config.noriskFunctionsEnabled()) {
+			state.modulesApplied = true;
+			return;
+		}
+
+		List<String> modules = NoRiskModules.canonicalAll(config.disabledNoriskFunctions());
 
 		if (modules.isEmpty()) {
 			state.modulesApplied = true;

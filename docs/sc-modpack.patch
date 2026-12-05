@@ -1,9 +1,18 @@
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..f5d1254
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1,3 @@
++__pycache__/
++*.pyc
++.cache/
 diff --git a/Prompt.md b/Prompt.md
 new file mode 100644
-index 0000000..c039703
+index 0000000..9ccad41
 --- /dev/null
 +++ b/Prompt.md
-@@ -0,0 +1,475 @@
+@@ -0,0 +1,517 @@
 +# Prompt fuer den Agenten im SC-ModPack-Repo
 +
 +Dieses Dokument ist die **vollstaendige Spezifikation** fuer das Repo
@@ -44,7 +53,8 @@ index 0000000..c039703
 +├── README.md
 +├── Prompt.md                        # dieses Dokument
 +├── scripts/
-+│   └── generate_allowlist.py        # erzeugt die Allowlist aus einer NoRisk-Instanz
++│   ├── check_prompt.py              # prueft, dass die Dateien zu dieser Prompt passen
++│   └── generate_allowlist.py        # erzeugt die Allowlist aus dem offiziellen NoRisk-Pack
 +└── secure-client/
 +    ├── main.json                    # Hauptkonfiguration
 +    ├── allowlist.json               # Allowlist
@@ -56,9 +66,7 @@ index 0000000..c039703
 +    │   ├── resourcepacks/
 +    │   └── shaderpacks/
 +    └── forced-configs/              # erzwungene Config-Dateien
-+        └── config/
-+            └── norisk/
-+                └── secure-client-disabled-modules.json
++        └── README.md
 +```
 +
 +Alle Pfade sind **relativ** zu `secure-client/`.
@@ -94,12 +102,7 @@ index 0000000..c039703
 +    "duration": "permanent"
 +  },
 +
-+  "forcedConfigFiles": [
-+    {
-+      "path": "forced-configs/config/norisk/secure-client-disabled-modules.json",
-+      "target": "config/norisk/secure-client-disabled-modules.json"
-+    }
-+  ]
++  "forcedConfigFiles": []
 +}
 +```
 +
@@ -115,7 +118,7 @@ index 0000000..c039703
 +| `features.shaderCheck` | bool | `true` | Shader werden geprueft. |
 +| `features.injectionCheck` | bool | `true` | Java-Agents (`-javaagent`) werden geprueft. |
 +| `features.forceConfigFiles` | bool | `true` | `forcedConfigFiles` werden geschrieben. |
-+| `features.noriskFunctions` | bool | `true` | `disabled-norisk-functions.json` wird angewendet. |
++| `features.noriskFunctions` | bool | `true` | Der Server schaltet die in `disabled-norisk-functions.json` genannten NoRisk-Module ab. |
 +| `features.requireModOnServer` | bool | `true` | Spieler ohne Mod werden vom Server entfernt. |
 +| `features.kickTimeoutSeconds` | int | `15` | Wartezeit, bevor ein Spieler ohne Mod entfernt wird. |
 +| `features.checkIntervalSeconds` | int | `300` | Intervall fuer erneute Pruefungen (Minimum 30). |
@@ -206,6 +209,50 @@ index 0000000..c039703
 +Ein Eintrag **ohne** `sha256` erlaubt die Mod, prueft aber nur den Namen. Das ist praktisch,
 +wenn sich der Hash bei jedem Update aendert - dann aber muss `version` stimmen.
 +
++### Die Mods des offiziellen Produktionspacks
++
++Die Allowlist des Produktionspacks (`norisk-prod` aus
++<https://github.com/NoRiskClient/nrc-configs>) besteht fuer **Minecraft 26.3 mit Fabric**
++aus genau diesen 25 Mods:
++
++| Mod-ID | Anzeigename | Quelle | Build im Pack |
++| --- | --- | --- | --- |
++| `nrc-abstraction` | nrc-abstraction | norisk | `26.4.4986007-working+fabric.26.3` |
++| `nrc-animations` | nrc-animations | norisk | `26.4.4986007-working+fabric.26.3` |
++| `nrc-client` | nrc-client | norisk | `26.4.4987138-working+fabric.26.3` |
++| `nrc-compat` | nrc-compat | norisk | `26.4.4986007-working+fabric.26.3` |
++| `nrc-cosmetics` | nrc-cosmetics | norisk | `26.4.4986007-working+fabric.26.3` |
++| `nrc-friends` | nrc-friends | norisk | `26.4.4986007-working+fabric.26.3` |
++| `nrc-mcreal` | nrc-mcreal | norisk | `26.4.4986007-working+fabric.26.3` |
++| `nrc-minigames` | nrc-minigames | norisk | `26.4.4986007-working+fabric.26.3` |
++| `nrc-owolib` | nrc-owolib | norisk | `26.4.4986007-working+fabric.26.3` |
++| `nrc-voicechat` | nrc-voicechat | norisk | `26.4.4986007-working+fabric.26.3` |
++| `sodium` | Sodium | modrinth | `bAZQdGpg` |
++| `fabric-language-kotlin` | Fabric Language Kotlin | modrinth | `SKW1BTL3` |
++| `fabric-api` | Fabric API | modrinth | `LEklt8GT` |
++| `immediatelyfast` | ImmediatelyFast | modrinth | `3MP9UR23` |
++| `entityculling` | Entity Culling | modrinth | `X1g3VhTx` |
++| `ferrite-core` | FerriteCore | modrinth | `d5ddUdiB` |
++| `lithium` | Lithium | modrinth | `xS0Q8LSi` |
++| `cloth-config` | Cloth Config API | modrinth | `fg2uyxOW` |
++| `moreculling` | MoreCulling | modrinth | `t7vAlfgO` |
++| `simple-voice-chat` | Simple Voice Chat | modrinth | `OLnMVWXy` |
++| `modmenu` | Mod Menu | modrinth | `kyy7dbrZ` |
++| `3dskinlayers` | 3D Skin Layers | modrinth | `gjM2TO0L` |
++| `shulkerboxtooltip` | Shulker Box Tooltip | modrinth | `Cj9VEeGt` |
++| `waveycapes` | WaveyCapes | modrinth | `HzJI5xeL` |
++| `appleskin` | AppleSkin | modrinth | `PHjDtQay` |
++
++Die Mods `nrc-mixin-bootstrap` und `optifine` gehoeren zwar zum Pack, gibt es aber nur fuer
++Minecraft 1.7.10 bis 1.12.2 - fuer 26.3 sind sie nicht relevant.
++
++Die IDs und Anzeigenamen sind die aus dem offiziellen Pack. Die Spalte `Build` ist die
++Version, die der offizielle Launcher fuer diese Minecraft-Version benutzt. Bei den Mods von
++Modrinth ist das die Modrinth-Version-ID.
++
++`scripts/generate_allowlist.py` loest genau diese Liste auf und laedt die JARs dazu, sodass
++in der Allowlist auch `version`, `sha256` und `file` stehen.
++
 +---
 +
 +## 5. `allowed-usernames.json` - Benutzernamen ohne Pruefungen
@@ -279,6 +326,9 @@ index 0000000..c039703
 +`NO_FOG`. Die alten Namen werden weiterhin akzeptiert, aber auf die neuen normalisiert.
 +Gesendet werden immer die Namen aus der Tabelle.
 +
++Diese Datei ist die **Konfiguration des Servers**. Der Client hat keine eigene Liste -
++die Module werden ausschliesslich auf dem Server abgeschaltet.
++
 +**Wie wird das durchgesetzt?** Der Server schickt dem Client beim Verbinden das Payload
 +`module_deactivate` der offiziellen Server API auf dem Kanal `norisk:main`:
 +
@@ -293,19 +343,8 @@ index 0000000..c039703
 +Das Payload wird nur an Spieler geschickt, die den Kanal registriert haben - also nur an
 +Spieler mit dem NoRisk Client. Die Deaktivierung gilt nur fuer die laufende Sitzung.
 +
-+Zusaetzlich schreibt die Mod die Liste nach
-+`<gameDir>/config/norisk/secure-client-disabled-modules.json`:
-+
-+```json
-+{
-+  "disabledModules": [
-+    "ZOOM"
-+  ]
-+}
-+```
-+
-+Diese Datei wird **nach** den erzwungenen Config-Dateien geschrieben und ist damit der
-+kanonische Ort fuer die NoRisk-Seite.
++Die Liste wird nur angewendet, wenn `features.noriskFunctions` in `main.json` auf `true`
++steht.
 +
 +---
 +
@@ -383,8 +422,7 @@ index 0000000..c039703
 +Dateien in diesem Ordner werden ungefragt in das Spielverzeichnis geschrieben und
 +**ueberschreiben** lokale Aenderungen bei jedem Start des Clients.
 +
-+Beispiel: `forced-configs/config/norisk/secure-client-disabled-modules.json` wird nach
-+`<gameDir>/config/norisk/secure-client-disabled-modules.json` geschrieben.
++Beispiel: `forced-configs/options.txt` wird nach `<gameDir>/options.txt` geschrieben.
 +
 +Verzeichnisse, die dafuer gedacht sind:
 +
@@ -402,6 +440,8 @@ index 0000000..c039703
 +Der Server hat **keine Config-Datei**. Er liest dieselben Dateien wie der Client.
 +
 +* Spieler, die sich verbinden, senden automatisch ein `hello`-Paket.
++* Die in `disabled-norisk-functions.json` genannten NoRisk-Module werden beim Beitreten
++  abgeschaltet - nur wenn `features.noriskFunctions` auf `true` steht.
 +* Spieler **ohne** `hello` werden nach `kickTimeoutSeconds` entfernt
 +  (Ausnahme: Benutzernamen aus `allowed-usernames.json`).
 +* Befehle des Servers:
@@ -435,10 +475,16 @@ index 0000000..c039703
 +  Spezifikation an - und umgekehrt. Die Mod liest genau diese Felder.
 +* **Die Allowlist wird mit einem Skript erzeugt**, nicht von Hand:
 +  ```bash
-+  python3 scripts/generate_allowlist.py <pfad/zur/norisk-instanz>
++  python3 scripts/generate_allowlist.py
 +  ```
-+  Das Skript schreibt `secure-client/allowlist.json` und legt die JARs nach
++  Das Skript laedt das offizielle NoRisk-Pack `norisk-prod` fuer Minecraft 26.3 mit
++  Fabric, laedt die JARs dazu und schreibt `secure-client/allowlist.json` samt
 +  `secure-client/files/mods/`. Beides gehoert dann mit committet und hochgeladen.
++  Mit einem Pfad als Argument liest das Skript stattdessen eine bereits installierte
++  NoRisk-Instanz:
++  ```bash
++  python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
++  ```
 +* **`Sample_Craft` bleibt in `allowed-usernames.json`.** Das ist der Administrator.
 +* **Die Dateien unter `files/` sind der Lieferweg.** Ohne die JARs dort kann der Client die
 +  erlaubten Mods nicht wiederherstellen.
@@ -455,10 +501,15 @@ index 0000000..c039703
 +2. `secure-client/allowlist.json` und `secure-client/files/` mit einem Lauf von
 +   `scripts/generate_allowlist.py` erzeugen:
 +   ```bash
++   python3 scripts/generate_allowlist.py
++   ```
++   Das Skript laedt das offizielle NoRisk-Pack `norisk-prod` fuer Minecraft 26.3 mit
++   Fabric, ermittelt ID, Name, Version und SHA-256 jeder JAR, kopiert die JARs nach
++   `secure-client/files/mods/` und schreibt die Allowlist. Ohne Netzverbindung
++   funktioniert der Lauf nicht - dann hilft nur eine installierte NoRisk-Instanz:
++   ```bash
 +   python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
 +   ```
-+   Das Skript liest die Mods der NoRisk-Instanz, ermittelt ID, Name, Version und SHA-256,
-+   kopiert die JARs nach `secure-client/files/mods/` und schreibt die Allowlist.
 +3. `secure-client/allowed-usernames.json` anlegen - `Sample_Craft` ist der Administrator und
 +   darf nicht entfernt werden.
 +4. `secure-client/disabled-norisk-functions.json` mit den NoRisk-**Modulen**, die deaktiviert
@@ -597,10 +648,10 @@ index 06a30dc..a25be34 100644
 +* Fabric: <https://fabricmc.net/develop/>
 diff --git a/scripts/check_prompt.py b/scripts/check_prompt.py
 new file mode 100644
-index 0000000..39fdf27
+index 0000000..59251ba
 --- /dev/null
 +++ b/scripts/check_prompt.py
-@@ -0,0 +1,159 @@
+@@ -0,0 +1,172 @@
 +#!/usr/bin/env python3
 +"""Prueft, ob die Prompt.md und die ausgelieferten Dateien zusammenpassen.
 +
@@ -752,6 +803,19 @@ index 0000000..39fdf27
 +        ast.parse(script.read_text(encoding="utf-8"))
 +        print("OK    python", script.relative_to(ROOT))
 +
++    # 8. the mods of the prompt have to be the ones of the allow list
++    pack_table = re.search(r"### Die Mods des offiziellen Produktionspacks.*?"
++                            r"\n\| Mod-ID \|[^\n]*\n\| --- \|[^\n]*\n((?:\| `[^\n]*\n)+)",
++                            prompt, re.S)
++    check(pack_table is not None, "die Tabelle der Produktionsmods ist vorhanden")
++
++    if pack_table:
++        documented = set(re.findall(r"\| `([a-z0-9-]+)` \|", pack_table.group(1)))
++        allowed = {entry.get("id") for entry in allowlist.get("mods", [])}
++        check(documented == allowed,
++              "die Mods der Prompt.md stimmen mit der Allowlist ueberein: "
++              + str(sorted(documented ^ allowed)))
++
 +    print()
 +    print("Fehler:", len(errors))
 +
@@ -762,27 +826,41 @@ index 0000000..39fdf27
 +    sys.exit(main())
 diff --git a/scripts/generate_allowlist.py b/scripts/generate_allowlist.py
 new file mode 100644
-index 0000000..a799edf
+index 0000000..220038f
 --- /dev/null
 +++ b/scripts/generate_allowlist.py
-@@ -0,0 +1,273 @@
+@@ -0,0 +1,565 @@
 +#!/usr/bin/env python3
-+"""Erzeugt die Allowlist des Secure Client Additions aus einer NoRisk-Client-Instanz.
++"""Erzeugt die Allowlist des Secure Client Additions.
 +
-+Der NoRisk Client (norisk.gg) installiert seine Mods in den ``mods``-Ordner der
-+Minecraft-Instanz. Dieses Skript liest diese Mods, ermittelt fuer jedes die
-+Fabric-Mod-ID, den Anzeigenamen, die Version und die SHA-256 des JARs, legt die
-+JARs im ModPack-Repo unter ``secure-client/files/mods`` ab und schreibt die
-+Allowlist ``secure-client/allowlist.json``.
++Es gibt zwei Quellen fuer die Mods:
++
++1. **Eine installierte NoRisk-Client-Instanz.** Das Skript liest die Mods aus dem
++   ``mods``-Ordner der Instanz::
++
++       python3 scripts/generate_allowlist.py \\
++           ~/.local/share/PrismLauncher/instances/noriskclient/new
++
++2. **Das offizielle NoRisk-Pack.** Ohne installierte Instanz laesst sich dieselbe
++   Allowlist auch direkt aus dem offiziellen Config-Repo ermitteln::
++
++       python3 scripts/generate_allowlist.py
++
++   Das Skript laedt das Pack (Standard: ``norisk-prod``) aus
++   https://github.com/NoRiskClient/nrc-configs, rechnet die Vererbung und die
++   Ausschluesse genauso nach wie der offizielle Launcher und laedt fuer jede Mod
++   die passende JAR aus dem Maven- oder Modrinth-Repository. Damit ist die
++   Allowlist dieselbe, die der offizielle Launcher benutzt - ohne dass eine
++   NoRisk-Instanz installiert sein muss.
++
++In beiden Faellen ermittelt das Skript fuer jede Mod die Fabric-Mod-ID, den
++Anzeigenamen, die Version und den SHA-256 des JARs, legt die JARs im ModPack-Repo
++unter ``secure-client/files/mods`` ab und schreibt die Allowlist
++``secure-client/allowlist.json``.
 +
 +Damit ist der ModPack die einzige Quelle der Wahrheit: der Client laedt die
 +erlaubten Dateien bei jedem Start neu herunter und prueft sie anhand der
 +SHA-256.
-+
-+Beispiel:
-+
-+    python3 scripts/generate_allowlist.py \\
-+        ~/.local/share/PrismLauncher/instances/noriskclient/new
 +
 +Optionen:
 +
@@ -792,15 +870,26 @@ index 0000000..a799edf
 +    --shaders D         der Shader-Ordner der Instanz
 +    --blocked K[,K]     zusaetzliche Keywords fuer die Blockliste
 +    --print-modules     nur die gefundenen Mods ausgeben, nichts schreiben
++
++    --pack ID           offizielles NoRisk-Pack (Standard: norisk-prod)
++    --minecraft V       Minecraft-Version des Packs (Standard: 26.3)
++    --loader L          fabric, forge oder vanilla (Standard: fabric)
++    --configs URL       Basis-URL der offiziellen NoRisk-Configs
++    --cache DIR         Ordner fuer die geladenen JARs
++    --no-download       nur die Download-URLs aufloesen, nichts laden
 +"""
 +
 +from __future__ import annotations
 +
 +import argparse
++import base64
 +import hashlib
 +import json
 +import shutil
 +import sys
++import time
++import urllib.error
++import urllib.request
 +import zipfile
 +from pathlib import Path
 +
@@ -815,6 +904,19 @@ index 0000000..a799edf
 +    "arisada",
 +    "toxicity",
 +]
++
++# Die offiziellen Configs des NoRisk Clients. Aus ihnen kommen die Packs und die
++# Maven-Repositories, aus denen der Launcher seine Mods laedt.
++DEFAULT_CONFIGS_URL = "https://raw.githubusercontent.com/NoRiskClient/nrc-configs/main"
++
++# Der Maven-Proxy von Modrinth. Der Launcher benutzt genau diese Adresse.
++MODRINTH_MAVEN_URL = "https://api.modrinth.com/maven"
++
++# Basis der rohen Dateien auf GitHub. Wenn sie nicht erreichbar ist, geht das
++# Skript ueber die GitHub-API.
++RAW_PREFIX = "https://raw.githubusercontent.com/"
++
++USER_AGENT = "SecureClientAdditions-allowlist/1.0 (+https://github.com/LeoGoettlinger/Secure-Client)"
 +
 +
 +def sha256_of(path: Path) -> str:
@@ -839,6 +941,200 @@ index 0000000..a799edf
 +                return json.loads(handle.read().decode("utf-8"))
 +    except (OSError, zipfile.BadZipFile, ValueError):
 +        return None
++
++
++def fetch_bytes(url: str, timeout: int = 120) -> bytes:
++    """Laedt eine Datei herunter und bricht bei einem Fehler ab."""
++
++    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
++
++    with urllib.request.urlopen(request, timeout=timeout) as response:
++        return response.read()
++
++
++def api_fallback(url: str) -> dict | None:
++    """Holt eine Datei ueber die GitHub-API.
++
++    Manche Netze erreichen ``raw.githubusercontent.com`` nicht, aber die API schon."""
++
++    if not url.startswith(RAW_PREFIX):
++        return None
++
++    path = url[len(RAW_PREFIX):]
++    owner, _, rest = path.partition("/")
++    repository, _, rest = rest.partition("/")
++    branch, _, file = rest.partition("/")
++
++    if not owner or not repository or not branch or not file:
++        return None
++
++    api_url = (f"https://api.github.com/repos/{owner}/{repository}/contents/{file}"
++               f"?ref={branch}")
++
++    try:
++        payload = json.loads(fetch_bytes(api_url).decode("utf-8"))
++        content = payload.get("content")
++
++        if not content:
++            return None
++
++        return json.loads(base64.b64decode(content).decode("utf-8"))
++    except (urllib.error.URLError, OSError, ValueError, KeyError):
++        return None
++
++
++def fetch_json(url: str) -> dict:
++    """Laedt eine json-Datei herunter."""
++
++    try:
++        return json.loads(fetch_bytes(url).decode("utf-8"))
++    except (urllib.error.URLError, OSError, ValueError) as error:
++        fallback = api_fallback(url)
++
++        if fallback is not None:
++            print(f"  (ueber die GitHub-API geladen: {url})", file=sys.stderr)
++            return fallback
++
++        raise SystemExit(f"Konnte {url} nicht laden: {error}") from error
++
++
++def download(url: str, destination: Path, retries: int = 3) -> Path:
++    """Laedt eine Datei herunter und legt sie unter ``destination`` ab."""
++
++    destination.parent.mkdir(parents=True, exist_ok=True)
++    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
++    error: Exception | None = None
++
++    for attempt in range(retries):
++        try:
++            with urllib.request.urlopen(request, timeout=300) as response:
++                data = response.read()
++
++            destination.write_bytes(data)
++            return destination
++        except (urllib.error.URLError, OSError) as problem:
++            error = problem
++            time.sleep(2 * (attempt + 1))
++
++    raise SystemExit(f"Download fehlgeschlagen: {url} ({error})")
++
++
++def maven_url(repository: str, group_id: str, artifact_id: str, version: str, filename: str) -> str:
++    """Baut die Maven-Adresse einer Datei - so wie es der Launcher macht."""
++
++    group_path = group_id.replace(".", "/")
++
++    return f"{repository.rstrip('/')}/{group_path}/{artifact_id}/{version}/{filename}"
++
++
++def load_pack(configs_url: str, pack_id: str) -> tuple[dict[str, dict], dict[str, str]]:
++    """Laedt ein Pack, alle Elternpacks und die Maven-Repositories."""
++
++    repositories = fetch_json(f"{configs_url.rstrip('/')}/repositories.json")
++    packs: dict[str, dict] = {}
++
++    def load(current: str) -> dict:
++        if current in packs:
++            return packs[current]
++
++        try:
++            data = fetch_json(f"{configs_url.rstrip('/')}/packs/{current}.json")
++        except SystemExit as error:
++            raise SystemExit(f"Das Pack '{current}' gibt es nicht: {error}") from error
++
++        packs[current] = data
++
++        for parent in data.get("inheritsFrom") or []:
++            load(parent)
++
++        return data
++
++    load(pack_id)
++
++    return packs, repositories
++
++
++def resolve_pack_mods(packs: dict[str, dict], pack_id: str) -> list[dict]:
++    """Mods eines Packs inklusive Vererbung und Ausschluessen.
++
++    Die Reihenfolge ist wie im offiziellen Launcher: die Elternpacks kommen zuerst,
++    spaetere Eltern ueberschreiben fruehere, die Mods des Packs selbst ueberschreiben
++    die geerbten, und erst danach werden die ausgeschlossenen Mods entfernt."""
++
++    def resolve(current: str, visited: frozenset[str]) -> dict[str, dict]:
++        if current in visited:
++            raise SystemExit(f"Das Pack '{current}' erbt von sich selbst")
++
++        visited = visited | {current}
++        base = packs[current]
++        resolved: dict[str, dict] = {}
++
++        for parent in base.get("inheritsFrom") or []:
++            resolved.update(resolve(parent, visited))
++
++        for mod in base.get("mods") or []:
++            resolved[mod["id"]] = mod
++
++        for excluded in base.get("excludeMods") or []:
++            resolved.pop(excluded, None)
++
++        return resolved
++
++    return list(resolve(pack_id, frozenset()).values())
++
++
++def resolve_download(source: dict, target: dict, repositories: dict[str, str]) -> tuple[str, str] | None:
++    """Die Download-Adresse und der Dateiname einer Mod.
++
++    Liefert ``None``, wenn sich die Quelle nicht auflösen lässt."""
++
++    kind = source.get("type")
++    identifier = target.get("identifier", "")
++
++    if kind == "url":
++        filename = target.get("filename")
++
++        if not filename:
++            return None
++
++        return identifier, filename
++
++    if kind == "maven":
++        repository = repositories.get(source.get("repositoryRef", ""))
++
++        if not repository:
++            return None
++
++        artifact_id = source.get("artifactId", "")
++        filename = target.get("filename") or f"{artifact_id}-{identifier}.jar"
++
++        return maven_url(repository, source.get("groupId", ""), artifact_id, identifier, filename), filename
++
++    if kind == "modrinth":
++        slug = source.get("projectSlug", "")
++        filename = target.get("filename") or f"{slug}-{identifier}.jar"
++
++        return maven_url(MODRINTH_MAVEN_URL, "maven.modrinth", slug, identifier, filename), filename
++
++    return None
++
++
++def entry_for(jar: Path, filename: str, fallback_id: str) -> dict:
++    """Baut den Allowlist-Eintrag einer Mod aus ihrem JAR."""
++
++    metadata = read_mod_metadata(jar) or {}
++    mod_id = str(metadata.get("id") or fallback_id).strip()
++    name = str(metadata.get("name") or metadata.get("id") or fallback_id).strip()
++    version = str(metadata.get("version") or "").strip()
++
++    return {
++        "id": mod_id,
++        "name": name,
++        "version": version,
++        "sha256": sha256_of(jar),
++        "file": f"files/mods/{filename}",
++        "target": filename,
++    }
 +
 +
 +def scan_mods(folder: Path) -> list[dict]:
@@ -910,23 +1206,78 @@ index 0000000..a799edf
 +    return entries
 +
 +
-+def copy_files(entries: list[dict], files_root: Path, kind: str) -> None:
++def resolve_pack(args: argparse.Namespace) -> list[dict]:
++    """Ermittelt fuer jede Mod des offiziellen Packs die Download-Adresse."""
++
++    packs, repositories = load_pack(args.configs, args.pack)
++    resolved = resolve_pack_mods(packs, args.pack)
++    downloads: list[dict] = []
++
++    for mod in resolved:
++        mod_id = mod.get("id", "")
++        compatibility = mod.get("compatibility") or {}
++        target = (compatibility.get(args.minecraft) or {}).get(args.loader)
++
++        if target is None:
++            print(f"  uebersprungen (kein Build fuer {args.minecraft}/{args.loader}): {mod_id}")
++            continue
++
++        source = target.get("source") or mod.get("source") or {}
++        download_info = resolve_download(source, target, repositories)
++
++        if download_info is None:
++            print(f"  uebersprungen (keine Quelle): {mod_id}")
++            continue
++
++        url, filename = download_info
++        print(f"  {mod_id:38} {url}")
++        downloads.append({"id": mod_id, "url": url, "filename": filename})
++
++    return downloads
++
++
++def scan_pack(args: argparse.Namespace) -> tuple[list[dict], dict[str, Path]]:
++    """Laedt die Mods des offiziellen Packs und baut die Allowlist-Eintraege."""
++
++    downloads = resolve_pack(args)
++    entries: list[dict] = []
++    sources: dict[str, Path] = {}
++
++    if args.no_download:
++        return entries, sources
++
++    for item in downloads:
++        filename = item["filename"]
++        jar = args.cache / filename
++
++        if not jar.is_file():
++            download(item["url"], jar)
++
++        entries.append(entry_for(jar, filename, item["id"]))
++        sources[filename] = jar
++
++    return entries, sources
++
++
++def copy_files(entries: list[dict], sources: dict[str, Path], files_root: Path, kind: str) -> None:
 +    """Kopiert die Dateien in den ModPack, damit der Client sie laden kann."""
 +
 +    target = files_root / kind
 +    target.mkdir(parents=True, exist_ok=True)
 +
 +    for entry in entries:
-+        source = Path(entry.pop("source"))
-+        destination = target / entry.get("target", Path(entry["file"]).name)
++        source = sources.get(entry.get("target", ""))
 +
-+        shutil.copy2(source, destination)
++        if source is None:
++            continue
++
++        shutil.copy2(source, target / entry["target"])
 +
 +
 +def main() -> int:
 +    parser = argparse.ArgumentParser(description=__doc__,
 +                                     formatter_class=argparse.RawDescriptionHelpFormatter)
-+    parser.add_argument("instance", type=Path,
++    parser.add_argument("instance", type=Path, nargs="?", default=None,
 +                        help="Spielverzeichnis der NoRisk-Instanz (mit mods/, resourcepacks/, shaderpacks/)")
 +    parser.add_argument("--output", type=Path, default=Path("secure-client"),
 +                        help="Zielordner des ModPacks (Standard: secure-client)")
@@ -940,21 +1291,49 @@ index 0000000..a799edf
 +                        help="zusaetzliche Keywords fuer die Blockliste, kommagetrennt")
 +    parser.add_argument("--print-modules", action="store_true",
 +                        help="nur ausgeben, nichts schreiben")
++    parser.add_argument("--pack", type=str, default="norisk-prod",
++                        help="offizielles NoRisk-Pack (Standard: norisk-prod)")
++    parser.add_argument("--minecraft", type=str, default="26.3",
++                        help="Minecraft-Version des Packs (Standard: 26.3)")
++    parser.add_argument("--loader", type=str, default="fabric",
++                        help="Loader des Packs: fabric, forge oder vanilla (Standard: fabric)")
++    parser.add_argument("--configs", type=str, default=DEFAULT_CONFIGS_URL,
++                        help="Basis-URL der offiziellen NoRisk-Configs")
++    parser.add_argument("--cache", type=Path, default=Path(".cache/norisk-pack"),
++                        help="Ordner fuer die geladenen JARs (Standard: .cache/norisk-pack)")
++    parser.add_argument("--no-download", action="store_true",
++                        help="nur die Download-URLs aufloesen, nichts laden")
 +    args = parser.parse_args()
 +
-+    instance = args.instance.expanduser()
-+    mods_folder = instance / "mods"
-+    resource_packs_folder = args.resourcepacks or (instance / "resourcepacks")
-+    shaders_folder = args.shaders or (instance / "shaderpacks")
++    resource_packs: list[dict] = []
++    shaders: list[dict] = []
++    sources: dict[str, Path] = {}
 +
-+    print(f"Mods aus {mods_folder}:")
-+    mods = scan_mods(mods_folder)
++    if args.instance:
++        instance = args.instance.expanduser()
++        mods_folder = instance / "mods"
++        resource_packs_folder = args.resourcepacks or (instance / "resourcepacks")
++        shaders_folder = args.shaders or (instance / "shaderpacks")
 +
-+    print(f"Resource Packs aus {resource_packs_folder}:")
-+    resource_packs = scan_folder(resource_packs_folder, "resourcepacks")
++        print(f"Mods aus {mods_folder}:")
++        mods = scan_mods(mods_folder)
 +
-+    print(f"Shader aus {shaders_folder}:")
-+    shaders = scan_folder(shaders_folder, "shaderpacks")
++        for entry in mods:
++            sources[entry["target"]] = mods_folder / entry["target"]
++
++        print(f"Resource Packs aus {resource_packs_folder}:")
++        resource_packs = scan_folder(resource_packs_folder, "resourcepacks")
++
++        print(f"Shader aus {shaders_folder}:")
++        shaders = scan_folder(shaders_folder, "shaderpacks")
++    else:
++        print(f"Mods aus dem offiziellen Pack '{args.pack}' "
++              f"({args.minecraft}/{args.loader}):")
++        mods, sources = scan_pack(args)
++
++    if args.no_download:
++        print("\nNur die URLs aufgeloest - es wurde nichts geladen.")
++        return 0
 +
 +    if args.print_modules:
 +        print(json.dumps({"mods": mods}, indent=2, ensure_ascii=False))
@@ -966,15 +1345,6 @@ index 0000000..a799edf
 +
 +    output = args.output
 +    files_root = output / "files"
-+
-+    for entry in mods:
-+        entry["source"] = mods_folder / entry["target"]
-+
-+    for entry in resource_packs:
-+        entry["source"] = resource_packs_folder / entry["target"]
-+
-+    for entry in shaders:
-+        entry["source"] = shaders_folder / entry["target"]
 +
 +    allowlist_path = output / "allowlist.json"
 +
@@ -1005,15 +1375,6 @@ index 0000000..a799edf
 +    allowlist["blockedKeywords"] = blocked
 +    allowlist.setdefault("restoreMissingFiles", True)
 +
-+    for entry in mods:
-+        entry.pop("source", None)
-+
-+    for entry in resource_packs:
-+        entry.pop("source", None)
-+
-+    for entry in shaders:
-+        entry.pop("source", None)
-+
 +    output.mkdir(parents=True, exist_ok=True)
 +
 +    with allowlist_path.open("w", encoding="utf-8") as handle:
@@ -1023,14 +1384,9 @@ index 0000000..a799edf
 +    print(f"\n{allowlist_path} geschrieben ({len(mods)} Mods)")
 +
 +    if not args.no_copy:
-+        for entry in mods:
-+            copy_files([{**entry, "source": mods_folder / entry["target"]}], files_root, "mods")
-+
-+        for entry in resource_packs:
-+            copy_files([{**entry, "source": resource_packs_folder / entry["target"]}], files_root, "resourcepacks")
-+
-+        for entry in shaders:
-+            copy_files([{**entry, "source": shaders_folder / entry["target"]}], files_root, "shaderpacks")
++        copy_files(mods, sources, files_root, "mods")
++        copy_files(resource_packs, sources, files_root, "resourcepacks")
++        copy_files(shaders, sources, files_root, "shaderpacks")
 +
 +        print(f"Dateien nach {files_root} kopiert")
 +
@@ -1058,10 +1414,10 @@ index 0000000..0f0ed3f
 +}
 diff --git a/secure-client/allowlist.json b/secure-client/allowlist.json
 new file mode 100644
-index 0000000..d5b0c5f
+index 0000000..32cb65f
 --- /dev/null
 +++ b/secure-client/allowlist.json
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,133 @@
 +{
 +  "_comment": [
 +    "Allowlist des Secure Client Additions.",
@@ -1117,10 +1473,6 @@ index 0000000..d5b0c5f
 +      "name": "nrc-voicechat"
 +    },
 +    {
-+      "id": "nrc-mixin-bootstrap",
-+      "name": "nrc-mixin-bootstrap"
-+    },
-+    {
 +      "id": "sodium",
 +      "name": "Sodium"
 +    },
@@ -1155,10 +1507,6 @@ index 0000000..d5b0c5f
 +    {
 +      "id": "moreculling",
 +      "name": "MoreCulling"
-+    },
-+    {
-+      "id": "optifine",
-+      "name": "optifine"
 +    },
 +    {
 +      "id": "simple-voice-chat",
@@ -1337,21 +1685,12 @@ index 0000000..2d9af6d
 +
 +* `forced-configs/config/norisk/settings.json` -> `<gameDir>/config/norisk/settings.json`
 +* `forced-configs/options.txt` -> `<gameDir>/options.txt`
-diff --git a/secure-client/forced-configs/config/norisk/secure-client-disabled-modules.json b/secure-client/forced-configs/config/norisk/secure-client-disabled-modules.json
-new file mode 100644
-index 0000000..6eec7d8
---- /dev/null
-+++ b/secure-client/forced-configs/config/norisk/secure-client-disabled-modules.json
-@@ -0,0 +1,3 @@
-+{
-+  "disabledModules": []
-+}
 diff --git a/secure-client/main.json b/secure-client/main.json
 new file mode 100644
-index 0000000..6f09942
+index 0000000..ce010da
 --- /dev/null
 +++ b/secure-client/main.json
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,32 @@
 +{
 +  "_comment": [
 +    "Hauptkonfiguration des Secure Client Additions.",
@@ -1382,10 +1721,5 @@ index 0000000..6f09942
 +    "reason": "Die Nutzung des Clients wurde deaktiviert.",
 +    "duration": "permanent"
 +  },
-+  "forcedConfigFiles": [
-+    {
-+      "path": "forced-configs/config/norisk/secure-client-disabled-modules.json",
-+      "target": "config/norisk/secure-client-disabled-modules.json"
-+    }
-+  ]
++  "forcedConfigFiles": []
 +}
