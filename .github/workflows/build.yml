@@ -38,6 +38,31 @@ jobs:
           ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"
           echo "exit_code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
 
+      - name: Check the prompt against the mod pack
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 scripts/check_prompt.py 2>&1 | tee "$RUNNER_TEMP/prompt.log"
+
+          if ! grep -q "^Fehler: 0$" "$RUNNER_TEMP/prompt.log"; then
+            {
+              echo "### Prompt"
+              echo
+              echo '```'
+              cat "$RUNNER_TEMP/prompt.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            echo "::error title=Prompt::$(grep '^FEHL' "$RUNNER_TEMP/prompt.log" | tr '%' '%25' | tr '\n' '|')"
+            exit 1
+          fi
+
+          {
+            echo "### Prompt"
+            echo
+            echo "Die Prompt.md passt zu den ausgelieferten ModPack-Dateien."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Report build errors
         if: always()
         shell: bash

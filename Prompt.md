@@ -45,13 +45,14 @@ SC-ModPack/
     ├── allowed-usernames.json       # Benutzernamen ohne Pruefungen
     ├── disabled-norisk-functions.json
     ├── bans.json
-    ├── files/                       # optional: Dateien fuer den Reset
-    │   └── mods/
-    │       └── beispiel-mod.jar
-    └── forced-configs/              # optional: erzwungene Config-Dateien
+    ├── files/                       # die erlaubten Dateien (Mods, Packs, Shader)
+    │   ├── mods/
+    │   ├── resourcepacks/
+    │   └── shaderpacks/
+    └── forced-configs/              # erzwungene Config-Dateien
         └── config/
             └── norisk/
-                └── settings.json
+                └── secure-client-disabled-modules.json
 ```
 
 Alle Pfade sind **relativ** zu `secure-client/`.
@@ -63,7 +64,7 @@ Alle Pfade sind **relativ** zu `secure-client/`.
 ```json
 {
   "server": {
-    "address": "play.example.com",
+    "address": "",
     "port": 25565,
     "label": "Server Spielen"
   },
@@ -80,17 +81,17 @@ Alle Pfade sind **relativ** zu `secure-client/`.
     "checkIntervalSeconds": 300
   },
 
+  "deactivated": false,
+
   "deactivation": {
-    "deactivated": false,
-    "reason": "Die Nutzung wurde deaktiviert.",
+    "reason": "Die Nutzung des Clients wurde deaktiviert.",
     "duration": "permanent"
   },
 
   "forcedConfigFiles": [
     {
-      "path": "forced-configs/config/norisk/settings.json",
-      "target": "config/norisk/settings.json",
-      "sha256": ""
+      "path": "forced-configs/config/norisk/secure-client-disabled-modules.json",
+      "target": "config/norisk/secure-client-disabled-modules.json"
     }
   ]
 }
@@ -100,7 +101,7 @@ Alle Pfade sind **relativ** zu `secure-client/`.
 
 | Feld | Typ | Standard | Bedeutung |
 |---|---|---|---|
-| `server.address` | String | `""` | IP oder Hostname des Servers. Wird fuer den "Server Spielen"-Button benutzt. |
+| `server.address` | String | `""` | IP oder Hostname des Servers. Wird fuer den "Server Spielen"-Button benutzt. **Das ist der eine Wert, der von Hand eingetragen werden muss.** Leer heisst: der Button verbindet nicht. |
 | `server.port` | int | `25565` | Port des Servers. |
 | `server.label` | String | `"Server Spielen"` | Beschriftung des Buttons im Hauptmenue. |
 | `features.modCheck` | bool | `true` | Installierte Mods werden geprueft. |
@@ -112,8 +113,9 @@ Alle Pfade sind **relativ** zu `secure-client/`.
 | `features.requireModOnServer` | bool | `true` | Spieler ohne Mod werden vom Server entfernt. |
 | `features.kickTimeoutSeconds` | int | `15` | Wartezeit, bevor ein Spieler ohne Mod entfernt wird. |
 | `features.checkIntervalSeconds` | int | `300` | Intervall fuer erneute Pruefungen (Minimum 30). |
-| `deactivation.deactivated` | bool | `false` | Deaktiviert den Client **global** (Ban-Screen fuer alle). |
+| `deactivated` | bool | `false` | Deaktiviert den Client **global** (Ban-Screen fuer alle). Kann auch oben in `deactivation` stehen. |
 | `deactivation.reason` | String | - | Grund, der im Ban-Screen angezeigt wird. |
+| `deactivation.deactivated` | bool | `false` | Alternative Form von `deactivated`. |
 | `deactivation.duration` | String | `"permanent"` | Dauer, die im Ban-Screen angezeigt wird (z. B. `permanent`, `7d`, `12h`). |
 | `forcedConfigFiles[].path` | String | - | Datei in diesem Repo, die geladen wird. |
 | `forcedConfigFiles[].target` | String | `path` | Ziel im Spielverzeichnis, z. B. `config/norisk/settings.json`. |
@@ -366,8 +368,8 @@ Der Zielordner ergibt sich aus der Liste, in der der Eintrag steht:
 Dateien in diesem Ordner werden ungefragt in das Spielverzeichnis geschrieben und
 **ueberschreiben** lokale Aenderungen bei jedem Start des Clients.
 
-Beispiel: `forced-configs/config/norisk/settings.json` wird nach
-`<gameDir>/config/norisk/settings.json` geschrieben.
+Beispiel: `forced-configs/config/norisk/secure-client-disabled-modules.json` wird nach
+`<gameDir>/config/norisk/secure-client-disabled-modules.json` geschrieben.
 
 Verzeichnisse, die dafuer gedacht sind:
 
@@ -412,7 +414,27 @@ Die Datei `main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst imme
 
 ---
 
-## 12. Checkliste fuer den Agenten dieses Repos
+## 12. Was der Agent dieses Repos beachten muss
+
+* **Prompt.md ist die Spezifikation.** Wer die Dateien hier aendert, passt sie an diese
+  Spezifikation an - und umgekehrt. Die Mod liest genau diese Felder.
+* **Die Allowlist wird mit einem Skript erzeugt**, nicht von Hand:
+  ```bash
+  python3 scripts/generate_allowlist.py <pfad/zur/norisk-instanz>
+  ```
+  Das Skript schreibt `secure-client/allowlist.json` und legt die JARs nach
+  `secure-client/files/mods/`. Beides gehoert dann mit committet und hochgeladen.
+* **`Sample_Craft` bleibt in `allowed-usernames.json`.** Das ist der Administrator.
+* **Die Dateien unter `files/` sind der Lieferweg.** Ohne die JARs dort kann der Client die
+  erlaubten Mods nicht wiederherstellen.
+* **Keine Geheimnisse.** Alles in diesem Repo ist oeffentlich lesbar - Passwoerter oder Tokens
+  gehoeren hier nicht hinein.
+* **Der Server bleibt konfigurationsfrei.** Es gibt keine Server-Config-Datei und keine
+  weiteren Befehle ausser `/sc close` und `/sc info`.
+
+---
+
+## 13. Checkliste fuer den Agenten dieses Repos
 
 1. `secure-client/main.json` anlegen - mindestens mit `server.address`, `server.port` und `server.label`.
 2. `secure-client/allowlist.json` und `secure-client/files/` mit einem Lauf von
@@ -432,7 +454,7 @@ Die Datei `main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst imme
 
 ---
 
-## 13. Verweise
+## 14. Verweise
 
 * Mod-Repo: <https://github.com/LeoGoettlinger/Secure-Client>
 * NoRisk Client: <https://norisk.gg>

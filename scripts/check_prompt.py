@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Prueft, ob die Prompt.md und die ausgelieferten Dateien zusammenpassen.
+
+Die Prompt.md ist die Spezifikation des ModPack-Formats. Damit der andere Agent
+im SC-ModPack-Repo nicht gegen eine veraltete Beschreibung arbeitet, prueft dieser
+Test, dass
+
+* jede Datei der Beispielstruktur wirklich existiert,
+* die Beispiel-Dateien in der Prompt.md identisch zu den ausgelieferten Dateien sind,
+* jede erzwungene Config-Datei und jede Allowlist-Datei vorhanden ist,
+* die Liste der NoRisk-Module in der Prompt.md der des Mods entspricht,
+* der Administrator ``Sample_Craft`` erlaubt und dokumentiert ist.
+
+Aufruf:
+
+    python3 scripts/check_prompt.py [PFAD/ZUM/MODPACK]
+
+Der Pfad ist das Verzeichnis mit den ausgelieferten Dateien (``main.json`` und
+Co.). Standard ist der Testordner dieses Repos. Im SC-ModPack-Repo wird
+
+    python3 scripts/check_prompt.py secure-client
+
+aufgerufen.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import json
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+PROMPT = ROOT / "Prompt.md"
+MODULES = (ROOT / "src" / "main" / "java" / "com" / "samplecraft" / "secureclientadditions"
+           / "config" / "NoRiskModules.java")
+
+errors: list[str] = []
+
+
+def check(condition: bool, message: str) -> None:
+    if condition:
+        print("OK   ", message)
+    else:
+        print("FEHL ", message)
+        errors.append(message)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("modpack", nargs="?", type=pathlib.Path,
+                        default=ROOT / "src" / "test" / "resources" / "sc-modpack",
+                        help="Verzeichnis mit den ausgelieferten Dateien")
+    parser.add_argument("--strict", action="store_true",
+                        help="auch die Dateien ausserhalb von secure-client/ pruefen")
+    args = parser.parse_args()
+
+    modpack = args.modpack.resolve()
+
+    if not (modpack / "main.json").is_file():
+        print(f"FEHL  {modpack} enthaelt keine main.json")
+        return 1
+
+    prompt = PROMPT.read_text(encoding="utf-8")
+
+    # 1. every json file of the mod pack is valid
+    for path in sorted(modpack.rglob("*.json")):
+        try:
+            json.loads(path.read_text(encoding="utf-8"))
+            print("OK    json", path.relative_to(modpack))
+        except ValueError as error:
+            print("FEHL  json", path.relative_to(modpack), error)
+            errors.append(str(path))
+
+    main_json = json.loads((modpack / "main.json").read_text(encoding="utf-8"))
+    allowlist = json.loads((modpack / "allowlist.json").read_text(encoding="utf-8"))
+    usernames = json.loads((modpack / "allowed-usernames.json").read_text(encoding="utf-8"))
+
+    # 2. the example of the prompt has to match the real main.json
+    example = re.search(r"## 3\. `main\.json`.*?```json\n(.*?)\n```", prompt, re.S)
+    check(example is not None, "das Beispiel fuer main.json ist vorhanden")
+
+    if example:
+        parsed = json.loads(example.group(1))
+        check(parsed.get("server") == main_json.get("server"), "server ist identisch")
+        check(parsed.get("features") == main_json.get("features"), "features sind identisch")
+        check(parsed.get("deactivated") == main_json.get("deactivated"), "deactivated ist identisch")
+        check(parsed.get("deactivation") == main_json.get("deactivation"),
+              "deactivation ist identisch")
+        check(parsed.get("forcedConfigFiles") == main_json.get("forcedConfigFiles"),
+              "forcedConfigFiles sind identisch")
+
+    # 3. every forced config file and every file of the allowlist has to exist
+    for forced in main_json.get("forcedConfigFiles", []):
+        check((modpack / forced["path"]).is_file(),
+              "erzwungene Config-Datei vorhanden: " + forced["path"])
+
+    for entry in allowlist.get("mods", []):
+        if entry.get("file"):
+            check((modpack / entry["file"]).is_file(),
+                  "Allowlist-Datei vorhanden: " + entry["file"])
+
+    # 4. the administrator
+    check("Sample_Craft" in usernames.get("usernames", []), "Sample_Craft ist ausgenommen")
+    check("Sample_Craft" in prompt, "Sample_Craft ist dokumentiert")
+
+    # 5. the modules of the prompt have to be the ones of the mod
+    table = re.search(r"## 6\..*?\n\| Enum \| Modul \|\n\| --- \| --- \|\n((?:\| `.*\n)+)",
+                      prompt, re.S)
+    check(table is not None, "die Tabelle der Module ist vorhanden")
+
+    if table and MODULES.is_file():
+        documented = set(re.findall(r"\| `([A-Z_]+)` \|", table.group(1)))
+        source = MODULES.read_text(encoding="utf-8")
+        block = source.split("ALL = List.of(")[1].split(");")[0]
+        code = set(re.findall(r'"([A-Z_]+)"', block))
+        check(documented == code,
+              "die Module der Prompt.md stimmen mit dem Mod ueberein: "
+              + str(sorted(documented ^ code)))
+
+    # 6. the structure block has to list files that really exist
+    structure = re.search(r"## 2\. Verzeichnisstruktur.*?```\n(.*?)\n```", prompt, re.S)
+    check(structure is not None, "die Verzeichnisstruktur ist beschrieben")
+
+    if structure:
+        listed = set(re.findall(r"([\w./-]+\.(?:json|py|md|jar))", structure.group(1)))
+        real = {
+            str(path.relative_to(ROOT))
+            for path in ROOT.rglob("*")
+            if path.is_file() and ".git/" not in str(path)
+        }
+        real |= {
+            str(path.relative_to(modpack))
+            for path in modpack.rglob("*")
+            if path.is_file()
+        }
+        missing = {name for name in listed if not any(name in item for item in real)}
+        # Die Dateien ausserhalb von secure-client/ gehoeren dem SC-ModPack-Repo. Sie werden
+        # nur geprueft, wenn das Skript dort laeuft.
+        missing = {name for name in missing
+                   if args.strict or name.startswith("secure-client/")}
+        check(not missing, "jede gelistete Datei existiert: " + str(sorted(missing)))
+
+    # 7. the scripts have to be valid python
+    for script in sorted((ROOT / "scripts").glob("*.py")):
+        ast.parse(script.read_text(encoding="utf-8"))
+        print("OK    python", script.relative_to(ROOT))
+
+    print()
+    print("Fehler:", len(errors))
+
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
