@@ -201,7 +201,7 @@ public final class ScResetter {
 	 * <p>An address is used when the entry has one - that is how the NoRisk mods come from the
 	 * official NoRisk repositories. Otherwise the file is taken from the mod pack repository.</p>
 	 */
-	private static Optional<byte[]> fetch(ScConfig.AllowedEntry entry, ModPackRepository repository) {
+	static Optional<byte[]> fetch(ScConfig.AllowedEntry entry, ModPackRepository repository) {
 		if (entry.url() != null && !entry.url().isBlank()) {
 			return repository.fetchUrl(entry.url());
 		}
@@ -219,7 +219,7 @@ public final class ScResetter {
 	}
 
 	/** Calculates the SHA-256 hash of a byte array. */
-	private static String hash(byte[] data) {
+	static String hash(byte[] data) {
 		try {
 			return java.util.HexFormat.of().formatHex(
 					java.security.MessageDigest.getInstance("SHA-256").digest(data));
