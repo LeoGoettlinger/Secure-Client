@@ -10,11 +10,41 @@ Das Verzeichnis `secure-client/` liegt also **nicht** in diesem Repo, sondern in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack). Der Server liest dieselben Dateien
 und hat keine eigene Konfiguration.
 
+## Der Stand liegt auf einem Branch
+
+Der Inhalt liegt bereits fertig auf dem Branch `arena/d9c41493-sc-modpack`
+(Commit `1536e56`) im SC-ModPack-Repo. Dort steht alles, was die Mod braucht:
+
+| Datei | Stand |
+|---|---|
+| `Prompt.md` | 636 Zeilen, die vollständige Spezifikation |
+| `secure-client/allowlist.json` | 25 Mods des offiziellen Packs `norisk-prod` (26.3/Fabric), alle mit `url` |
+| `secure-client/main.json` | `server.address = play.samplecraft.net`, Port `25565` |
+| `secure-client/disabled-norisk-functions.json` | leer - die Module werden serverseitig abgeschaltet |
+| `secure-client/files/` | leer - das offizielle Pack besteht nur aus Mods |
+
+`python3 scripts/check_prompt.py secure-client --strict` meldet dort **`Fehler: 0`**.
+
+**Wichtig:** Die Mod liest von `main`, nicht von einem Branch:
+
+```
+https://raw.githubusercontent.com/LeoGoettlinger/SC-ModPack/main/secure-client/
+```
+
+`main` enthält bisher nur `LICENSE` und `README.md`. Bis der Inhalt dort liegt, findet die
+Mod keine Konfiguration. Der Branch muss also noch nach `main`:
+
+```bash
+git clone https://github.com/LeoGoettlinger/SC-ModPack.git
+cd SC-ModPack
+git fetch origin arena/d9c41493-sc-modpack
+git push origin origin/arena/d9c41493-sc-modpack:main
+```
+
 ## Patch anwenden
 
-`docs/sc-modpack.patch` enthält das vollständige, getestete Konfigurationsformat als Patch.
-Er wurde gegen den aktuellen Stand von `SC-ModPack` (`main`, Commit `15b1404`) geprüft und
-lässt sich ohne Konflikte anwenden:
+Wer den Inhalt lieber selbst erzeugt, kann stattdessen den Patch verwenden. Er enthält
+denselben Stand wie der Branch und wurde gegen `main` (Commit `15b1404`) geprüft:
 
 ```bash
 git clone https://github.com/LeoGoettlinger/SC-ModPack.git
@@ -32,6 +62,34 @@ direkt geladen werden:
 ```
 https://raw.githubusercontent.com/LeoGoettlinger/Secure-Client/main/docs/sc-modpack.patch
 ```
+
+## Der offene Punkt: die SHA-256 fehlen
+
+Die 25 Einträge der Allowlist tragen ihre **Adresse**, aber keinen `sha256` und keine
+`version`. Grund: `maven.norisk.gg` und `api.modrinth.com` waren beim Erzeugen gesperrt, die
+JARs konnten also nicht geholt werden.
+
+Was das bedeutet:
+
+* Der Client lädt die Mod über ihre `url` und prüft **nur ID und Name** - ohne Hash kann er
+  den Inhalt nicht gegenprüfen.
+* Die **Version** bleibt leer, damit der Client sie nicht mit der installierten Mod
+  vergleicht. Eine Build-ID des offiziellen Launchers (`bAZQdGpg`,
+  `26.4.4986007-working+fabric.26.3`) steht **nicht** im `fabric.mod.json` - sie würde als
+  Verletzung gelten und die Mod löschen.
+
+Auf einem Rechner mit Netz genügt:
+
+```bash
+python3 scripts/generate_allowlist.py
+git add secure-client/allowlist.json
+git commit -m "Add the hashes and the versions of the mods"
+git push origin main
+```
+
+Dann trägt der Generator die SHA-256 und - falls im `fabric.mod.json` lesbar - die echte
+Version ein, markiert letztere mit `"versionFromJar": true`. Der Checker verlangt diesen
+Vermerk für jede gesetzte Version.
 
 ## Danach anpassen
 

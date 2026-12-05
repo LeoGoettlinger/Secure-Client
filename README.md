@@ -46,9 +46,20 @@ geladen werden.
 
 ### Konfiguration einrichten (einmalig)
 
-Das ModPack-Repo ist aktuell noch leer. Das fertige Konfigurationsformat liegt als anwendbarer
-Patch in diesem Repo (`docs/sc-modpack.patch`) und als
-[Issue #5 des SC-ModPack-Repos](https://github.com/LeoGoettlinger/SC-ModPack/issues/5):
+Die Mod liest ihre Konfiguration aus `SC-ModPack/main/secure-client/`. Der fertige Stand
+liegt dort bereits auf dem Branch `arena/d9c41493-sc-modpack` (Commit `1536e56`) und muss
+noch nach `main`:
+
+```bash
+git clone https://github.com/LeoGoettlinger/SC-ModPack.git
+cd SC-ModPack
+git fetch origin arena/d9c41493-sc-modpack
+git push origin origin/arena/d9c41493-sc-modpack:main
+```
+
+Wer den Inhalt selbst erzeugen will, nimmt stattdessen den Patch aus diesem Repo
+(`docs/sc-modpack.patch`, auch als
+[Issue #5 des SC-ModPack-Repos](https://github.com/LeoGoettlinger/SC-ModPack/issues/5)):
 
 ```bash
 git clone https://github.com/LeoGoettlinger/SC-ModPack.git
@@ -58,18 +69,26 @@ git add -A && git commit -m "Add the Secure Client Additions configuration forma
 git push origin main
 ```
 
-Danach in `secure-client/main.json` die Server-IP eintragen und die Allowlist mit der echten
-NoRisk-Instanz erzeugen:
+Die 25 Mods des offiziellen NoRisk-Packs `norisk-prod` (26.3/Fabric) stehen in der Allowlist
+mit ihrer **Adresse**, nicht als JAR - so wie der offizielle Launcher, der die Mods in einen
+Cache laedt und von dort in die Instanz kopiert. Der Client macht es genauso: er laedt die
+Mod in `<Spielverzeichnis>/secure-client-additions/cache/mod_cache/` und legt sie von dort in
+den `mods`-Ordner.
+
+**Offen sind noch die SHA-256 und die Versionen** der 25 Mods: beim Erzeugen waren die
+Artifact-Hosts gesperrt, die JARs also nicht erreichbar. Ohne `sha256` prueft der Client nur
+ID und Name; ohne `version` vergleicht er die Version nicht. Auf einem Rechner mit Netz:
 
 ```bash
-python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
-git add secure-client/allowlist.json secure-client/files
-git commit -m "Update the allowed mods" && git push origin main
+python3 scripts/generate_allowlist.py
+git add secure-client/allowlist.json
+git commit -m "Add the hashes and the versions of the mods" && git push origin main
 ```
 
-Das Skript liest die Mods der Instanz, uebernimmt ID, Name und Version aus dem
-`fabric.mod.json`, berechnet die SHA-256, kopiert die JARs nach `secure-client/files/mods/`
-und schreibt `secure-client/allowlist.json`.
+Das Skript traegt die Version nur ein, wenn sie wirklich aus dem `fabric.mod.json` der JAR
+stammt, und markiert sie dann mit `"versionFromJar": true`. Die Build-IDs des offiziellen
+Launchers gehoeren **nicht** in das Feld `version` - der Client wuerde die Mod sonst als
+Verletzung loeschen.
 
 Details: [`docs/SC-MODPACK.md`](docs/SC-MODPACK.md)
 

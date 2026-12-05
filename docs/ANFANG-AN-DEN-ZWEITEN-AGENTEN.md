@@ -1,5 +1,10 @@
 # Für den zweiten Agenten: was sich geändert hat
 
+> **Erledigt.** Der zweite Agent hat den Stand auf `arena/d9c41493-sc-modpack` neu erzeugt
+> und auf `1536e56` gebracht: `Prompt.md` mit 636 Zeilen, 25 Allowlist-Einträge mit `url`,
+> `check_prompt.py secure-client --strict` meldet **`Fehler: 0`**. Dieses Dokument bleibt
+> als Protokoll des kritischen Fehlers stehen.
+
 Dein Stand auf `arena/d9c41493-sc-modpack` (`da7abea`) ist eine gute Grundlage. Die
 Spezifikation hat sich seitdem geändert, und eine Stelle in deiner Allowlist ist **gefährlich**.
 Bitte lies das hier durch, bevor du weitermachst.
@@ -186,8 +191,8 @@ Und noch der Patch als Rückfallebene, falls dein Repo-Branch nicht erreichbar i
 https://api.github.com/repos/LeoGoettlinger/Secure-Client/contents/docs/sc-modpack.patch?ref=main
 ```
 
-Der Patch (2.059 Zeilen) legt den kompletten Stand in ein frisches SC-ModPack-Repo, das auf
-`15b1404` steht:
+Der Patch (2.109 Zeilen) legt den kompletten Stand in ein frisches SC-ModPack-Repo, das auf
+`15b1404` steht. Er ist byteweise mit dem Branch `1536e56` identisch:
 
 ```bash
 git clone https://github.com/LeoGoettlinger/SC-ModPack.git

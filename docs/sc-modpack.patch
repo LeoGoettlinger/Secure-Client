@@ -650,10 +650,10 @@ index 0000000..92b8722
 +* NoRisk Profil `nrc-26.3.json`: <https://github.com/NoRiskClient/nrc-configs/blob/main/versions/prod/nrc-26.3.json>
 +* Fabric: <https://fabricmc.net/develop/>
 diff --git a/README.md b/README.md
-index 06a30dc..a25be34 100644
+index 06a30dc..99cbb2f 100644
 --- a/README.md
 +++ b/README.md
-@@ -1,2 +1,110 @@
+@@ -1,2 +1,159 @@
  # SC-ModPack
 -The official Secure Client ModPack Repo! Made by SC!
 +
@@ -675,29 +675,86 @@ index 06a30dc..a25be34 100644
 +├── allowed-usernames.json         # Benutzernamen ohne Pruefungen
 +├── disabled-norisk-functions.json # Zu deaktivierende NoRisk-Module
 +├── bans.json                      # Sperren und Deaktivierungen
-+├── files/                         # Die erlaubten Dateien (Mods, Packs, Shader)
++├── files/                         # nur Dateien, die es nirgends anders gibt
 +└── forced-configs/                # Config-Dateien, die erzwungen werden
 +```
 +
++## Aktueller Stand
++
++| Datei | Stand |
++|---|---|
++| `main.json` | `server.address = play.samplecraft.net`, Port `25565` (SRV-Eintrag loest den Port auf) |
++| `allowlist.json` | 25 Mods des offiziellen Packs `norisk-prod` (MC 26.3 / Fabric), alle mit `url` |
++| `allowed-usernames.json` | `Sample_Craft` (Administrator, bleibt drin) |
++| `disabled-norisk-functions.json` | leer - es wird aktuell **kein** NoRisk-Modul abgeschaltet |
++| `bans.json` | leer |
++| `files/` | leer - das offizielle Pack besteht nur aus Mods, siehe unten |
++| `forced-configs/` | keine erzwungenen Configs |
++
++`sha256` fehlt bei allen 25 Mods, weil die JARs in der Umgebung des letzten Laufs nicht
++erreichbar waren (`maven.norisk.gg` und `api.modrinth.com` gesperrt). Das ist kein Fehler,
++aber eine Luecke: **ein Eintrag mit `url` wird beim Download gegen `sha256` geprueft** -
++ohne Hash prueft der Client nur ID/Name. Auf einem Rechner mit Netz einmal
++
++```bash
++python3 scripts/generate_allowlist.py
++```
++
++laufen lassen und die Allowlist committen, dann sind Hashes und - falls lesbar - die
++Versionen aus dem `fabric.mod.json` drin.
++
++> **Keine Version aus dem Pack eintragen.** Die Build-IDs aus der Tabelle in `Prompt.md`
++> (`bAZQdGpg`, `26.4.4986007-working+fabric.26.3`) sind IDs des Launchers, nicht
++> Mod-Versionen. Der Client vergleicht `version` mit dem `fabric.mod.json` der installierten
++> Mod - eine Build-ID wuerde als Verletzung gelten und **alle 25 Mods loeschen**. Entweder
++> `version: ""` (dann wird nichts geprueft) oder die Version aus dem JAR zusammen mit
++> `versionFromJar: true`.
++
 +## Allowlist erzeugen
 +
-+Das Skript `scripts/generate_allowlist.py` erzeugt die Allowlist und die Dateien unter
-+`files/` aus einer installierten NoRisk-Instanz:
++Die Allowlist wird **nicht von Hand** gepflegt, sondern aus dem offiziellen NoRisk-Pack erzeugt:
++
++```bash
++python3 scripts/generate_allowlist.py
++```
++
++Das Skript laedt das Pack `norisk-prod` fuer Minecraft **26.3** mit **Fabric** aus
++<https://github.com/NoRiskClient/nrc-configs>, loest je Mod die Download-Adresse auf
++(Maven bei den `nrc-*`-Mods, Modrinth bei den uebrigen) und schreibt
++`secure-client/allowlist.json` mit `url` und `target` je Mod.
++
++Nicht erreichbare Hosts werden uebersprungen, nicht abgebrochen - der Lauf dauert dann
++ein paar Minuten, weil je Adresse erst das Zeitlimit ablaeuft.
++
++Alternativ (oder ohne Netz) liest das Skript eine installierte NoRisk-Instanz:
 +
 +```bash
 +python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
 +```
 +
-+Das Skript liest die Mods aus dem `mods`-Ordner, uebernimmt ID, Name und Version aus dem
-+`fabric.mod.json`, berechnet die SHA-256, kopiert die JARs nach `secure-client/files/mods/`
-+und schreibt `secure-client/allowlist.json`. Danach muss nur noch `files/` hochgeladen
-+werden.
++Nur die Download-Adressen ansehen, ohne etwas zu schreiben:
++
++```bash
++python3 scripts/generate_allowlist.py --no-download
++```
++
++## Warum die Mods nicht im Repo liegen
++
++Die Mods des offiziellen Packs stehen **mit ihrer Adresse** in der Allowlist, nicht als JAR.
++Der Client laedt sie - wie der offizielle Launcher mit seinem `mod_cache` - in
++`<gameDir>/secure-client-additions/cache/mod_cache/` und legt sie von dort in den
++`mods`-Ordner. Vorteile: das Repo bleibt klein, und die Mods sind immer die des offiziellen
++Packs.
++
++Unter `secure-client/files/` landet nur, was es nirgends anders gibt. Das offizielle Pack
++`norisk-prod` besteht **ausschliesslich aus Mods** - es enthaelt **keine** Resource Packs und
++**keine** Shader. Erst ein Lauf mit einem Instanzpfad legt solche Dateien unter `files/` ab.
 +
 +## Der Client laedt immer alles neu
 +
-+Die Mod laedt die erlaubten Dateien bei **jedem Start** neu herunter. Stimmt der Inhalt
-+nicht mit der Allowlist ueberein, wird die Datei ersetzt und das Spiel neu gestartet.
-+Damit ist dieses Repo die Quelle der Wahrheit - auch fuer die Dateien selbst.
++Fehlt eine erlaubte Datei im Spielverzeichnis oder hat sie einen anderen Inhalt als in der
++Allowlist angegeben, wird sie ersetzt und das Spiel neu gestartet. Nach einem Reset werden
++die Dateien genauso wiederhergestellt.
 +
 +## Basis-URL
 +
@@ -715,23 +772,6 @@ index 06a30dc..a25be34 100644
 +
 +`main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst immer `main.json`.
 +
-+## Erste Schritte
-+
-+1. `secure-client/main.json` anlegen bzw. anpassen:
-+   ```json
-+   "server": { "address": "play.example.com", "port": 25565, "label": "Server Spielen" }
-+   ```
-+2. `secure-client/allowlist.json` anpassen: alle Mods des NoRisk-Packs eintragen
-+   (ID + Version + SHA-256).
-+3. SHA-256 der JARs ermitteln:
-+   ```bash
-+   sha256sum ~/.local/share/PrismLauncher/instances/noriskclient/new/mods/*.jar
-+   ```
-+   und den Wert in `allowlist.json` beim passenden Eintrag eintragen.
-+4. `secure-client/allowed-usernames.json` mit den Namen fuellen, die nicht geprueft werden.
-+5. `secure-client/disabled-norisk-functions.json` mit den zu deaktivierenden Funktionen fuellen.
-+6. Alles auf `main` pushen - der Client liest die Dateien ohne Build-Schritt.
-+
 +## Wichtige Regeln
 +
 +* **Nicht gelistete Mods werden entfernt** und das Spiel wird neu gestartet.
@@ -739,31 +779,40 @@ index 06a30dc..a25be34 100644
 +* Ein Eintrag **ohne** `sha256` erlaubt die Mod, prueft aber nur den Namen.
 +* Ein Eintrag **ohne** `version` ignoriert den Versionsvergleich.
 +* `blockedKeywords` sperrt Mods immer - auch wenn sie auf der Allowlist stehen.
-+  Der Vergleich ignoriert Leerzeichen und Bindestriche, `"kill aura"` sperrt also auch `KillAura`.
 +* Benutzernamen aus `allowed-usernames.json` werden von **allen** Pruefungen ausgenommen.
-+* `restoreMissingFiles` (Standard `true`) laedt erlaubte Dateien aus `files/` nach, wenn sie
-+  fehlen oder einen anderen SHA-256 haben. Steht es auf `false`, wird nichts nachgeladen.
++* `restoreMissingFiles` (Standard `true`) laedt erlaubte Dateien nach, wenn sie fehlen oder
++  einen anderen SHA-256 haben.
 +* `agents` ist eine **Sonderliste**: ist sie leer, ist **jede** Injection verboten.
-+  Das gilt auch fuer `resourcePacks` und `shaders`, sobald dort Eintraege stehen.
-+* `Sample_Craft` ist der fest eintragene Administrator und darf aus
++* `Sample_Craft` ist der fest eingetragene Administrator und darf aus
 +  `allowed-usernames.json` nicht entfernt werden.
 +* Der NoRisk Client ist ein Utility-Client, kein Hack-Client. In
 +  `disabled-norisk-functions.json` stehen deshalb **Module** wie `ZoomModule` oder
 +  `FreeLookModule`, nicht Cheat-Funktionen. Der Server schaltet sie mit dem Payload der
 +  offiziellen [NoRisk Server API](https://docs.norisk.gg) ab.
-+* Ist die Basis-URL nicht erreichbar, wird **nichts** geprueft und **nichts** geloescht -
-+  der Client wartet dann auf die Konfiguration.
 +
-+## Woerter, die `blockedKeywords` immer treffen
++## Skripte
 +
-+Die Blockliste wirkt auf den Namen und die ID einer Mod. Damit auch der NoRisk-Funktionsname
-+`KillAura` als Mod-Name erkannt wird, koennen Leerzeichen und Bindestriche weggelassen werden.
++Die Skripte unter `scripts/` sind **Werkzeug, kein Inhalt**. Sie stammen aus dem Mod-Repo
++<https://github.com/LeoGoettlinger/Secure-Client> und werden hier nur mitgepflegt:
++
++| Skript | Zweck |
++|---|---|
++| `scripts/check_prompt.py` | prueft, dass `Prompt.md` und die Dateien unter `secure-client/` zusammenpassen |
++| `scripts/generate_allowlist.py` | erzeugt `allowlist.json` (und bei einer Instanz `files/`) |
++
++```bash
++python3 scripts/check_prompt.py secure-client --strict   # muss mit "Fehler: 0" enden
++```
++
++`--strict` prueft zusaetzlich die Dateien ausserhalb von `secure-client/` (Skripte, `Prompt.md`).
++Fehlende Hashes meldet der Checker als `WARN`, nicht als Fehler.
 +
 +## Verweise
 +
 +* Mod-Repo: <https://github.com/LeoGoettlinger/Secure-Client>
 +* NoRisk Client Launcher: <https://github.com/NoRiskClient/noriskclient-launcher>
 +* NoRisk Configs (offizielle Packs): <https://github.com/NoRiskClient/nrc-configs>
++* NoRisk Server API: <https://github.com/NoRiskClient/nrc-server-api>
 +* Fabric: <https://fabricmc.net/develop/>
 diff --git a/scripts/check_prompt.py b/scripts/check_prompt.py
 new file mode 100644
@@ -2021,10 +2070,10 @@ index 0000000..2d9af6d
 +* `forced-configs/options.txt` -> `<gameDir>/options.txt`
 diff --git a/secure-client/main.json b/secure-client/main.json
 new file mode 100644
-index 0000000..ce010da
+index 0000000..9091a74
 --- /dev/null
 +++ b/secure-client/main.json
-@@ -0,0 +1,32 @@
+@@ -0,0 +1,33 @@
 +{
 +  "_comment": [
 +    "Hauptkonfiguration des Secure Client Additions.",
@@ -2032,10 +2081,11 @@ index 0000000..ce010da
 +    "Die Werte koennen auch flach auf der obersten Ebene stehen, z. B. 'serverAddress' statt 'server.address'.",
 +    "'deactivated' auf der obersten Ebene deaktiviert den Client fuer ALLE Spieler global.",
 +    "'server.address' ist die Adresse, mit der sich der Knopf 'Server Spielen' verbindet.",
-+    "Leer lassen, solange der Server noch nicht laeuft."
++    "Hier steht der Hostname des Servers: der SRV-Eintrag loest den Port auf.",
++    "Ein SRV-Eintrag greift bei Minecraft nur, solange server.port 25565 ist."
 +  ],
 +  "server": {
-+    "address": "",
++    "address": "play.samplecraft.net",
 +    "port": 25565,
 +    "label": "Server Spielen"
 +  },
