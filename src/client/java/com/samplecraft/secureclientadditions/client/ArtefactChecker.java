@@ -6,6 +6,7 @@ import java.util.List;
 
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.ScConfig;
+import com.samplecraft.secureclientadditions.config.SelfUpdate;
 
 /**
  * Compares the installed artefacts with the allow list of the mod pack repository.
@@ -71,6 +72,14 @@ public final class ArtefactChecker {
 				continue;
 			}
 
+			if (isThisMod(artefact)) {
+				// The mod itself is never a violation. It updates itself from the mod pack,
+				// and until that update has happened the installed file is the old one - a
+				// hash or version check would make the mod delete itself.
+				allowed.add(artefact.name());
+				continue;
+			}
+
 			ScConfig.AllowedEntry entry = findEntry(config.allowedMods(), artefact);
 
 			if (entry == null) {
@@ -99,6 +108,11 @@ public final class ArtefactChecker {
 
 			allowed.add(artefact.name());
 		}
+	}
+
+	/** Whether the artefact is this mod itself. */
+	private static boolean isThisMod(InstalledArtefacts.Artefact artefact) {
+		return SelfUpdate.namesThisMod(artefact.id(), artefact.name());
 	}
 
 	private static void checkArtefacts(ScConfig.Data config, List<ScConfig.AllowedEntry> allowList,
