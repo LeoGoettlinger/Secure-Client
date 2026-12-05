@@ -23,6 +23,12 @@ Dieses Repo ist die **Single Source of Truth** fuer:
 Die Mod laedt die Dateien ueber HTTP von `main` dieses Repos. Aenderungen wirken beim
 naechsten Start des Clients (Cache: `<gameDir>/secure-client-additions/cache/`).
 
+**Der Client laedt sich die Dateien, die er braucht, bei jedem Start neu herunter.** Die
+erlaubten Mods, Resource Packs und Shader stehen unter `secure-client/files/` und werden
+mit ihrer SHA-256 in der Allowlist geprueft. Fehlt eine Datei oder hat sie einen anderen
+Hash, laedt der Client sie neu und startet das Spiel neu, damit die neue Version verwendet
+wird. Damit ist dieses Repo immer die Quelle der Wahrheit - auch fuer die Dateien selbst.
+
 ---
 
 ## 2. Verzeichnisstruktur
@@ -31,6 +37,8 @@ naechsten Start des Clients (Cache: `<gameDir>/secure-client-additions/cache/`).
 SC-ModPack/
 ├── README.md
 ├── Prompt.md                        # dieses Dokument
+├── scripts/
+│   └── generate_allowlist.py        # erzeugt die Allowlist aus einer NoRisk-Instanz
 └── secure-client/
     ├── main.json                    # Hauptkonfiguration
     ├── allowlist.json               # Allowlist
@@ -197,13 +205,15 @@ wenn sich der Hash bei jedem Update aendert - dann aber muss `version` stimmen.
 ```json
 {
   "usernames": [
-    "SampleCraft",
-    "Admin"
+    "Sample_Craft"
   ]
 }
 ```
 
-Auch ein reines JSON-Array (`["SampleCraft", "Admin"]`) wird gelesen.
+Auch ein reines JSON-Array (`["Sample_Craft"]`) wird gelesen.
+
+**`Sample_Craft` ist der fest eintragene Administrator** und darf aus diesem Grund nicht
+entfernt werden. Weitere Ausnahmen duerfen ergaenzt werden.
 
 Diese Benutzernamen werden von **allen** Pruefungen und Blockaden ausgenommen:
 
@@ -216,47 +226,69 @@ Der Vergleich ist case-insensitiv.
 
 ---
 
-## 6. `disabled-norisk-functions.json` - NoRisk-Funktionen deaktivieren
+## 6. `disabled-norisk-functions.json` - NoRisk-Module deaktivieren
+
+Der NoRisk Client (<https://norisk.gg>) ist ein **Utility-Client** mit Kosmetik, Emotes,
+Animationen und Komfortmodulen - er ist **kein Hack-Client**. Es gibt deshalb keine
+Funktionen wie "Kill Aura" oder "Reach", sondern **Module**:
 
 ```json
 {
   "functions": [
-    "KillAura",
-    "Reach",
-    "AutoCrystal"
+    "ZoomModule",
+    "FreeLookModule"
   ]
 }
 ```
 
-Auch ein reines Array (`["KillAura", "Reach"]`) wird gelesen.
+Auch ein reines Array (`["ZoomModule"]`) wird gelesen.
 
-Die Mod schreibt diese Liste nach
-`<gameDir>/config/norisk/disabled-functions.json`:
+Erlaubt sind die Module aus der Enum `gg.norisk.core.payloads.models.Modules` der
+offiziellen [NoRisk Server API](https://github.com/NoRiskClient/nrc-server-api):
+
+| Enum | Modul |
+| --- | --- |
+| `FOV_CHANGER` | FovChanger |
+| `FULL_BRIGHT_MODULE` | FullBrightModule |
+| `ZOOM_MODULE` | ZoomModule |
+| `FREE_LOOK_MODULE` | FreeLookModule |
+| `NO_FOG_MODULE` | NoFogModule |
+| `ARROW_TRAIL` | ArrowTrail |
+| `PACK_TWEAKS` | PackTweaks |
+| `ITEM_MODEL` | ItemModel |
+| `AUTO_TEXT` | AutoText |
+| `ITEM_HIGHLIGHTER` | ItemHighlighter |
+| `TNT_TIMER` | TntTimer |
+| `WEATHER_CHANGER` | WeatherChanger |
+| `TIME_CHANGER` | TimeChanger |
+
+Es darf der Name des Moduls (`ZoomModule`) oder der Name der Enum (`ZOOM_MODULE`) angegeben
+werden. Gross-/Kleinschreibung, Leerzeichen und Bindestriche sind egal. Unbekannte Namen
+werden ignoriert.
+
+**Wie wird das durchgesetzt?** Der Server schickt dem Client beim Verbinden das Payload
+`module_deactivate` der offiziellen Server API auf dem Kanal `norisk:main`:
+
+```json
+{ "type": "module_deactivate", "packetId": "...", "payloadJson": "{\"modules\":[\"ZOOM_MODULE\"]}" }
+```
+
+Das Payload wird nur an Spieler geschickt, die den Kanal registriert haben - also nur an
+Spieler mit dem NoRisk Client. Die Deaktivierung gilt nur fuer die laufende Sitzung.
+
+Zusaetzlich schreibt die Mod die Liste nach
+`<gameDir>/config/norisk/secure-client-disabled-modules.json`:
 
 ```json
 {
-  "disabledFunctions": [
-    "KillAura",
-    "Reach",
-    "AutoCrystal"
+  "disabledModules": [
+    "ZOOM_MODULE"
   ]
 }
 ```
 
-**Wichtig fuer den Agenten dieses Repos:** Die Datei `config/norisk/disabled-functions.json`
-im erzwungenen Config-Bereich (`forced-configs/config/norisk/disabled-functions.json`) wird
-**nach** dem Schreiben durch die Mod ueberschrieben, wenn `features.noriskFunctions` aktiv ist.
-Sie ist damit der kanonische Ort fuer die NoRisk-Seite.
-
-Wenn der NoRisk Client die Deaktivierungen ueber die **Launcher-Profile** steuert
-(`disabled_norisk_mods_detailed` in `nrc-26.3.json`), dann hier die entsprechenden
-Mod-IDs eintragen:
-
-```json
-{
-  "functions": ["nrc-mcreal", "nrc-voicechat"]
-}
-```
+Diese Datei wird **nach** den erzwungenen Config-Dateien geschrieben und ist damit der
+kanonische Ort fuer die NoRisk-Seite.
 
 ---
 
@@ -295,9 +327,13 @@ und wird vom Server ebenfalls abgewiesen.
 
 ---
 
-## 8. `files/` - Dateien fuer den Reset
+## 8. `files/` - Die erlaubten Dateien
 
-Wenn der Client etwas zuruecksetzt, laedt er die erlaubten Dateien aus diesem Ordner nach.
+Der Client laedt die erlaubten Dateien **bei jedem Start** aus diesem Ordner. Fehlt eine Datei
+im Spielverzeichnis oder hat sie einen anderen Inhalt als die Datei hier, wird sie ersetzt und
+das Spiel neu gestartet, damit die neue Version verwendet wird. Nach einem Reset werden die
+Dateien genauso wiederhergestellt.
+
 Der Pfad in der Allowlist (`file`) ist relativ zu `secure-client/`:
 
 ```json
@@ -379,23 +415,30 @@ Die Datei `main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst imme
 ## 12. Checkliste fuer den Agenten dieses Repos
 
 1. `secure-client/main.json` anlegen - mindestens mit `server.address`, `server.port` und `server.label`.
-2. `secure-client/allowlist.json` anlegen und **alle** Mods des NoRisk-Packs eintragen
-   (ID + Version + SHA-256 der JAR aus dem Paket).
-3. SHA-256 der Dateien mit `sha256sum <datei>` ermitteln.
-4. `secure-client/allowed-usernames.json` mit den Namen anlegen, die nicht geprueft werden.
-5. `secure-client/disabled-norisk-functions.json` mit den zu deaktivierenden NoRisk-Funktionen.
-6. `secure-client/bans.json` anlegen (darf leer sein).
-7. Optional: `secure-client/files/` mit den Mod-JARs, damit der Client sie nach einem Reset
-   wiederherstellen kann.
-8. Optional: `secure-client/forced-configs/` mit den Config-Dateien, die erzwungen werden sollen.
-9. Alles auf `main` pushen - der Client liest die Dateien ohne Build-Schritt.
+2. `secure-client/allowlist.json` und `secure-client/files/` mit einem Lauf von
+   `scripts/generate_allowlist.py` erzeugen:
+   ```bash
+   python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
+   ```
+   Das Skript liest die Mods der NoRisk-Instanz, ermittelt ID, Name, Version und SHA-256,
+   kopiert die JARs nach `secure-client/files/mods/` und schreibt die Allowlist.
+3. `secure-client/allowed-usernames.json` anlegen - `Sample_Craft` ist der Administrator und
+   darf nicht entfernt werden.
+4. `secure-client/disabled-norisk-functions.json` mit den NoRisk-**Modulen**, die deaktiviert
+   werden sollen (siehe Abschnitt 6).
+5. `secure-client/bans.json` anlegen (darf leer sein).
+6. Optional: `secure-client/forced-configs/` mit den Config-Dateien, die erzwungen werden sollen.
+7. Alles auf `main` pushen - der Client liest die Dateien ohne Build-Schritt.
 
 ---
 
 ## 13. Verweise
 
 * Mod-Repo: <https://github.com/LeoGoettlinger/Secure-Client>
+* NoRisk Client: <https://norisk.gg>
 * NoRisk Client Launcher (Open Source): <https://github.com/NoRiskClient/noriskclient-launcher>
 * NoRisk Configs (offizielle Packs): <https://github.com/NoRiskClient/nrc-configs>
+* NoRisk Server API (Module deaktivieren): <https://github.com/NoRiskClient/nrc-server-api>
+* Dokumentation der Server API: <https://docs.norisk.gg>
 * NoRisk Profil `nrc-26.3.json`: <https://github.com/NoRiskClient/nrc-configs/blob/main/versions/prod/nrc-26.3.json>
 * Fabric: <https://fabricmc.net/develop/>

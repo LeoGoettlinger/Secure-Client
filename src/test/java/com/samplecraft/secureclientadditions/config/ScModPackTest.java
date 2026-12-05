@@ -114,8 +114,11 @@ class ScModPackTest {
 		assertFalse(config.deactivated());
 		assertFalse(config.globalDeactivated());
 		assertTrue(config.bans().isEmpty());
-		assertTrue(config.allowedUsernames().isEmpty());
 		assertTrue(config.disabledNoriskFunctions().isEmpty());
+
+		// The administrator of the mod pack is always exempt.
+		assertEquals(List.of("Sample_Craft"), config.allowedUsernames());
+		assertTrue(config.isAllowedUsername("sample_craft"));
 
 		// The allow list of the mod pack.
 		assertEquals(27, config.allowedMods().size());
@@ -127,9 +130,10 @@ class ScModPackTest {
 
 		// The forced config file of the NoRisk Client.
 		assertEquals(1, config.forcedConfigFiles().size());
-		assertEquals("forced-configs/config/norisk/disabled-functions.json",
+		assertEquals("forced-configs/config/norisk/secure-client-disabled-modules.json",
 				config.forcedConfigFiles().get(0).path());
-		assertEquals("config/norisk/disabled-functions.json", config.forcedConfigFiles().get(0).target());
+		assertEquals("config/norisk/secure-client-disabled-modules.json",
+				config.forcedConfigFiles().get(0).target());
 	}
 
 	@Test

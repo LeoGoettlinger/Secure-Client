@@ -3,7 +3,9 @@
     "Hauptkonfiguration des Secure Client Additions.",
     "Der Server hat KEINE eigene Config-Datei - er liest genau diese Dateien.",
     "Die Werte koennen auch flach auf der obersten Ebene stehen, z. B. 'serverAddress' statt 'server.address'.",
-    "'deactivated' auf der obersten Ebene deaktiviert den Client fuer ALLE Spieler global."
+    "'deactivated' auf der obersten Ebene deaktiviert den Client fuer ALLE Spieler global.",
+    "'server.address' ist die Adresse, mit der sich der Knopf 'Server Spielen' verbindet.",
+    "Leer lassen, solange der Server noch nicht laeuft."
   ],
   "server": {
     "address": "",
@@ -28,8 +30,8 @@
   },
   "forcedConfigFiles": [
     {
-      "path": "forced-configs/config/norisk/disabled-functions.json",
-      "target": "config/norisk/disabled-functions.json"
+      "path": "forced-configs/config/norisk/secure-client-disabled-modules.json",
+      "target": "config/norisk/secure-client-disabled-modules.json"
     }
   ]
 }

@@ -1,9 +1,9 @@
 diff --git a/Prompt.md b/Prompt.md
 new file mode 100644
-index 0000000..5cbb5b8
+index 0000000..0a9f450
 --- /dev/null
 +++ b/Prompt.md
-@@ -0,0 +1,401 @@
+@@ -0,0 +1,444 @@
 +# Prompt fuer den Agenten im SC-ModPack-Repo
 +
 +Dieses Dokument ist die **vollstaendige Spezifikation** fuer das Repo
@@ -29,6 +29,12 @@ index 0000000..5cbb5b8
 +Die Mod laedt die Dateien ueber HTTP von `main` dieses Repos. Aenderungen wirken beim
 +naechsten Start des Clients (Cache: `<gameDir>/secure-client-additions/cache/`).
 +
++**Der Client laedt sich die Dateien, die er braucht, bei jedem Start neu herunter.** Die
++erlaubten Mods, Resource Packs und Shader stehen unter `secure-client/files/` und werden
++mit ihrer SHA-256 in der Allowlist geprueft. Fehlt eine Datei oder hat sie einen anderen
++Hash, laedt der Client sie neu und startet das Spiel neu, damit die neue Version verwendet
++wird. Damit ist dieses Repo immer die Quelle der Wahrheit - auch fuer die Dateien selbst.
++
 +---
 +
 +## 2. Verzeichnisstruktur
@@ -37,6 +43,8 @@ index 0000000..5cbb5b8
 +SC-ModPack/
 +├── README.md
 +├── Prompt.md                        # dieses Dokument
++├── scripts/
++│   └── generate_allowlist.py        # erzeugt die Allowlist aus einer NoRisk-Instanz
 +└── secure-client/
 +    ├── main.json                    # Hauptkonfiguration
 +    ├── allowlist.json               # Allowlist
@@ -203,13 +211,15 @@ index 0000000..5cbb5b8
 +```json
 +{
 +  "usernames": [
-+    "SampleCraft",
-+    "Admin"
++    "Sample_Craft"
 +  ]
 +}
 +```
 +
-+Auch ein reines JSON-Array (`["SampleCraft", "Admin"]`) wird gelesen.
++Auch ein reines JSON-Array (`["Sample_Craft"]`) wird gelesen.
++
++**`Sample_Craft` ist der fest eintragene Administrator** und darf aus diesem Grund nicht
++entfernt werden. Weitere Ausnahmen duerfen ergaenzt werden.
 +
 +Diese Benutzernamen werden von **allen** Pruefungen und Blockaden ausgenommen:
 +
@@ -222,47 +232,69 @@ index 0000000..5cbb5b8
 +
 +---
 +
-+## 6. `disabled-norisk-functions.json` - NoRisk-Funktionen deaktivieren
++## 6. `disabled-norisk-functions.json` - NoRisk-Module deaktivieren
++
++Der NoRisk Client (<https://norisk.gg>) ist ein **Utility-Client** mit Kosmetik, Emotes,
++Animationen und Komfortmodulen - er ist **kein Hack-Client**. Es gibt deshalb keine
++Funktionen wie "Kill Aura" oder "Reach", sondern **Module**:
 +
 +```json
 +{
 +  "functions": [
-+    "KillAura",
-+    "Reach",
-+    "AutoCrystal"
++    "ZoomModule",
++    "FreeLookModule"
 +  ]
 +}
 +```
 +
-+Auch ein reines Array (`["KillAura", "Reach"]`) wird gelesen.
++Auch ein reines Array (`["ZoomModule"]`) wird gelesen.
 +
-+Die Mod schreibt diese Liste nach
-+`<gameDir>/config/norisk/disabled-functions.json`:
++Erlaubt sind die Module aus der Enum `gg.norisk.core.payloads.models.Modules` der
++offiziellen [NoRisk Server API](https://github.com/NoRiskClient/nrc-server-api):
++
++| Enum | Modul |
++| --- | --- |
++| `FOV_CHANGER` | FovChanger |
++| `FULL_BRIGHT_MODULE` | FullBrightModule |
++| `ZOOM_MODULE` | ZoomModule |
++| `FREE_LOOK_MODULE` | FreeLookModule |
++| `NO_FOG_MODULE` | NoFogModule |
++| `ARROW_TRAIL` | ArrowTrail |
++| `PACK_TWEAKS` | PackTweaks |
++| `ITEM_MODEL` | ItemModel |
++| `AUTO_TEXT` | AutoText |
++| `ITEM_HIGHLIGHTER` | ItemHighlighter |
++| `TNT_TIMER` | TntTimer |
++| `WEATHER_CHANGER` | WeatherChanger |
++| `TIME_CHANGER` | TimeChanger |
++
++Es darf der Name des Moduls (`ZoomModule`) oder der Name der Enum (`ZOOM_MODULE`) angegeben
++werden. Gross-/Kleinschreibung, Leerzeichen und Bindestriche sind egal. Unbekannte Namen
++werden ignoriert.
++
++**Wie wird das durchgesetzt?** Der Server schickt dem Client beim Verbinden das Payload
++`module_deactivate` der offiziellen Server API auf dem Kanal `norisk:main`:
++
++```json
++{ "type": "module_deactivate", "packetId": "...", "payloadJson": "{\"modules\":[\"ZOOM_MODULE\"]}" }
++```
++
++Das Payload wird nur an Spieler geschickt, die den Kanal registriert haben - also nur an
++Spieler mit dem NoRisk Client. Die Deaktivierung gilt nur fuer die laufende Sitzung.
++
++Zusaetzlich schreibt die Mod die Liste nach
++`<gameDir>/config/norisk/secure-client-disabled-modules.json`:
 +
 +```json
 +{
-+  "disabledFunctions": [
-+    "KillAura",
-+    "Reach",
-+    "AutoCrystal"
++  "disabledModules": [
++    "ZOOM_MODULE"
 +  ]
 +}
 +```
 +
-+**Wichtig fuer den Agenten dieses Repos:** Die Datei `config/norisk/disabled-functions.json`
-+im erzwungenen Config-Bereich (`forced-configs/config/norisk/disabled-functions.json`) wird
-+**nach** dem Schreiben durch die Mod ueberschrieben, wenn `features.noriskFunctions` aktiv ist.
-+Sie ist damit der kanonische Ort fuer die NoRisk-Seite.
-+
-+Wenn der NoRisk Client die Deaktivierungen ueber die **Launcher-Profile** steuert
-+(`disabled_norisk_mods_detailed` in `nrc-26.3.json`), dann hier die entsprechenden
-+Mod-IDs eintragen:
-+
-+```json
-+{
-+  "functions": ["nrc-mcreal", "nrc-voicechat"]
-+}
-+```
++Diese Datei wird **nach** den erzwungenen Config-Dateien geschrieben und ist damit der
++kanonische Ort fuer die NoRisk-Seite.
 +
 +---
 +
@@ -301,9 +333,13 @@ index 0000000..5cbb5b8
 +
 +---
 +
-+## 8. `files/` - Dateien fuer den Reset
++## 8. `files/` - Die erlaubten Dateien
 +
-+Wenn der Client etwas zuruecksetzt, laedt er die erlaubten Dateien aus diesem Ordner nach.
++Der Client laedt die erlaubten Dateien **bei jedem Start** aus diesem Ordner. Fehlt eine Datei
++im Spielverzeichnis oder hat sie einen anderen Inhalt als die Datei hier, wird sie ersetzt und
++das Spiel neu gestartet, damit die neue Version verwendet wird. Nach einem Reset werden die
++Dateien genauso wiederhergestellt.
++
 +Der Pfad in der Allowlist (`file`) ist relativ zu `secure-client/`:
 +
 +```json
@@ -385,31 +421,38 @@ index 0000000..5cbb5b8
 +## 12. Checkliste fuer den Agenten dieses Repos
 +
 +1. `secure-client/main.json` anlegen - mindestens mit `server.address`, `server.port` und `server.label`.
-+2. `secure-client/allowlist.json` anlegen und **alle** Mods des NoRisk-Packs eintragen
-+   (ID + Version + SHA-256 der JAR aus dem Paket).
-+3. SHA-256 der Dateien mit `sha256sum <datei>` ermitteln.
-+4. `secure-client/allowed-usernames.json` mit den Namen anlegen, die nicht geprueft werden.
-+5. `secure-client/disabled-norisk-functions.json` mit den zu deaktivierenden NoRisk-Funktionen.
-+6. `secure-client/bans.json` anlegen (darf leer sein).
-+7. Optional: `secure-client/files/` mit den Mod-JARs, damit der Client sie nach einem Reset
-+   wiederherstellen kann.
-+8. Optional: `secure-client/forced-configs/` mit den Config-Dateien, die erzwungen werden sollen.
-+9. Alles auf `main` pushen - der Client liest die Dateien ohne Build-Schritt.
++2. `secure-client/allowlist.json` und `secure-client/files/` mit einem Lauf von
++   `scripts/generate_allowlist.py` erzeugen:
++   ```bash
++   python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
++   ```
++   Das Skript liest die Mods der NoRisk-Instanz, ermittelt ID, Name, Version und SHA-256,
++   kopiert die JARs nach `secure-client/files/mods/` und schreibt die Allowlist.
++3. `secure-client/allowed-usernames.json` anlegen - `Sample_Craft` ist der Administrator und
++   darf nicht entfernt werden.
++4. `secure-client/disabled-norisk-functions.json` mit den NoRisk-**Modulen**, die deaktiviert
++   werden sollen (siehe Abschnitt 6).
++5. `secure-client/bans.json` anlegen (darf leer sein).
++6. Optional: `secure-client/forced-configs/` mit den Config-Dateien, die erzwungen werden sollen.
++7. Alles auf `main` pushen - der Client liest die Dateien ohne Build-Schritt.
 +
 +---
 +
 +## 13. Verweise
 +
 +* Mod-Repo: <https://github.com/LeoGoettlinger/Secure-Client>
++* NoRisk Client: <https://norisk.gg>
 +* NoRisk Client Launcher (Open Source): <https://github.com/NoRiskClient/noriskclient-launcher>
 +* NoRisk Configs (offizielle Packs): <https://github.com/NoRiskClient/nrc-configs>
++* NoRisk Server API (Module deaktivieren): <https://github.com/NoRiskClient/nrc-server-api>
++* Dokumentation der Server API: <https://docs.norisk.gg>
 +* NoRisk Profil `nrc-26.3.json`: <https://github.com/NoRiskClient/nrc-configs/blob/main/versions/prod/nrc-26.3.json>
 +* Fabric: <https://fabricmc.net/develop/>
 diff --git a/README.md b/README.md
-index 06a30dc..56ac766 100644
+index 06a30dc..a25be34 100644
 --- a/README.md
 +++ b/README.md
-@@ -1,2 +1,84 @@
+@@ -1,2 +1,110 @@
  # SC-ModPack
 -The official Secure Client ModPack Repo! Made by SC!
 +
@@ -429,11 +472,31 @@ index 06a30dc..56ac766 100644
 +├── main.json                      # Server-IP, Feature-Schalter, erzwungene Config-Dateien
 +├── allowlist.json                 # Erlaubte Mods, Resource Packs, Shader, Agents
 +├── allowed-usernames.json         # Benutzernamen ohne Pruefungen
-+├── disabled-norisk-functions.json # Zu deaktivierende NoRisk-Funktionen
++├── disabled-norisk-functions.json # Zu deaktivierende NoRisk-Module
 +├── bans.json                      # Sperren und Deaktivierungen
-+├── files/                         # Dateien, die der Client nach einem Reset nachlaedt
++├── files/                         # Die erlaubten Dateien (Mods, Packs, Shader)
 +└── forced-configs/                # Config-Dateien, die erzwungen werden
 +```
++
++## Allowlist erzeugen
++
++Das Skript `scripts/generate_allowlist.py` erzeugt die Allowlist und die Dateien unter
++`files/` aus einer installierten NoRisk-Instanz:
++
++```bash
++python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
++```
++
++Das Skript liest die Mods aus dem `mods`-Ordner, uebernimmt ID, Name und Version aus dem
++`fabric.mod.json`, berechnet die SHA-256, kopiert die JARs nach `secure-client/files/mods/`
++und schreibt `secure-client/allowlist.json`. Danach muss nur noch `files/` hochgeladen
++werden.
++
++## Der Client laedt immer alles neu
++
++Die Mod laedt die erlaubten Dateien bei **jedem Start** neu herunter. Stimmt der Inhalt
++nicht mit der Allowlist ueberein, wird die Datei ersetzt und das Spiel neu gestartet.
++Damit ist dieses Repo die Quelle der Wahrheit - auch fuer die Dateien selbst.
 +
 +## Basis-URL
 +
@@ -481,6 +544,12 @@ index 06a30dc..56ac766 100644
 +  fehlen oder einen anderen SHA-256 haben. Steht es auf `false`, wird nichts nachgeladen.
 +* `agents` ist eine **Sonderliste**: ist sie leer, ist **jede** Injection verboten.
 +  Das gilt auch fuer `resourcePacks` und `shaders`, sobald dort Eintraege stehen.
++* `Sample_Craft` ist der fest eintragene Administrator und darf aus
++  `allowed-usernames.json` nicht entfernt werden.
++* Der NoRisk Client ist ein Utility-Client, kein Hack-Client. In
++  `disabled-norisk-functions.json` stehen deshalb **Module** wie `ZoomModule` oder
++  `FreeLookModule`, nicht Cheat-Funktionen. Der Server schaltet sie mit dem Payload der
++  offiziellen [NoRisk Server API](https://docs.norisk.gg) ab.
 +* Ist die Basis-URL nicht erreichbar, wird **nichts** geprueft und **nichts** geloescht -
 +  der Client wartet dann auf die Konfiguration.
 +
@@ -495,19 +564,301 @@ index 06a30dc..56ac766 100644
 +* NoRisk Client Launcher: <https://github.com/NoRiskClient/noriskclient-launcher>
 +* NoRisk Configs (offizielle Packs): <https://github.com/NoRiskClient/nrc-configs>
 +* Fabric: <https://fabricmc.net/develop/>
+diff --git a/scripts/generate_allowlist.py b/scripts/generate_allowlist.py
+new file mode 100644
+index 0000000..a799edf
+--- /dev/null
++++ b/scripts/generate_allowlist.py
+@@ -0,0 +1,273 @@
++#!/usr/bin/env python3
++"""Erzeugt die Allowlist des Secure Client Additions aus einer NoRisk-Client-Instanz.
++
++Der NoRisk Client (norisk.gg) installiert seine Mods in den ``mods``-Ordner der
++Minecraft-Instanz. Dieses Skript liest diese Mods, ermittelt fuer jedes die
++Fabric-Mod-ID, den Anzeigenamen, die Version und die SHA-256 des JARs, legt die
++JARs im ModPack-Repo unter ``secure-client/files/mods`` ab und schreibt die
++Allowlist ``secure-client/allowlist.json``.
++
++Damit ist der ModPack die einzige Quelle der Wahrheit: der Client laedt die
++erlaubten Dateien bei jedem Start neu herunter und prueft sie anhand der
++SHA-256.
++
++Beispiel:
++
++    python3 scripts/generate_allowlist.py \\
++        ~/.local/share/PrismLauncher/instances/noriskclient/new
++
++Optionen:
++
++    --output DIR        Zielordner des ModPacks (Standard: secure-client)
++    --no-copy           die JARs nicht kopieren, nur die Allowlist schreiben
++    --resourcepacks D   der Resource-Pack-Ordner der Instanz
++    --shaders D         der Shader-Ordner der Instanz
++    --blocked K[,K]     zusaetzliche Keywords fuer die Blockliste
++    --print-modules     nur die gefundenen Mods ausgeben, nichts schreiben
++"""
++
++from __future__ import annotations
++
++import argparse
++import hashlib
++import json
++import shutil
++import sys
++import zipfile
++from pathlib import Path
++
++DEFAULT_BLOCKED = [
++    "wurst",
++    "liquidbounce",
++    "meteorclient",
++    "inertia",
++    "bleach",
++    "freya",
++    "flarial",
++    "arisada",
++    "toxicity",
++]
++
++
++def sha256_of(path: Path) -> str:
++    digest = hashlib.sha256()
++
++    with path.open("rb") as handle:
++        for block in iter(lambda: handle.read(1 << 16), b""):
++            digest.update(block)
++
++    return digest.hexdigest()
++
++
++def read_mod_metadata(jar: Path) -> dict | None:
++    """Liest die Metadaten einer Mod aus dem ``fabric.mod.json`` des JARs."""
++
++    try:
++        with zipfile.ZipFile(jar) as archive:
++            if "fabric.mod.json" not in archive.namelist():
++                return None
++
++            with archive.open("fabric.mod.json") as handle:
++                return json.loads(handle.read().decode("utf-8"))
++    except (OSError, zipfile.BadZipFile, ValueError):
++        return None
++
++
++def scan_mods(folder: Path) -> list[dict]:
++    """Liest alle Mods aus einem Ordner."""
++
++    entries: list[dict] = []
++
++    if not folder.is_dir():
++        print(f"Warnung: {folder} existiert nicht", file=sys.stderr)
++        return entries
++
++    for jar in sorted(folder.glob("*.jar")):
++        if jar.name.endswith((".jar.disabled", "-sources.jar", "-dev.jar")):
++            continue
++
++        metadata = read_mod_metadata(jar)
++
++        if not metadata:
++            print(f"  uebersprungen (kein fabric.mod.json): {jar.name}")
++            continue
++
++        mod_id = str(metadata.get("id") or "").strip()
++        name = str(metadata.get("name") or mod_id).strip()
++        version = str(metadata.get("version") or "").strip()
++
++        if not mod_id:
++            print(f"  uebersprungen (keine ID): {jar.name}")
++            continue
++
++        entries.append(
++            {
++                "id": mod_id,
++                "name": name,
++                "version": version,
++                "sha256": sha256_of(jar),
++                "file": f"files/mods/{jar.name}",
++                "target": jar.name,
++            }
++        )
++
++        print(f"  {mod_id:38} {version:18} {jar.name}")
++
++    return entries
++
++
++def scan_folder(folder: Path | None, kind: str) -> list[dict]:
++    """Liest Resource Packs oder Shaderpack-Ordner."""
++
++    entries: list[dict] = []
++
++    if not folder or not folder.is_dir():
++        return entries
++
++    for item in sorted(folder.iterdir()):
++        if not item.is_file() or item.suffix.lower() not in (".zip", ".jar"):
++            continue
++
++        entries.append(
++            {
++                "name": item.name,
++                "sha256": sha256_of(item),
++                "file": f"files/{kind}/{item.name}",
++                "target": item.name,
++            }
++        )
++
++        print(f"  {kind}: {item.name}")
++
++    return entries
++
++
++def copy_files(entries: list[dict], files_root: Path, kind: str) -> None:
++    """Kopiert die Dateien in den ModPack, damit der Client sie laden kann."""
++
++    target = files_root / kind
++    target.mkdir(parents=True, exist_ok=True)
++
++    for entry in entries:
++        source = Path(entry.pop("source"))
++        destination = target / entry.get("target", Path(entry["file"]).name)
++
++        shutil.copy2(source, destination)
++
++
++def main() -> int:
++    parser = argparse.ArgumentParser(description=__doc__,
++                                     formatter_class=argparse.RawDescriptionHelpFormatter)
++    parser.add_argument("instance", type=Path,
++                        help="Spielverzeichnis der NoRisk-Instanz (mit mods/, resourcepacks/, shaderpacks/)")
++    parser.add_argument("--output", type=Path, default=Path("secure-client"),
++                        help="Zielordner des ModPacks (Standard: secure-client)")
++    parser.add_argument("--no-copy", action="store_true",
++                        help="die JARs nicht in den ModPack kopieren")
++    parser.add_argument("--resourcepacks", type=Path, default=None,
++                        help="Resource-Pack-Ordner (Standard: <instance>/resourcepacks)")
++    parser.add_argument("--shaders", type=Path, default=None,
++                        help="Shader-Ordner (Standard: <instance>/shaderpacks)")
++    parser.add_argument("--blocked", type=str, default=None,
++                        help="zusaetzliche Keywords fuer die Blockliste, kommagetrennt")
++    parser.add_argument("--print-modules", action="store_true",
++                        help="nur ausgeben, nichts schreiben")
++    args = parser.parse_args()
++
++    instance = args.instance.expanduser()
++    mods_folder = instance / "mods"
++    resource_packs_folder = args.resourcepacks or (instance / "resourcepacks")
++    shaders_folder = args.shaders or (instance / "shaderpacks")
++
++    print(f"Mods aus {mods_folder}:")
++    mods = scan_mods(mods_folder)
++
++    print(f"Resource Packs aus {resource_packs_folder}:")
++    resource_packs = scan_folder(resource_packs_folder, "resourcepacks")
++
++    print(f"Shader aus {shaders_folder}:")
++    shaders = scan_folder(shaders_folder, "shaderpacks")
++
++    if args.print_modules:
++        print(json.dumps({"mods": mods}, indent=2, ensure_ascii=False))
++        return 0
++
++    if not mods:
++        print("Keine Mods gefunden - es wird nichts geschrieben.")
++        return 1
++
++    output = args.output
++    files_root = output / "files"
++
++    for entry in mods:
++        entry["source"] = mods_folder / entry["target"]
++
++    for entry in resource_packs:
++        entry["source"] = resource_packs_folder / entry["target"]
++
++    for entry in shaders:
++        entry["source"] = shaders_folder / entry["target"]
++
++    allowlist_path = output / "allowlist.json"
++
++    if allowlist_path.is_file():
++        with allowlist_path.open(encoding="utf-8") as handle:
++            allowlist = json.load(handle)
++    else:
++        allowlist = {}
++
++    allowlist.setdefault("_comment", [
++        "Allowlist des Secure Client Additions.",
++        "Erzeugt mit scripts/generate_allowlist.py.",
++    ])
++
++    blocked = list(allowlist.get("blockedKeywords") or DEFAULT_BLOCKED)
++
++    if args.blocked:
++        for keyword in args.blocked.split(","):
++            keyword = keyword.strip()
++
++            if keyword and keyword not in blocked:
++                blocked.append(keyword)
++
++    allowlist["mods"] = mods
++    allowlist["resourcePacks"] = resource_packs
++    allowlist["shaders"] = shaders
++    allowlist.setdefault("agents", [])
++    allowlist["blockedKeywords"] = blocked
++    allowlist.setdefault("restoreMissingFiles", True)
++
++    for entry in mods:
++        entry.pop("source", None)
++
++    for entry in resource_packs:
++        entry.pop("source", None)
++
++    for entry in shaders:
++        entry.pop("source", None)
++
++    output.mkdir(parents=True, exist_ok=True)
++
++    with allowlist_path.open("w", encoding="utf-8") as handle:
++        json.dump(allowlist, handle, indent=2, ensure_ascii=False)
++        handle.write("\n")
++
++    print(f"\n{allowlist_path} geschrieben ({len(mods)} Mods)")
++
++    if not args.no_copy:
++        for entry in mods:
++            copy_files([{**entry, "source": mods_folder / entry["target"]}], files_root, "mods")
++
++        for entry in resource_packs:
++            copy_files([{**entry, "source": resource_packs_folder / entry["target"]}], files_root, "resourcepacks")
++
++        for entry in shaders:
++            copy_files([{**entry, "source": shaders_folder / entry["target"]}], files_root, "shaderpacks")
++
++        print(f"Dateien nach {files_root} kopiert")
++
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
 diff --git a/secure-client/allowed-usernames.json b/secure-client/allowed-usernames.json
 new file mode 100644
-index 0000000..b128368
+index 0000000..0f0ed3f
 --- /dev/null
 +++ b/secure-client/allowed-usernames.json
-@@ -0,0 +1,8 @@
+@@ -0,0 +1,11 @@
 +{
 +  "_comment": [
 +    "Benutzernamen, die von ALLEN Pruefungen und Blockaden ausgenommen sind.",
 +    "Diese Spieler werden weder geprueft noch zurueckgesetzt und nicht vom Server entfernt.",
++    "Sie duerfen keine verbotenen Mods laden - sie werden nur nicht zurueckgesetzt.",
 +    "Das Format kann auch ein reines JSON-Array sein: [\"SampleCraft\", \"Admin\"]"
 +  ],
-+  "usernames": []
++  "usernames": [
++    "Sample_Craft"
++  ]
 +}
 diff --git a/secure-client/allowlist.json b/secure-client/allowlist.json
 new file mode 100644
@@ -673,16 +1024,36 @@ index 0000000..5dd316e
 +}
 diff --git a/secure-client/disabled-norisk-functions.json b/secure-client/disabled-norisk-functions.json
 new file mode 100644
-index 0000000..ab9d240
+index 0000000..6c05c0c
 --- /dev/null
 +++ b/secure-client/disabled-norisk-functions.json
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,29 @@
 +{
 +  "_comment": [
-+    "NoRisk Client Funktionen, die deaktiviert werden sollen.",
-+    "Die Mod schreibt die Liste nach <gameDir>/config/norisk/disabled-functions.json.",
-+    "Das Format kann auch ein reines JSON-Array sein: [\"KillAura\", \"Reach\"]",
-+    "Erlaubte Mod-IDs des NoRisk Clients koennen hier ebenfalls eingetragen werden."
++    "NoRisk Client Module, die deaktiviert werden sollen.",
++    "Der NoRisk Client ist ein Utility-Client (Kosmetik, Emotes, Animationen, Komfortmodule)",
++    "und KEIN Hack-Client. Es geht also um Module wie Zoom, FreeLook oder FullBright.",
++    "",
++    "Der Server schaltet die Module mit dem Payload der offiziellen NoRisk Server API ab.",
++    "Erlaubt sind die Namen aus der Enum 'gg.norisk.core.payloads.models.Modules':",
++    "",
++    "  FOV_CHANGER        FovChanger",
++    "  FULL_BRIGHT_MODULE FullBrightModule",
++    "  ZOOM_MODULE        ZoomModule",
++    "  FREE_LOOK_MODULE   FreeLookModule",
++    "  NO_FOG_MODULE      NoFogModule",
++    "  ARROW_TRAIL        ArrowTrail",
++    "  PACK_TWEAKS        PackTweaks",
++    "  ITEM_MODEL         ItemModel",
++    "  AUTO_TEXT          AutoText",
++    "  ITEM_HIGHLIGHTER   ItemHighlighter",
++    "  TNT_TIMER          TntTimer",
++    "  WEATHER_CHANGER    WeatherChanger",
++    "  TIME_CHANGER       TimeChanger",
++    "",
++    "Der Name des Moduls (z. B. 'ZoomModule') oder der Name der Enum (z. B. 'ZOOM_MODULE')",
++    "darf angegeben werden, Gross-/Kleinschreibung und Leerzeichen sind egal.",
++    "Das Format kann auch ein reines JSON-Array sein: [\"ZoomModule\", \"FreeLookModule\"]"
 +  ],
 +  "functions": []
 +}
@@ -768,27 +1139,29 @@ index 0000000..2d9af6d
 +
 +* `forced-configs/config/norisk/settings.json` -> `<gameDir>/config/norisk/settings.json`
 +* `forced-configs/options.txt` -> `<gameDir>/options.txt`
-diff --git a/secure-client/forced-configs/config/norisk/disabled-functions.json b/secure-client/forced-configs/config/norisk/disabled-functions.json
+diff --git a/secure-client/forced-configs/config/norisk/secure-client-disabled-modules.json b/secure-client/forced-configs/config/norisk/secure-client-disabled-modules.json
 new file mode 100644
-index 0000000..5b25d27
+index 0000000..6eec7d8
 --- /dev/null
-+++ b/secure-client/forced-configs/config/norisk/disabled-functions.json
++++ b/secure-client/forced-configs/config/norisk/secure-client-disabled-modules.json
 @@ -0,0 +1,3 @@
 +{
-+  "disabledFunctions": []
++  "disabledModules": []
 +}
 diff --git a/secure-client/main.json b/secure-client/main.json
 new file mode 100644
-index 0000000..af7b1de
+index 0000000..6f09942
 --- /dev/null
 +++ b/secure-client/main.json
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,37 @@
 +{
 +  "_comment": [
 +    "Hauptkonfiguration des Secure Client Additions.",
 +    "Der Server hat KEINE eigene Config-Datei - er liest genau diese Dateien.",
 +    "Die Werte koennen auch flach auf der obersten Ebene stehen, z. B. 'serverAddress' statt 'server.address'.",
-+    "'deactivated' auf der obersten Ebene deaktiviert den Client fuer ALLE Spieler global."
++    "'deactivated' auf der obersten Ebene deaktiviert den Client fuer ALLE Spieler global.",
++    "'server.address' ist die Adresse, mit der sich der Knopf 'Server Spielen' verbindet.",
++    "Leer lassen, solange der Server noch nicht laeuft."
 +  ],
 +  "server": {
 +    "address": "",
@@ -813,8 +1186,8 @@ index 0000000..af7b1de
 +  },
 +  "forcedConfigFiles": [
 +    {
-+      "path": "forced-configs/config/norisk/disabled-functions.json",
-+      "target": "config/norisk/disabled-functions.json"
++      "path": "forced-configs/config/norisk/secure-client-disabled-modules.json",
++      "target": "config/norisk/secure-client-disabled-modules.json"
 +    }
 +  ]
 +}

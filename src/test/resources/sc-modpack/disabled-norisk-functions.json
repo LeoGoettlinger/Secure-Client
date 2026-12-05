@@ -1,9 +1,29 @@
 {
   "_comment": [
-    "NoRisk Client Funktionen, die deaktiviert werden sollen.",
-    "Die Mod schreibt die Liste nach <gameDir>/config/norisk/disabled-functions.json.",
-    "Das Format kann auch ein reines JSON-Array sein: [\"KillAura\", \"Reach\"]",
-    "Erlaubte Mod-IDs des NoRisk Clients koennen hier ebenfalls eingetragen werden."
+    "NoRisk Client Module, die deaktiviert werden sollen.",
+    "Der NoRisk Client ist ein Utility-Client (Kosmetik, Emotes, Animationen, Komfortmodule)",
+    "und KEIN Hack-Client. Es geht also um Module wie Zoom, FreeLook oder FullBright.",
+    "",
+    "Der Server schaltet die Module mit dem Payload der offiziellen NoRisk Server API ab.",
+    "Erlaubt sind die Namen aus der Enum 'gg.norisk.core.payloads.models.Modules':",
+    "",
+    "  FOV_CHANGER        FovChanger",
+    "  FULL_BRIGHT_MODULE FullBrightModule",
+    "  ZOOM_MODULE        ZoomModule",
+    "  FREE_LOOK_MODULE   FreeLookModule",
+    "  NO_FOG_MODULE      NoFogModule",
+    "  ARROW_TRAIL        ArrowTrail",
+    "  PACK_TWEAKS        PackTweaks",
+    "  ITEM_MODEL         ItemModel",
+    "  AUTO_TEXT          AutoText",
+    "  ITEM_HIGHLIGHTER   ItemHighlighter",
+    "  TNT_TIMER          TntTimer",
+    "  WEATHER_CHANGER    WeatherChanger",
+    "  TIME_CHANGER       TimeChanger",
+    "",
+    "Der Name des Moduls (z. B. 'ZoomModule') oder der Name der Enum (z. B. 'ZOOM_MODULE')",
+    "darf angegeben werden, Gross-/Kleinschreibung und Leerzeichen sind egal.",
+    "Das Format kann auch ein reines JSON-Array sein: [\"ZoomModule\", \"FreeLookModule\"]"
   ],
   "functions": []
 }

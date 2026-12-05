@@ -2,7 +2,10 @@
   "_comment": [
     "Benutzernamen, die von ALLEN Pruefungen und Blockaden ausgenommen sind.",
     "Diese Spieler werden weder geprueft noch zurueckgesetzt und nicht vom Server entfernt.",
+    "Sie duerfen keine verbotenen Mods laden - sie werden nur nicht zurueckgesetzt.",
     "Das Format kann auch ein reines JSON-Array sein: [\"SampleCraft\", \"Admin\"]"
   ],
-  "usernames": []
+  "usernames": [
+    "Sample_Craft"
+  ]
 }
