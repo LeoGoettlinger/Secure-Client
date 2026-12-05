@@ -93,6 +93,11 @@ RAW_PREFIX = "https://raw.githubusercontent.com/"
 
 USER_AGENT = "SecureClientAdditions-allowlist/1.0 (+https://github.com/LeoGoettlinger/Secure-Client)"
 
+# Die Mod, die sich selbst aktualisiert. Ihr Eintrag in der Allowlist braucht
+# die Adresse des Releases - ohne Adresse kann der Client die Datei nicht
+# holen und sich nicht aktualisieren.
+SELF_MOD_ID = "secureclientadditions"
+
 
 def sha256_of(path: Path) -> str:
     digest = hashlib.sha256()
@@ -376,6 +381,123 @@ def entry_without_jar(item: dict) -> dict:
     }
 
 
+def merge_self_update(mods: list[dict], previous: list[dict]) -> list[dict]:
+    """Sorgt dafuer, dass die Mod selbst ihre Release-Adresse behaelt.
+
+    Die Mod aktualisiert sich aus dem ModPack-Repo. Dafuer muss ihr Eintrag
+    die Adresse des Releases nennen - der Generator allein kennt sie nicht,
+    weil er nur die lokale Instanz sieht. Der Eintrag aus der bisherigen
+    Allowlist wird deshalb uebernommen.
+
+    Fehlt er, wird die Adresse aus dem Release geholt. Ohne sie kann sich der
+    Client nicht aktualisieren, deshalb wird darauf hingewiesen.
+    """
+
+    entry = next((item for item in previous if item.get("id") == SELF_MOD_ID), None)
+
+    installed = next((item for item in mods if item.get("id") == SELF_MOD_ID), None)
+
+    if entry is None:
+        if installed is None:
+            return mods
+
+        # Der Eintrag fehlt ganz. Er wird aus dem Release neu aufgebaut, damit
+        # die Mod sich aktualisieren kann - die Adresse steht dann im Release.
+        release = fetch_latest_release()
+
+        if release is None:
+            print(f"Warnung: der Eintrag fuer '{SELF_MOD_ID}' fehlt in der bisherigen "
+                  f"Allowlist und das Release war nicht erreichbar. Die Mod kann sich "
+                  f"nicht selbst aktualisieren, bis der Eintrag mit einer Adresse "
+                  f"ergaenzt wird.", file=sys.stderr)
+
+            return mods
+
+        entry = {
+            "id": SELF_MOD_ID,
+            "name": installed.get("name") or "Secure Client Additions",
+        }
+
+
+    if entry.get("url"):
+        # Die Adresse ist bekannt - sie wird uebernommen.
+        merged = dict(entry)
+        merged["version"] = entry.get("version") or installed.get("version") if installed else entry.get("version")
+        merged["versionFromJar"] = True
+
+        result = [merged]
+        result += [item for item in mods if item.get("id") != SELF_MOD_ID]
+
+        return result
+
+    # Die Adresse fehlt - sie wird aus dem Release geholt.
+    release = fetch_latest_release()
+
+    if release is None:
+        print(f"Warnung: die Release-Addresse fuer '{SELF_MOD_ID}' konnte nicht "
+              f"ermittelt werden. Die Mod kann sich nicht selbst aktualisieren.",
+              file=sys.stderr)
+
+        return mods
+
+    merged = dict(entry)
+    merged["url"] = release["url"]
+    merged["sha256"] = release["sha256"]
+    merged["version"] = release["version"]
+    merged["versionFromJar"] = True
+
+    result = [merged]
+    result += [item for item in mods if item.get("id") != SELF_MOD_ID]
+
+    return result
+
+
+def fetch_latest_release() -> dict | None:
+    """Holt die Adresse und den Hash des letzten Releases der Mod.
+
+    Die GitHub-API liefert beides. Der Hash wird nicht berechnet, sondern
+    gelesen - so ist er genau der, den der Client spaeter vergleicht.
+    """
+
+    repository = "LeoGoettlinger/Secure-Client"
+
+    try:
+        request = urllib.request.Request(
+            f"https://api.github.com/repos/{repository}/releases/latest",
+            headers={"User-Agent": USER_AGENT},
+        )
+
+        with urllib.request.urlopen(request, timeout=30) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (urllib.error.URLError, OSError, ValueError) as error:
+        print(f"Das Release konnte nicht geladen werden: {error}", file=sys.stderr)
+        return None
+
+    tag = payload.get("tag_name") or ""
+    version = tag.removeprefix("v")
+
+    for asset in payload.get("assets") or []:
+        name = asset.get("name") or ""
+
+        if not name.endswith(".jar"):
+            continue
+
+        digest = asset.get("digest") or ""
+        sha256 = digest.removeprefix("sha256:")
+
+        if not sha256:
+            continue
+
+        return {
+            "version": version,
+            "url": asset.get("browser_download_url"),
+            "sha256": sha256,
+        }
+
+    print("Das Release hat keine JAR-Datei.", file=sys.stderr)
+    return None
+
+
 def scan_mods(folder: Path) -> list[dict]:
     """Liest alle Mods aus einem Ordner."""
 
@@ -627,7 +749,7 @@ def main() -> int:
             if keyword and keyword not in blocked:
                 blocked.append(keyword)
 
-    allowlist["mods"] = mods
+    allowlist["mods"] = merge_self_update(mods, allowlist.get("mods") or [])
     allowlist["resourcePacks"] = resource_packs
     allowlist["shaders"] = shaders
     allowlist.setdefault("agents", [])

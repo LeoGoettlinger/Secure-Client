@@ -46,7 +46,8 @@ SC-ModPack/
 ├── Prompt.md                        # dieses Dokument
 ├── scripts/
 │   ├── check_prompt.py              # prueft, dass die Dateien zu dieser Prompt passen
-│   └── generate_allowlist.py        # erzeugt die Allowlist aus dem offiziellen NoRisk-Pack
+│   ├── generate_allowlist.py        # erzeugt die Allowlist aus dem offiziellen NoRisk-Pack
+│   └── update_modpack.py            # erzeugt die Allowlist und committet das ModPack
 └── secure-client/
     ├── main.json                    # Hauptkonfiguration
     ├── allowlist.json               # Allowlist
@@ -196,6 +197,24 @@ python3 scripts/generate_allowlist.py
 # 2. Eine installierte Instanz: Mods, Resource Packs und Shader
 python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
 ```
+
+Fuer das ModPack-Repo gibt es `scripts/update_modpack.py`. Das Skript erzeugt die
+Allowlist, legt die Artefakte ab, prueft das Ergebnis und committet - **gepusht wird
+nicht**:
+
+```bash
+python3 scripts/update_modpack.py ~/.local/share/PrismLauncher/instances/noriskclient/new /pfad/zu/SC-ModPack
+```
+
+Zwei Wege sind wichtig:
+
+* Der Eintrag der Mod selbst wird **nicht** vom Generator erzeugt - der Generator sieht
+  nur die lokale Instanz und kennt die Release-Adresse nicht. Das Skript uebernimmt den
+  Eintrag aus der bisherigen Allowlist und holt die Adresse aus dem Release, wenn sie
+  fehlt. Ohne diese Adresse kann sich der Client nicht aktualisieren.
+* Das Skript fasst `allowed-usernames.json`, `bans.json`,
+  `disabled-norisk-functions.json` und `forced-configs/` nicht an - die gehoeren dem
+  Betreiber, nicht dem Build.
 
 **Weg 1 - das offizielle Pack.** Das Pack `norisk-prod` besteht **ausschliesslich aus Mods**.
 Es enthaelt keine Resource Packs und keine Shader. Beim offiziellen Launcher liegen die
@@ -640,6 +659,8 @@ Die Datei `main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst imme
     <https://github.com/LeoGoettlinger/Secure-Client/blob/main/scripts/check_prompt.py>
   * `scripts/generate_allowlist.py`:
     <https://github.com/LeoGoettlinger/Secure-Client/blob/main/scripts/generate_allowlist.py>
+  * `scripts/update_modpack.py`:
+    <https://github.com/LeoGoettlinger/Secure-Client/blob/main/scripts/update_modpack.py>
   * alle Beispiel-Dateien zusammen als Patch:
     <https://github.com/LeoGoettlinger/Secure-Client/raw/main/docs/sc-modpack.patch>
 

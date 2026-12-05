@@ -6,9 +6,48 @@ Stand: 2026-12-05. Du arbeitest im Repo
 `main` gelandet (Merge-Commit `03e693d`). `main` ist damit live, und die Mod liest ihre
 Konfiguration von dort.
 
-Es gibt **zwei Änderungen**, die du übernehmen musst. Beide stammen aus dem Mod-Repo
-[Secure-Client](https://github.com/LeoGoettlinger/Secure-Client), dessen `main` den
-Stand `cc63552` hat.
+Es gibt **drei Änderungen**, die du übernehmen musst. Alle stammen aus dem Mod-Repo
+[Secure-Client](https://github.com/LeoGoettlinger/Secure-Client).
+
+**Der einfachste Weg:** Im Mod-Repo liegt fertig `docs/sc-modpack.patch`. Er enthält
+alle drei Änderungen. Im SC-ModPack-Repo:
+
+```bash
+git apply /pfad/zu/sc-modpack.patch
+python3 scripts/check_prompt.py secure-client --strict
+```
+
+Der letzte Befehl muss `Fehler: 0` melden.
+
+**Oder noch einfacher:** Das Skript `scripts/update_modpack.py` im Mod-Repo macht alles
+in einem Schritt - Allowlist erzeugen, Artefakte kopieren, prüfen, committen:
+
+```bash
+python3 scripts/update_modpack.py /pfad/zu/minecraft/instance /pfad/zu/SC-ModPack
+```
+
+Es committet, aber **pusht nicht**. Das Pushen bleibt deine Entscheidung:
+
+```bash
+cd /pfad/zu/SC-ModPack && git push
+```
+
+Weitere Wege des Skripts:
+
+```bash
+# nur zeigen, was sich ändern würde - es wird nichts geschrieben
+python3 scripts/update_modpack.py INSTANZ REPO --dry-run
+
+# eine eigene Nachricht für den Commit
+python3 scripts/update_modpack.py INSTANZ REPO --message "Text"
+
+# Resource Packs und Shader von Hand angeben
+python3 scripts/update_modpack.py INSTANZ REPO --resourcepacks PFAD --shaders PFAD
+```
+
+Das Skript fasst die Dateien `allowed-usernames.json`, `bans.json`,
+`disabled-norisk-functions.json` und `forced-configs/` **nicht** an - die gehören
+dem Betreiber, nicht dem Build.
 
 ---
 

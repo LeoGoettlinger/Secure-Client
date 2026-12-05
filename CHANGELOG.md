@@ -8,6 +8,19 @@ Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
 ### Neu
 
+* **Ein Skript baut den SC-ModPack.** `scripts/update_modpack.py` erzeugt die Allowlist aus
+  einer Spielinstanz, legt die Artefakte unter `secure-client/files/` ab, uebernimmt
+  `Prompt.md` und die Skripte aus dem Mod-Repo, prueft das Ergebnis und committet die
+  Aenderung. **Gepusht wird nicht** - das bleibt eine eigene Entscheidung. Aufruf:
+
+  ```bash
+  python3 scripts/update_modpack.py /pfad/zu/minecraft/instance /pfad/zu/SC-ModPack
+  ```
+
+  Mit `--dry-run` wird nichts geschrieben, mit `--message` eine eigene Commit-Nachricht.
+  Die Dateien `allowed-usernames.json`, `bans.json`, `disabled-norisk-functions.json` und
+  `forced-configs/` fasst das Skript nicht an - die gehoeren dem Betreiber, nicht dem Build.
+
 * **Die Mod aktualisiert sich selbst.** Named die Allowlist des ModPack-Repos die Mod selbst
   mit einer anderen Version, holt der Client die neue Datei von der Adresse aus der Allowlist,
   prueft sie gegen den SHA-256 und ersetzt die laufende JAR. Danach startet das Spiel neu.
