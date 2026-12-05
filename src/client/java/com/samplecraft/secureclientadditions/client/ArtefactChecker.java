@@ -66,17 +66,17 @@ public final class ArtefactChecker {
 
 	private static void checkMods(ScConfig.Data config, List<Violation> violations, List<String> allowed) {
 		for (InstalledArtefacts.Artefact artefact : InstalledArtefacts.mods()) {
-			if (isBlocked(config, artefact)) {
-				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
-						artefact.version(), "", artefact.sha256(), "Name ist auf der Blockliste"));
-				continue;
-			}
-
 			if (isThisMod(artefact)) {
 				// The mod itself is never a violation. It updates itself from the mod pack,
 				// and until that update has happened the installed file is the old one - a
 				// hash or version check would make the mod delete itself.
 				allowed.add(artefact.name());
+				continue;
+			}
+
+			if (isBlocked(config, artefact)) {
+				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
+						artefact.version(), "", artefact.sha256(), "Name ist auf der Blockliste"));
 				continue;
 			}
 
