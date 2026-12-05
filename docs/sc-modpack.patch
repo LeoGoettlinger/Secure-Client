@@ -9,10 +9,10 @@ index 0000000..f5d1254
 +.cache/
 diff --git a/Prompt.md b/Prompt.md
 new file mode 100644
-index 0000000..92b8722
+index 0000000..886fc6b
 --- /dev/null
 +++ b/Prompt.md
-@@ -0,0 +1,636 @@
+@@ -0,0 +1,648 @@
 +# Prompt fuer den Agenten im SC-ModPack-Repo
 +
 +Dieses Dokument ist die **vollstaendige Spezifikation** fuer das Repo
@@ -316,12 +316,24 @@ index 0000000..92b8722
 +
 +Diese Benutzernamen werden von **allen** Pruefungen und Blockaden ausgenommen:
 +
-+* keine Allowlist-Pruefung,
++* keine Allowlist-Pruefung (Mods, Shader, Resource Packs),
++* keine Injection-Pruefung,
 +* kein Reset, kein Neustart,
-+* kein Ban-/Deaktivierungs-Screen,
-+* der Server entfernt sie **nicht**, auch wenn sie keine Mod installiert haben.
++* kein Ban- und kein Deaktivierungs-Screen - weder der Server schickt ihn, noch zeigt
++  der Client ihn,
++* der Server entfernt sie **nicht**, auch wenn sie keine Mod installiert haben,
++* die NoRisk-Module dieser Spieler werden **nicht** abgeschaltet.
 +
 +Der Vergleich ist case-insensitiv.
++
++**Nicht** von der Ausnahme erfasst sind drei Dinge, weil sie keine Pruefungen sind:
++
++* `/sc close <Spieler>` - der Server kann das Spiel auch eines ausgenommenen Spielers
++  schliessen, das ist eine Handlung des Admins und keine automatische Pruefung.
++* Die erzwungenen Config-Dateien aus `forced-configs/` - sie werden bei jedem Start des
++  Clients geschrieben, unabhaengig vom Benutzernamen.
++* Das Wiederherstellen der erlaubten Dateien aus `files/` - es laeuft, sobald die
++  Konfiguration geladen wurde, ebenfalls unabhaengig vom Benutzernamen.
 +
 +---
 +

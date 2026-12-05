@@ -188,6 +188,15 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 
 		ScConfig.Data config = ScConfigService.get().config();
 
+		String username = client.getGameProfile().name();
+
+		if (config.isAllowedUsername(username)) {
+			// The player is on the allow list and is therefore not checked at all. The server
+			// does not deactivate these players either, so the client must not show the
+			// deactivation screen to them.
+			return;
+		}
+
 		if (config.deactivated() || config.globalDeactivated()) {
 			if (!checksDone) {
 				checksDone = true;
@@ -195,13 +204,6 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 						config.deactivationReason(), config.deactivationDuration(), false)));
 			}
 
-			return;
-		}
-
-		String username = client.getGameProfile().name();
-
-		if (config.isAllowedUsername(username)) {
-			// The player is on the allow list and is therefore not checked at all.
 			return;
 		}
 

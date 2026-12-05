@@ -134,7 +134,10 @@ Zusaetzlich laeuft in GitHub Actions der **Laufzeittest** (`.github/workflows/ru
   [NoRisk Server API](https://docs.norisk.gg) ab. Der NoRisk Client ist ein Utility-Client
   (Kosmetik, Emotes, Animationen, Komfortmodule) und kein Hack-Client.
 * **Ausnahmen.** `Sample_Craft` ist in `allowed-usernames.json` fest eingetragen und von allen
-  Pruefungen ausgenommen.
+  Pruefungen und Blockaden ausgenommen: keine Allowlist- und keine Injection-Pruefung, kein
+  Reset, kein Ban- und kein Deaktivierungs-Screen, kein Kick wegen fehlender Mod und keine
+  abgeschalteten NoRisk-Module. Nicht erfasst sind `/sc close` (das ist eine Handlung des
+  Admins), die erzwungenen Config-Dateien und das Wiederherstellen der erlaubten Dateien.
 * **Server.** Der Server hat keine Konfigurationsdatei und bietet nur `/sc close` und `/sc info`.
 
 ## Konfiguration (ModPack-Repo)

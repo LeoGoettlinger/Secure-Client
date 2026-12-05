@@ -301,12 +301,24 @@ entfernt werden. Weitere Ausnahmen duerfen ergaenzt werden.
 
 Diese Benutzernamen werden von **allen** Pruefungen und Blockaden ausgenommen:
 
-* keine Allowlist-Pruefung,
+* keine Allowlist-Pruefung (Mods, Shader, Resource Packs),
+* keine Injection-Pruefung,
 * kein Reset, kein Neustart,
-* kein Ban-/Deaktivierungs-Screen,
-* der Server entfernt sie **nicht**, auch wenn sie keine Mod installiert haben.
+* kein Ban- und kein Deaktivierungs-Screen - weder der Server schickt ihn, noch zeigt
+  der Client ihn,
+* der Server entfernt sie **nicht**, auch wenn sie keine Mod installiert haben,
+* die NoRisk-Module dieser Spieler werden **nicht** abgeschaltet.
 
 Der Vergleich ist case-insensitiv.
+
+**Nicht** von der Ausnahme erfasst sind drei Dinge, weil sie keine Pruefungen sind:
+
+* `/sc close <Spieler>` - der Server kann das Spiel auch eines ausgenommenen Spielers
+  schliessen, das ist eine Handlung des Admins und keine automatische Pruefung.
+* Die erzwungenen Config-Dateien aus `forced-configs/` - sie werden bei jedem Start des
+  Clients geschrieben, unabhaengig vom Benutzernamen.
+* Das Wiederherstellen der erlaubten Dateien aus `files/` - es laeuft, sobald die
+  Konfiguration geladen wurde, ebenfalls unabhaengig vom Benutzernamen.
 
 ---
 
