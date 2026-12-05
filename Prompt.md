@@ -251,10 +251,10 @@ offiziellen [NoRisk Server API](https://github.com/NoRiskClient/nrc-server-api):
 | Enum | Modul |
 | --- | --- |
 | `FOV_CHANGER` | FovChanger |
-| `FULL_BRIGHT_MODULE` | FullBrightModule |
-| `ZOOM_MODULE` | ZoomModule |
-| `FREE_LOOK_MODULE` | FreeLookModule |
-| `NO_FOG_MODULE` | NoFogModule |
+| `FULL_BRIGHT` | FullBright |
+| `ZOOM` | Zoom |
+| `FREE_LOOK` | FreeLook |
+| `NO_FOG` | NoFog |
 | `ARROW_TRAIL` | ArrowTrail |
 | `PACK_TWEAKS` | PackTweaks |
 | `ITEM_MODEL` | ItemModel |
@@ -264,16 +264,25 @@ offiziellen [NoRisk Server API](https://github.com/NoRiskClient/nrc-server-api):
 | `WEATHER_CHANGER` | WeatherChanger |
 | `TIME_CHANGER` | TimeChanger |
 
-Es darf der Name des Moduls (`ZoomModule`) oder der Name der Enum (`ZOOM_MODULE`) angegeben
+Es darf der Name des Moduls (`ZoomModule`) oder der Name der Enum (`ZOOM`) angegeben
 werden. Gross-/Kleinschreibung, Leerzeichen und Bindestriche sind egal. Unbekannte Namen
 werden ignoriert.
+
+Die Enum der Server API wurde umbenannt: aus `FULL_BRIGHT_MODULE`, `ZOOM_MODULE`,
+`FREE_LOOK_MODULE` und `NO_FOG_MODULE` wurden `FULL_BRIGHT`, `ZOOM`, `FREE_LOOK` und
+`NO_FOG`. Die alten Namen werden weiterhin akzeptiert, aber auf die neuen normalisiert.
+Gesendet werden immer die Namen aus der Tabelle.
 
 **Wie wird das durchgesetzt?** Der Server schickt dem Client beim Verbinden das Payload
 `module_deactivate` der offiziellen Server API auf dem Kanal `norisk:main`:
 
 ```json
-{ "type": "module_deactivate", "packetId": "...", "payloadJson": "{\"modules\":[\"ZOOM_MODULE\"]}" }
+{ "type": "module_deactivate", "packetId": "...", "payloadJson": "{\"modules\":[\"ZOOM\"]}" }
 ```
+
+Das JSON geht als rohe UTF-8-Bytes in das Payload - ohne Laengenangabe davor. Ein Codec,
+der das JSON als String schreibt, stellt eine Laenge voran, und der Client kann das Packet
+dann nicht mehr lesen.
 
 Das Payload wird nur an Spieler geschickt, die den Kanal registriert haben - also nur an
 Spieler mit dem NoRisk Client. Die Deaktivierung gilt nur fuer die laufende Sitzung.
@@ -284,7 +293,7 @@ Zusaetzlich schreibt die Mod die Liste nach
 ```json
 {
   "disabledModules": [
-    "ZOOM_MODULE"
+    "ZOOM"
   ]
 }
 ```

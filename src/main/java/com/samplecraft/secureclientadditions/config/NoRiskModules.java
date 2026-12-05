@@ -16,18 +16,24 @@ import java.util.Optional;
  * <a href="https://github.com/NoRiskClient/nrc-server-api">NoRisk Server API</a>, which is the
  * supported way for a server to deactivate modules on a client.</p>
  *
- * <p>The mod pack may use the name of the enum ({@code ZOOM_MODULE}), the name of the module
+ * <p>The mod pack may use the name of the enum ({@code ZOOM}), the name of the module
  * ({@code ZoomModule}) or a loose spelling ({@code zoom module}). Everything is normalised to the
  * name of the enum, because that is what is sent over the network.</p>
+ *
+ * <p>The enum of the server API was renamed in the commit {@code 512777fe6}: the four constants
+ * {@code FULL_BRIGHT_MODULE}, {@code ZOOM_MODULE}, {@code FREE_LOOK_MODULE} and
+ * {@code NO_FOG_MODULE} are now called {@code FULL_BRIGHT}, {@code ZOOM}, {@code FREE_LOOK} and
+ * {@code NO_FOG}. The old names are still accepted as input, so that mod packs written for an
+ * older version of the API keep working, but they are normalised to the new names.</p>
  */
 public final class NoRiskModules {
 	/** The module names of the official server API, in the order of the enum. */
 	public static final List<String> ALL = List.of(
 			"FOV_CHANGER",
-			"FULL_BRIGHT_MODULE",
-			"ZOOM_MODULE",
-			"FREE_LOOK_MODULE",
-			"NO_FOG_MODULE",
+			"FULL_BRIGHT",
+			"ZOOM",
+			"FREE_LOOK",
+			"NO_FOG",
 			"ARROW_TRAIL",
 			"PACK_TWEAKS",
 			"ITEM_MODEL",
@@ -43,10 +49,10 @@ public final class NoRiskModules {
 
 	static {
 		register("FOV_CHANGER", "FovChanger", "Fov");
-		register("FULL_BRIGHT_MODULE", "FullBrightModule", "FullBright");
-		register("ZOOM_MODULE", "ZoomModule", "Zoom");
-		register("FREE_LOOK_MODULE", "FreeLookModule", "FreeLook");
-		register("NO_FOG_MODULE", "NoFogModule", "NoFog");
+		register("FULL_BRIGHT", "FullBrightModule", "FullBright", "FULL_BRIGHT_MODULE");
+		register("ZOOM", "ZoomModule", "Zoom", "ZOOM_MODULE");
+		register("FREE_LOOK", "FreeLookModule", "FreeLook", "FREE_LOOK_MODULE");
+		register("NO_FOG", "NoFogModule", "NoFog", "NO_FOG_MODULE");
 		register("ARROW_TRAIL", "ArrowTrail");
 		register("PACK_TWEAKS", "PackTweaks");
 		register("ITEM_MODEL", "ItemModel");

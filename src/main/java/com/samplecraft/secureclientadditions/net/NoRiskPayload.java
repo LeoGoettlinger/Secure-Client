@@ -1,5 +1,6 @@
 package com.samplecraft.secureclientadditions.net;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
@@ -19,7 +20,7 @@ import net.minecraft.resources.Identifier;
  * is a json object with the type, the id of the packet and the payload itself:</p>
  *
  * <pre>
- * { "type": "module_deactivate", "packetId": "…", "payloadJson": "{\"modules\":[\"ZOOM_MODULE\"]}" }
+ * { "type": "module_deactivate", "packetId": "…", "payloadJson": "{\"modules\":[\"ZOOM\"]}" }
  * </pre>
  *
  * <p>The mod sends this packet to switch off the modules that the mod pack does not allow. The
@@ -35,9 +36,30 @@ public record NoRiskPayload(String json) implements CustomPacketPayload {
 	/** The type of the payload on the NoRisk channel. */
 	public static final CustomPacketPayload.Type<NoRiskPayload> TYPE = new CustomPacketPayload.Type<>(CHANNEL);
 
-	/** The codec writes the json as an utf8 string. */
-	public static final StreamCodec<ByteBuf, NoRiskPayload> CODEC = ByteBufCodecs.STRING_UTF8
-			.map(NoRiskPayload::new, NoRiskPayload::json);
+	/**
+	 * The codec writes the json as raw utf8 bytes.
+	 *
+	 * <p>The official server API writes the json of the packet directly into the payload of the
+	 * channel and reads all remaining bytes on the other side. A codec that writes the json as a
+	 * string would put a length in front of it, and the client would read that length instead of
+	 * the json. The same is true for {@link ByteBufCodecs#BYTE_ARRAY}, which writes the length of
+	 * the array as a var int. Both would break the payload, so the bytes are written and read
+	 * without a length.</p>
+	 */
+	public static final StreamCodec<ByteBuf, NoRiskPayload> CODEC = new StreamCodec<ByteBuf, NoRiskPayload>() {
+		@Override
+		public NoRiskPayload decode(ByteBuf buffer) {
+			byte[] bytes = new byte[buffer.readableBytes()];
+			buffer.readBytes(bytes);
+
+			return new NoRiskPayload(new String(bytes, StandardCharsets.UTF_8));
+		}
+
+		@Override
+		public void encode(ByteBuf buffer, NoRiskPayload payload) {
+			buffer.writeBytes(payload.json().getBytes(StandardCharsets.UTF_8));
+		}
+	};
 
 	/**
 	 * Builds the packet that switches off the given modules.

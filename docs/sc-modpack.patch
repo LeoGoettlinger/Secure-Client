@@ -1,9 +1,9 @@
 diff --git a/Prompt.md b/Prompt.md
 new file mode 100644
-index 0000000..0433e26
+index 0000000..c039703
 --- /dev/null
 +++ b/Prompt.md
-@@ -0,0 +1,466 @@
+@@ -0,0 +1,475 @@
 +# Prompt fuer den Agenten im SC-ModPack-Repo
 +
 +Dieses Dokument ist die **vollstaendige Spezifikation** fuer das Repo
@@ -257,10 +257,10 @@ index 0000000..0433e26
 +| Enum | Modul |
 +| --- | --- |
 +| `FOV_CHANGER` | FovChanger |
-+| `FULL_BRIGHT_MODULE` | FullBrightModule |
-+| `ZOOM_MODULE` | ZoomModule |
-+| `FREE_LOOK_MODULE` | FreeLookModule |
-+| `NO_FOG_MODULE` | NoFogModule |
++| `FULL_BRIGHT` | FullBright |
++| `ZOOM` | Zoom |
++| `FREE_LOOK` | FreeLook |
++| `NO_FOG` | NoFog |
 +| `ARROW_TRAIL` | ArrowTrail |
 +| `PACK_TWEAKS` | PackTweaks |
 +| `ITEM_MODEL` | ItemModel |
@@ -270,16 +270,25 @@ index 0000000..0433e26
 +| `WEATHER_CHANGER` | WeatherChanger |
 +| `TIME_CHANGER` | TimeChanger |
 +
-+Es darf der Name des Moduls (`ZoomModule`) oder der Name der Enum (`ZOOM_MODULE`) angegeben
++Es darf der Name des Moduls (`ZoomModule`) oder der Name der Enum (`ZOOM`) angegeben
 +werden. Gross-/Kleinschreibung, Leerzeichen und Bindestriche sind egal. Unbekannte Namen
 +werden ignoriert.
++
++Die Enum der Server API wurde umbenannt: aus `FULL_BRIGHT_MODULE`, `ZOOM_MODULE`,
++`FREE_LOOK_MODULE` und `NO_FOG_MODULE` wurden `FULL_BRIGHT`, `ZOOM`, `FREE_LOOK` und
++`NO_FOG`. Die alten Namen werden weiterhin akzeptiert, aber auf die neuen normalisiert.
++Gesendet werden immer die Namen aus der Tabelle.
 +
 +**Wie wird das durchgesetzt?** Der Server schickt dem Client beim Verbinden das Payload
 +`module_deactivate` der offiziellen Server API auf dem Kanal `norisk:main`:
 +
 +```json
-+{ "type": "module_deactivate", "packetId": "...", "payloadJson": "{\"modules\":[\"ZOOM_MODULE\"]}" }
++{ "type": "module_deactivate", "packetId": "...", "payloadJson": "{\"modules\":[\"ZOOM\"]}" }
 +```
++
++Das JSON geht als rohe UTF-8-Bytes in das Payload - ohne Laengenangabe davor. Ein Codec,
++der das JSON als String schreibt, stellt eine Laenge voran, und der Client kann das Packet
++dann nicht mehr lesen.
 +
 +Das Payload wird nur an Spieler geschickt, die den Kanal registriert haben - also nur an
 +Spieler mit dem NoRisk Client. Die Deaktivierung gilt nur fuer die laufende Sitzung.
@@ -290,7 +299,7 @@ index 0000000..0433e26
 +```json
 +{
 +  "disabledModules": [
-+    "ZOOM_MODULE"
++    "ZOOM"
 +  ]
 +}
 +```
@@ -1211,10 +1220,10 @@ index 0000000..5dd316e
 +}
 diff --git a/secure-client/disabled-norisk-functions.json b/secure-client/disabled-norisk-functions.json
 new file mode 100644
-index 0000000..6c05c0c
+index 0000000..1e74cd4
 --- /dev/null
 +++ b/secure-client/disabled-norisk-functions.json
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,31 @@
 +{
 +  "_comment": [
 +    "NoRisk Client Module, die deaktiviert werden sollen.",
@@ -1224,22 +1233,24 @@ index 0000000..6c05c0c
 +    "Der Server schaltet die Module mit dem Payload der offiziellen NoRisk Server API ab.",
 +    "Erlaubt sind die Namen aus der Enum 'gg.norisk.core.payloads.models.Modules':",
 +    "",
-+    "  FOV_CHANGER        FovChanger",
-+    "  FULL_BRIGHT_MODULE FullBrightModule",
-+    "  ZOOM_MODULE        ZoomModule",
-+    "  FREE_LOOK_MODULE   FreeLookModule",
-+    "  NO_FOG_MODULE      NoFogModule",
-+    "  ARROW_TRAIL        ArrowTrail",
-+    "  PACK_TWEAKS        PackTweaks",
-+    "  ITEM_MODEL         ItemModel",
-+    "  AUTO_TEXT          AutoText",
-+    "  ITEM_HIGHLIGHTER   ItemHighlighter",
-+    "  TNT_TIMER          TntTimer",
-+    "  WEATHER_CHANGER    WeatherChanger",
-+    "  TIME_CHANGER       TimeChanger",
++    "  FOV_CHANGER      FovChanger",
++    "  FULL_BRIGHT      FullBright",
++    "  ZOOM             Zoom",
++    "  FREE_LOOK        FreeLook",
++    "  NO_FOG           NoFog",
++    "  ARROW_TRAIL      ArrowTrail",
++    "  PACK_TWEAKS      PackTweaks",
++    "  ITEM_MODEL       ItemModel",
++    "  AUTO_TEXT        AutoText",
++    "  ITEM_HIGHLIGHTER ItemHighlighter",
++    "  TNT_TIMER        TntTimer",
++    "  WEATHER_CHANGER  WeatherChanger",
++    "  TIME_CHANGER     TimeChanger",
 +    "",
-+    "Der Name des Moduls (z. B. 'ZoomModule') oder der Name der Enum (z. B. 'ZOOM_MODULE')",
++    "Der Name des Moduls (z. B. 'ZoomModule') oder der Name der Enum (z. B. 'ZOOM')",
 +    "darf angegeben werden, Gross-/Kleinschreibung und Leerzeichen sind egal.",
++    "Die alten Namen der Enum (ZOOM_MODULE, FULL_BRIGHT_MODULE, FREE_LOOK_MODULE, NO_FOG_MODULE)",
++    "werden auch akzeptiert, aber auf die neuen Namen normalisiert.",
 +    "Das Format kann auch ein reines JSON-Array sein: [\"ZoomModule\", \"FreeLookModule\"]"
 +  ],
 +  "functions": []
