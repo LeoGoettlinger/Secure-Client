@@ -544,7 +544,9 @@ Die Datei `main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst imme
   geschrieben werden - sie liegen fertig im Mod-Repo:
   * `scripts/check_prompt.py`:
     <https://github.com/LeoGoettlinger/Secure-Client/blob/main/scripts/check_prompt.py>
-  * `scripts/generate_allowlist.py` und alle Beispiel-Dateien zusammen als Patch:
+  * `scripts/generate_allowlist.py`:
+    <https://github.com/LeoGoettlinger/Secure-Client/blob/main/scripts/generate_allowlist.py>
+  * alle Beispiel-Dateien zusammen als Patch:
     <https://github.com/LeoGoettlinger/Secure-Client/raw/main/docs/sc-modpack.patch>
 
   Der Patch laesst sich ohne Konflikt anwenden und liefert ein Repo, das schon

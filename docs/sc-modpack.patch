@@ -9,10 +9,10 @@ index 0000000..f5d1254
 +.cache/
 diff --git a/Prompt.md b/Prompt.md
 new file mode 100644
-index 0000000..387b34f
+index 0000000..961a7bc
 --- /dev/null
 +++ b/Prompt.md
-@@ -0,0 +1,629 @@
+@@ -0,0 +1,631 @@
 +# Prompt fuer den Agenten im SC-ModPack-Repo
 +
 +Dieses Dokument ist die **vollstaendige Spezifikation** fuer das Repo
@@ -559,7 +559,9 @@ index 0000000..387b34f
 +  geschrieben werden - sie liegen fertig im Mod-Repo:
 +  * `scripts/check_prompt.py`:
 +    <https://github.com/LeoGoettlinger/Secure-Client/blob/main/scripts/check_prompt.py>
-+  * `scripts/generate_allowlist.py` und alle Beispiel-Dateien zusammen als Patch:
++  * `scripts/generate_allowlist.py`:
++    <https://github.com/LeoGoettlinger/Secure-Client/blob/main/scripts/generate_allowlist.py>
++  * alle Beispiel-Dateien zusammen als Patch:
 +    <https://github.com/LeoGoettlinger/Secure-Client/raw/main/docs/sc-modpack.patch>
 +
 +  Der Patch laesst sich ohne Konflikt anwenden und liefert ein Repo, das schon
