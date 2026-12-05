@@ -1,0 +1,64 @@
+# Changelog
+
+Die Aenderungen an der Mod. Der Stand des ModPack-Repos steht in
+[SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack); die vollstaendige
+Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
+
+## v1.0.0
+
+Die erste Fassung. Die Mod laeuft auf Client und Server und ist **eine** Mod, keine
+Plugin - sie hat auf beiden Seiten eine eigene Rolle.
+
+### Client
+
+* Prueft die installierten Mods, Resource Packs, Shader und Java-Agents gegen die
+  Allowlist des ModPack-Repos - nach Name, SHA-256 und Version, falls die Allowlist
+  eines davon nennt.
+* Entfernt alles, was nicht erlaubt ist, und startet das Spiel neu.
+* Laedt erlaubte Mods ueber ihre Adresse in einen Cache
+  (`<Spielverzeichnis>/secure-client-additions/cache/mod_cache/`) und legt sie von dort
+  in den `mods`-Ordner - so wie der offizielle NoRisk Launcher mit seinem `mod_cache`.
+* Schreibt die erzwungenen Config-Dateien aus `forced-configs/` und stellt die erlaubten
+  Dateien aus `files/` wieder her.
+* Zeigt den "Server Spielen"-Knopf im Hauptmenue.
+
+### Server
+
+* Erkennt die Mod beim Beitreten ueber das `hello`-Paket und entfernt Spieler, die sie
+  nicht installiert haben, nach `kickTimeoutSeconds`.
+* Schaltet die in `disabled-norisk-functions.json` genannten NoRisk-Module ab - mit dem
+  Payload der offiziellen [NoRisk Server API](https://docs.norisk.gg). Das ist der einzige
+  serverseitig gesteuerte Teil; der Client haelt keine eigene Liste.
+* Hat zwei Befehle: `/sc close [Spieler]` und `/sc info [Spieler]`.
+
+### Konfiguration
+
+* Die Mod liest ihre Konfiguration zur Laufzeit aus
+  `SC-ModPack/main/secure-client/`. Der Server hat keine eigene Konfigurationsdatei und
+  liest dieselben Dateien wie der Client.
+* Die Basis-URL ist ueberschreibbar per System-Property
+  `secureclientadditions.repoBaseUrl`, per Umgebungsvariable
+  `SECURECLIENTADDITIONS_REPO_BASE_URL` oder per Datei
+  `<gameDir>/secure-client-additions/repo-url.txt`.
+* Benutzernamen aus `allowed-usernames.json` sind von allen Pruefungen und Blockaden
+  ausgenommen.
+
+### Noch offen
+
+* Die 25 Mods des offiziellen Packs `norisk-prod` tragen ihre Adresse, aber noch keinen
+  `sha256` und keine `version`. Grund: beim Erzeugen der Allowlist waren die
+  Artifact-Hosts (`maven.norisk.gg`, `api.modrinth.com`) nicht erreichbar.
+  * **Ohne `sha256`** prueft der Client nur ID und Name einer Mod, nicht deren Inhalt.
+  * **Ohne `version`** vergleicht er die Version nicht.
+
+  Beides laesst sich auf einem Rechner mit Netz nachholen:
+
+  ```bash
+  python3 scripts/generate_allowlist.py
+  ```
+
+  Der Generator traegt die SHA-256 und die Version aus dem `fabric.mod.json` der JAR ein
+  und markiert letztere mit `"versionFromJar": true`. Der Checker verlangt diesen Vermerk
+  fuer jede gesetzte Version - eine Build-ID des offiziellen Launchers (`bAZQdGpg`,
+  `26.4.4986007-working+fabric.26.3`) gehoert **nicht** in das Feld `version`, weil der
+  Client sie mit der installierten Mod vergleichen und die Mod sonst loeschen wuerde.
