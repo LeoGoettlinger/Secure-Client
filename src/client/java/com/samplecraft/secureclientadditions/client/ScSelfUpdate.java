@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.List;
 import java.util.Optional;
 
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
@@ -13,6 +14,7 @@ import com.samplecraft.secureclientadditions.config.ScConfigService;
 import com.samplecraft.secureclientadditions.config.SelfUpdate;
 
 import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.client.Minecraft;
 
 /**
@@ -119,7 +121,21 @@ public final class ScSelfUpdate {
 	 */
 	private static Path ownJar() {
 		try {
-			Path own = FabricLoader.getInstance().getModFile(SelfUpdate.MOD_ID).getPath();
+			Optional<ModContainer> container = FabricLoader.getInstance().getModContainer(SelfUpdate.MOD_ID);
+
+			if (container.isEmpty()) {
+				SecureClientAdditions.LOGGER.warn("The mod is not known to the loader - it is not updated");
+				return null;
+			}
+
+			List<Path> roots = container.get().getRootPaths();
+
+			if (roots.isEmpty()) {
+				SecureClientAdditions.LOGGER.warn("The mod has no file - it is not updated");
+				return null;
+			}
+
+			Path own = roots.get(0);
 			Path mods = FabricLoader.getInstance().getGameDir().resolve("mods");
 
 			if (!own.startsWith(mods)) {
