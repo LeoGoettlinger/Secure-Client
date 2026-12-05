@@ -4,6 +4,21 @@ Die Aenderungen an der Mod. Der Stand des ModPack-Repos steht in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack); die vollstaendige
 Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
+## v1.1.0
+
+### Neu
+
+* **Die Mod aktualisiert sich selbst.** Named die Allowlist des ModPack-Repos die Mod selbst
+  mit einer anderen Version, holt der Client die neue Datei von der Adresse aus der Allowlist,
+  prueft sie gegen den SHA-256 und ersetzt die laufende JAR. Danach startet das Spiel neu.
+  Die Version aus der Allowlist gewinnt immer - der Administrator entscheidet, welche Version
+  die Spieler bekommen.
+  Aktualisiert wird nur eine Mod, die im `mods`-Ordner des Spiels liegt; eine Mod aus einer
+  Entwicklungsumgebung wird nie angefasst. Die erste Installation bleibt eine Handarbeit,
+  weil ein Client ohne die Mod das ModPack nicht lesen kann.
+* `ScResetter.fetch()` und `ScResetter.hash()` sind jetzt auch fuer das Selbst-Update
+  benutzbar.
+
 ## v1.0.0
 
 Die erste Fassung. Die Mod laeuft auf Client und Server und ist **eine** Mod, keine

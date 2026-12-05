@@ -224,6 +224,44 @@ Resource Packs und Shader kommen aus der Instanz dazu.
   eingetragen werden. **Resource Packs und Shader** sind davon nicht betroffen - die kann
   man frei ergaenzen.
 
+### Die Mod aktualisiert sich selbst
+
+Die Allowlist darf die **Mod selbst** benennen. Dann aktualisiert sich der Client von der
+Adresse aus der Allowlist:
+
+```json
+{
+  "id": "secureclientadditions",
+  "name": "Secure Client Additions",
+  "version": "1.1.0",
+  "sha256": "b58f218c73421ed3822a314fa32604ec0f0617e2df0ed5c7cec9c7b64a82e465",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.0/secure-client-additions-1.1.0.jar",
+  "target": "secure-client-additions-1.1.0.jar"
+}
+```
+
+So funktioniert es:
+
+* Die Mod liest ihren eigenen Eintrag und vergleicht die `version` mit der laufenden Version.
+  Sind sie gleich, passiert nichts. Sind sie verschieden, gewinnt die Version aus der
+  Allowlist - der Administrator entscheidet also, welche Version die Spieler bekommen.
+* Die Datei wird von der `url` (oder aus `files/`) geholt und gegen die `sha256` geprueft.
+  Passt der Hash nicht, wird sie **nicht** installiert.
+* Die neue Datei ersetzt die JAR der laufenden Mod, danach startet das Spiel neu. Die neue
+  Version wird beim nächsten Start verwendet.
+* Aktualisiert wird nur eine Mod, die im `mods`-Ordner des Spiels liegt. Eine Mod aus einer
+  Entwicklungsumgebung wird nie angefasst.
+* Ist die JAR gesperrt (Windows), wird die alte zuerst geloescht. Das Spiel liest die JAR nur
+  beim Start, deshalb ist das unproblematisch.
+
+**Wichtig:** Ein Client ohne die Mod kann das ModPack nicht lesen und die Mod deshalb nicht
+selbst nachladen. Die **erste** Installation bleibt immer eine Handarbeit - danach laeuft
+alles ueber die Allowlist.
+
+Damit die Aktualisierung funktioniert, muss die `version` in der Allowlist die echte Version
+der Mod sein (sie steht im `fabric.mod.json` der JAR). Eine Build-ID des Launchers waere
+falsch - sie wuerde einen Update ausloesen, der nichts aendert.
+
 ### Regeln der Allowlist
 
 * **Jedes Feld ist optional.** Ein Eintrag darf nur aus `name` bestehen.

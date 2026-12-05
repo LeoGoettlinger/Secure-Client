@@ -188,6 +188,10 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 
 		ScConfig.Data config = ScConfigService.get().config();
 
+		// The mod pack can name another version of this mod. The update happens once and
+		// concerns the mod itself, not the player - it is done before every other check.
+		ScSelfUpdate.check(config, client);
+
 		String username = client.getGameProfile().name();
 
 		if (config.isAllowedUsername(username)) {
