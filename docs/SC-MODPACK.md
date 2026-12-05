@@ -68,6 +68,19 @@ https://raw.githubusercontent.com/LeoGoettlinger/Secure-Client/main/docs/sc-modp
    Nur eine installierte Instanz liefert Dateien, die es nirgends sonst gibt (Resource Packs
    und Shader). Nur in diesem Fall kopiert das Skript sie nach `secure-client/files/`.
 
+   ### Resource Packs und Shader
+
+   Das offizielle NoRisk-Pack `norisk-prod` besteht **ausschließlich aus Mods** - es enthält
+   weder Resource Packs noch Shader. Das ist keine Lücke des Skripts, sondern so beim
+   offiziellen Launcher: Resource Packs und Shader liegen dort pro Instanz in den Ordnern
+   `resourcepacks/` und `shaderpacks/` und gehören zum Benutzer, nicht zum Pack.
+
+   Wer beides erfassen will, braucht eine installierte NoRisk-Instanz:
+   ```bash
+   python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
+   ```
+   Nur dann legt das Skript Dateien unter `secure-client/files/` ab.
+
    Das offizielle Pack `norisk-prod` enthält **keine** Resource Packs und **keine** Shader.
    Es liefert nur Mods. Resource Packs und Shader wären nur mit einer installierten
    NoRisk-Instanz erfassbar.

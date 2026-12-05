@@ -24,10 +24,17 @@ Die Mod laedt die Dateien ueber HTTP von `main` dieses Repos. Aenderungen wirken
 naechsten Start des Clients (Cache: `<gameDir>/secure-client-additions/cache/`).
 
 **Der Client laedt sich die Dateien, die er braucht, bei jedem Start neu herunter.** Die
-erlaubten Mods, Resource Packs und Shader stehen unter `secure-client/files/` und werden
-mit ihrer SHA-256 in der Allowlist geprueft. Fehlt eine Datei oder hat sie einen anderen
-Hash, laedt der Client sie neu und startet das Spiel neu, damit die neue Version verwendet
-wird. Damit ist dieses Repo immer die Quelle der Wahrheit - auch fuer die Dateien selbst.
+erlaubten Mods, Resource Packs und Shader stehen in der Allowlist mit ihrer SHA-256 und
+werden damit geprueft. Fehlt eine Datei oder hat sie einen anderen Hash, laedt der Client
+sie neu und startet das Spiel neu, damit die neue Version verwendet wird. Damit ist dieses
+Repo immer die Quelle der Wahrheit - auch fuer die Dateien selbst.
+
+Die Mods des offiziellen NoRisk-Packs stehen dabei **nicht** als Dateien in diesem Repo,
+sondern mit ihrer **Adresse** in der Allowlist. Der Client laedt sie in seinen Cache
+(`<gameDir>/secure-client-additions/cache/mod_cache/`) und legt sie von dort in den
+`mods`-Ordner - so wie der offizielle NoRisk Launcher es mit seinem `mod_cache` macht.
+Nur Dateien, die es nirgends anders gibt, liegen unter `secure-client/files/`. Siehe
+Abschnitt 8.
 
 ---
 
