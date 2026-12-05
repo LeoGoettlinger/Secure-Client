@@ -122,8 +122,9 @@ class ScModPackTest {
 		assertTrue(config.isAllowedUsername("sample_craft"));
 
 		// The allow list of the mod pack: the 25 mods of the official production pack
-		// for Minecraft 26.3 with Fabric.
-		assertEquals(25, config.allowedMods().size());
+		// for Minecraft 26.3 with Fabric - and the mod itself, which updates itself
+		// from the mod pack.
+		assertEquals(26, config.allowedMods().size());
 		assertTrue(config.allowedResourcePacks().isEmpty());
 		assertTrue(config.allowedShaders().isEmpty());
 		assertTrue(config.allowedAgents().isEmpty());
@@ -142,8 +143,12 @@ class ScModPackTest {
 		assertTrue(ids.contains("nrc-client"));
 		assertTrue(ids.contains("nrc-abstraction"));
 		assertTrue(ids.contains("sodium"));
-		assertEquals(25, ids.size());
-		assertEquals(25, ids.stream().distinct().count());
+
+		// The mod itself is on the list as well - it updates itself from the mod pack.
+		assertTrue(ids.contains("secureclientadditions"));
+
+		assertEquals(26, ids.size());
+		assertEquals(26, ids.stream().distinct().count());
 
 		for (ScConfig.AllowedEntry entry : config.allowedMods()) {
 			assertFalse(entry.id().isBlank());
