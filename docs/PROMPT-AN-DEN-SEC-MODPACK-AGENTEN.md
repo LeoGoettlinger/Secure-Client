@@ -1,0 +1,179 @@
+# Anweisung an den Agenten im SC-ModPack-Repo
+
+Stand: 2026-12-05. Du arbeitest im Repo
+[SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack). Dein Stand ist
+`arena/d9c41493-sc-modpack` (Commit `1536e56`), und er ist bereits über **PR #6** in
+`main` gelandet (Merge-Commit `03e693d`). `main` ist damit live, und die Mod liest ihre
+Konfiguration von dort.
+
+Es gibt **zwei Änderungen**, die du übernehmen musst. Beide stammen aus dem Mod-Repo
+[Secure-Client](https://github.com/LeoGoettlinger/Secure-Client), dessen `main` den
+Stand `cc63552` hat.
+
+---
+
+## 1. Der Generator muss Resource Packs und Shader richtig behandeln
+
+Beim Allowlisten einer installierten Instanz sind zwei Fehler aufgefallen. Beide sind
+gefunden und gefixt worden, mit einer Testinstanz geprüft (Mod + Resource Pack + Shader).
+
+### Fehler 1: Die Version war nicht als `versionFromJar` markiert
+
+`scan_mods()` liest die Version korrekt aus dem `fabric.mod.json` der JAR, hat sie aber
+nicht markiert. Der Checker verlangt den Vermerk für jede gesetzte Version und hat sie
+deshalb als Verletzung gemeldet:
+
+```
+FEHL  Allowlist-Version stammt nicht aus dem JAR: mods/sodium (0.6.0+mc26.3)
+```
+
+**Fix** in `scripts/generate_allowlist.py`, in der Funktion `scan_mods()`:
+
+```python
+        entries.append(
+            {
+                "id": mod_id,
+                "name": name,
+                "version": version,
+                "sha256": sha256_of(jar),
+                "file": f"files/mods/{jar.name}",
+                "target": jar.name,
+                # Die Version stammt aus dem fabric.mod.json des JARs. Das wird
+                # vermerkt, damit der Checker sieht, dass sie nicht aus dem
+                # offiziellen Pack uebernommen wurde.
+                **({"versionFromJar": True} if version else {}),
+            }
+        )
+```
+
+### Fehler 2: Resource Packs und Shader wurden nicht kopiert
+
+Die Allowlist bekam die Eintraege, aber die Dateien wurden nicht nach `files/` kopiert.
+Die Quelle wurde nur fuer die Mods gefuellt, deshalb fand `copy_files()` fuer die
+Resource Packs und Shader nichts. Zwei Folgen: der Checker meldete die fehlenden Dateien,
+und der Client haette die Packs nicht wiederherstellen koennen.
+
+**Fix** in `scripts/generate_allowlist.py`, in `main()`:
+
+```python
+    resource_packs: list[dict] = []
+    shaders: list[dict] = []
+    sources: dict[str, Path] = {}
+    pack_sources: dict[str, Path] = {}
+    shader_sources: dict[str, Path] = {}
+```
+
+```python
+        print(f"Resource Packs aus {resource_packs_folder}:")
+        resource_packs = scan_folder(resource_packs_folder, "resourcepacks")
+
+        for entry in resource_packs:
+            pack_sources[entry["target"]] = resource_packs_folder / entry["target"]
+
+        print(f"Shader aus {shaders_folder}:")
+        shaders = scan_folder(shaders_folder, "shaderpacks")
+
+        for entry in shaders:
+            shader_sources[entry["target"]] = shaders_folder / entry["target"]
+```
+
+und beim Kopieren:
+
+```python
+        copy_files(mods, sources, files_root, "mods")
+        copy_files(resource_packs, pack_sources, files_root, "resourcepacks")
+        copy_files(shaders, shader_sources, files_root, "shaderpacks")
+```
+
+---
+
+## 2. Die `Prompt.md` ist weitergegangen
+
+Die Spezifikation hat drei neue Abschnitte bekommen:
+
+* **„Die Allowlist erzeugen"** — die beiden Wege des Generators (offizielles Pack und
+  installierte Instanz), was in welchem Ordner landet und warum das offizielle Pack
+  keine Resource Packs und keine Shader enthaelt.
+* **„Was der Checker verlangt"** — der `versionFromJar`-Vermerk, die Existenz jeder
+  `file`-Datei und die Regel, dass die Allowlist genau den Mods der Tabelle
+  *Die Mods des offiziellen Produktionspacks* entsprechen muss.
+* Der Abschnitt zu `allowed-usernames.json` sagt jetzt genau, was die Ausnahme abdeckt:
+  alle Pruefungen und Blockaden, aber nicht `/sc close`, nicht die erzwungenen
+  Config-Dateien und nicht das Wiederherstellen der erlaubten Dateien.
+
+Die neue `Prompt.md` holst du dir aus dem Mod-Repo. Sie ist **byteweise** die, die der
+Checker im Mod-Repo sieht:
+
+```bash
+curl -sfL "https://api.github.com/repos/LeoGoettlinger/Secure-Client/contents/Prompt.md?ref=main" -o /tmp/prompt.json
+python3 -c "
+import json, base64
+data = json.load(open('/tmp/prompt.json'))
+open('Prompt.md', 'wb').write(base64.b64decode(data['content']))"
+```
+
+Die beiden Skripte liegen dort ebenfalls. Zieh sie am besten alle drei aus dem Mod-Repo,
+dann sind sie garantiert gleich:
+
+```bash
+for SCRIPT in check_prompt generate_allowlist; do
+  curl -sfL "https://api.github.com/repos/LeoGoettlinger/Secure-Client/contents/scripts/${SCRIPT}.py?ref=main" -o "/tmp/${SCRIPT}.json"
+  python3 -c "
+import json, base64, sys
+name = sys.argv[1]
+data = json.load(open('/tmp/' + name + '.json'))
+open('scripts/' + name + '.py', 'wb').write(base64.b64decode(data['content']))" "${SCRIPT}"
+done
+```
+
+> `raw.githubusercontent.com` ist in manchen Netzen gesperrt - der Weg über die API geht
+> immer. Zuerst prüfen, ob `curl` bei dir durchkommt, sonst die API nehmen.
+
+---
+
+## 3. Was du **nicht** änderst
+
+* `secure-client/allowlist.json` bleibt, wie sie ist: **25** Mods des offiziellen Packs
+  `norisk-prod` (26.3/Fabric), alle mit `url`, ohne `version` und ohne `sha256`.
+* `secure-client/main.json` bleibt mit `server.address = play.samplecraft.net`.
+* `secure-client/disabled-norisk-functions.json` bleibt leer — die Module werden
+  serverseitig abgeschaltet.
+* `secure-client/files/` bleibt leer — das offizielle Pack besteht nur aus Mods.
+* `scripts/check_prompt.py` ist bereits identisch mit dem des Mod-Repos.
+
+## 4. Was du **nicht** tust
+
+* **Keine Build-ID in `version`.** Die Spalte `Build` der Tabelle in der `Prompt.md` ist
+  die Build-ID des offiziellen Launchers, nicht die Version der Mod. Der Client vergleicht
+  `version` mit dem `fabric.mod.json` der installierten Mod — eine Build-ID wuerde als
+  Verletzung gelten und die Mod loeschen. Lieber `version: ""` oder die echte Version aus
+  dem JAR mit `"versionFromJar": true`.
+* **Keine eigene Mod in die Allowlist, die nicht in der Tabelle steht.** Resource Packs
+  und Shader darfst du frei ergaenzen, eigene Mods nicht — der Checker vergleicht die
+  Allowlist mit der Tabelle *Die Mods des offiziellen Produktionspacks*.
+* **Keine JARs der offiziellen Mods ins Repo legen.** Das offizielle Pack nennt nur
+  Adressen; die Allowlist traegt die `url`. Nur Resource Packs und Shader aus einer
+  installierten Instanz kommen als Datei nach `files/`.
+
+---
+
+## 5. So pruefst du
+
+```bash
+# 1. Die Konfiguration muss passen
+python3 scripts/check_prompt.py secure-client --strict
+#    muss mit "Fehler: 0" enden
+
+# 2. Der Generator muss eine ganze Instanz verarbeiten koennen
+#    (mit einer echten Instanz als Argument, sonst gibt es nichts zu sehen)
+python3 scripts/generate_allowlist.py /pfad/zu/deiner/Instanz
+#    Erwartet: Mods, Resource Packs und Shader in der Allowlist,
+#    die Dateien unter files/, und der Checker meldet weiterhin "Fehler: 0"
+```
+
+Wenn der Generator bei dir ohne Netz laeuft, ueberspringt er die nicht erreichbaren
+Adressen und macht mit den anderen weiter. Das dauert ein paar Minuten, weil je Adresse
+erst das Zeitlimit ablaeuft.
+
+**Wenn `Fehler: 0` nicht steht, schick die Ausgabe des Checkers mit** — dann schaue ich
+mir das an.
