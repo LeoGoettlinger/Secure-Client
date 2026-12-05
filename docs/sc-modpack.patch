@@ -935,10 +935,10 @@ index 0000000..1b2a940
 +    sys.exit(main())
 diff --git a/scripts/generate_allowlist.py b/scripts/generate_allowlist.py
 new file mode 100644
-index 0000000..2a2a8a3
+index 0000000..e8aa453
 --- /dev/null
 +++ b/scripts/generate_allowlist.py
-@@ -0,0 +1,615 @@
+@@ -0,0 +1,626 @@
 +#!/usr/bin/env python3
 +"""Erzeugt die Allowlist des Secure Client Additions.
 +
@@ -1113,8 +1113,12 @@ index 0000000..2a2a8a3
 +        raise SystemExit(f"Konnte {url} nicht laden: {error}") from error
 +
 +
-+def download(url: str, destination: Path, retries: int = 3) -> Path:
-+    """Laedt eine Datei herunter und legt sie unter ``destination`` ab."""
++def download(url: str, destination: Path, retries: int = 3) -> Path | None:
++    """Laedt eine Datei herunter und legt sie unter ``destination`` ab.
++
++    Gibt ``None`` zurueck, wenn die Datei nicht erreichbar ist. Ein einzelner
++    nicht erreichbarer Host darf die ganze Allowlist nicht verhindern - der
++    Eintrag bekommt dann nur die Adresse und keinen Hash."""
 +
 +    destination.parent.mkdir(parents=True, exist_ok=True)
 +    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -1131,7 +1135,10 @@ index 0000000..2a2a8a3
 +            error = problem
 +            time.sleep(2 * (attempt + 1))
 +
-+    raise SystemExit(f"Download fehlgeschlagen: {url} ({error})")
++    print(f"  nicht erreichbar (ohne Hash in der Allowlist): {url} ({error})",
++          file=sys.stderr)
++
++    return None
 +
 +
 +def maven_url(repository: str, group_id: str, artifact_id: str, version: str, filename: str) -> str:
@@ -1405,7 +1412,11 @@ index 0000000..2a2a8a3
 +                entries.append(entry_without_jar(item))
 +                continue
 +
-+            download(item["url"], jar)
++            if download(item["url"], jar) is None:
++                # Die Datei war nicht erreichbar. Der Eintrag bekommt nur die
++                # Adresse - ohne Hash prueft der Client den Download nicht.
++                entries.append(entry_without_jar(item))
++                continue
 +
 +        entries.append(entry_for(jar, filename, item["id"], item["url"]))
 +        sources[filename] = jar
