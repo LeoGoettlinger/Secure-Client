@@ -9,10 +9,10 @@ index 0000000..f5d1254
 +.cache/
 diff --git a/Prompt.md b/Prompt.md
 new file mode 100644
-index 0000000..e31401a
+index 0000000..387b34f
 --- /dev/null
 +++ b/Prompt.md
-@@ -0,0 +1,610 @@
+@@ -0,0 +1,629 @@
 +# Prompt fuer den Agenten im SC-ModPack-Repo
 +
 +Dieses Dokument ist die **vollstaendige Spezifikation** fuer das Repo
@@ -202,8 +202,20 @@ index 0000000..e31401a
 +  Der Vergleich ist case-insensitiv. Bei Mods kann alternativ `id` (die Mod-ID) benutzt werden.
 +* **`id`** - die Fabric-Mod-ID, z. B. `sodium`. Wird ebenfalls case-insensitiv verglichen.
 +  Damit ist der Eintrag unabhaengig vom Anzeigenamen stabil.
++* **`modId`** - die Fabric-Mod-ID der JAR, falls sie von der ID des offiziellen Packs
++  abweicht. Das offizielle Pack nennt die Voice-Chat-Mod `simple-voice-chat`, die Mod
++  selbst heisst `voicechat`. Trägt der Generator beide, wird `modId` gesetzt - der Client
++  vergleicht dann beide.
 +* **`version`** - die Version der Mod. Wird nur geprueft, wenn sie angegeben ist.
 +  Bei Resource Packs und Shadern ist sie optional.
++  **Wichtig: die Version muss aus dem `fabric.mod.json` der JAR stammen**, denn der Client
++  vergleicht sie mit der Version der installierten Mod. Eine Build-ID aus dem offiziellen
++  Pack (`bAZQdGpg`, `26.4.4986007-working+fabric.26.3`) steht dort nicht - die Mod
++  wuerde als Verletzung gelten und **geloescht** werden. Lieber keine Version angeben
++  als eine falsche. `scripts/generate_allowlist.py` traegt nur eine Version ein, die
++  wirklich aus dem JAR gelesen wurde, und markiert das mit `versionFromJar`.
++* **`versionFromJar`** - `true`, wenn `version` aus dem `fabric.mod.json` gelesen wurde.
++  Der Checker verlangt diesen Vermerk fuer jede gesetzte Version.
 +* **`sha256`** - der SHA-256 der Datei. Wird nur geprueft, wenn er angegeben ist.
 +  **Ohne `sha256` wird nur der Name geprueft.**
 +* **`url`** - die Adresse, von der die Datei geladen wird. Sie hat Vorrang vor `file`.
@@ -267,6 +279,13 @@ index 0000000..e31401a
 +Die IDs und Anzeigenamen sind die aus dem offiziellen Pack. Die Spalte `Build` ist die
 +Version, die der offizielle Launcher fuer diese Minecraft-Version benutzt. Bei den Mods von
 +Modrinth ist das die Modrinth-Version-ID.
++
++**Die Spalte `Build` gehoert NICHT in das Feld `version` der Allowlist.** Sie ist die
++Build-ID des offiziellen Launchers, nicht die Version der Mod. Der Client vergleicht
++`version` mit der Version aus dem `fabric.mod.json` der installierten Mod - dort steht
++etwa `0.6.0+mc1.21.8`, nicht `bAZQdGpg`. Eine solche Angabe wuerde als Verletzung gelten
++und die Mod loeschen. In der Allowlist gehoert darum entweder **keine** Version hinein
++(dann prueft der Client nichts) oder die Version, die wirklich aus dem JAR gelesen wurde.
 +
 +`scripts/generate_allowlist.py` loest genau diese Liste auf und laedt die JARs dazu, sodass
 +in der Allowlist auch `version`, `sha256` und `url` stehen. Die **Adressen** der Mods stehen
@@ -741,10 +760,10 @@ index 06a30dc..a25be34 100644
 +* Fabric: <https://fabricmc.net/develop/>
 diff --git a/scripts/check_prompt.py b/scripts/check_prompt.py
 new file mode 100644
-index 0000000..1b2a940
+index 0000000..a055e92
 --- /dev/null
 +++ b/scripts/check_prompt.py
-@@ -0,0 +1,195 @@
+@@ -0,0 +1,213 @@
 +#!/usr/bin/env python3
 +"""Prueft, ob die Prompt.md und die ausgelieferten Dateien zusammenpassen.
 +
@@ -873,6 +892,24 @@ index 0000000..1b2a940
 +                check((modpack / entry["file"]).is_file(),
 +                      f"Allowlist-Datei vorhanden: {entry['file']}")
 +
++            # Die Version wird mit der Version der installierten Mod verglichen.
++            # Der Client liest sie aus dem fabric.mod.json des JARs. Eine Build-ID
++            # aus dem offiziellen Pack steht dort nicht - die Mod wuerde als
++            # Verletzung gelten und geloescht werden.
++            #
++            # Erlaubt sind deshalb nur:
++            #   - eine leere Version (dann prueft der Client nichts)
++            #   - eine Version, die aus dem JAR gelesen wurde
++            # Der Generator traegt sie als "versionFromJar" ein, damit der
++            # Unterschied sichtbar bleibt.
++            version = entry.get("version") or ""
++
++            if version and not entry.get("versionFromJar"):
++                check(False,
++                      f"Allowlist-Version stammt nicht aus dem JAR: {kind}/{name} ({version}) "
++                      f"- die Version muss aus dem fabric.mod.json kommen, sonst wird die "
++                      f"Mod als Verletzung geloescht")
++
 +    # 4. the administrator
 +    check("Sample_Craft" in usernames.get("usernames", []), "Sample_Craft ist ausgenommen")
 +    check("Sample_Craft" in prompt, "Sample_Craft ist dokumentiert")
@@ -942,10 +979,10 @@ index 0000000..1b2a940
 +    sys.exit(main())
 diff --git a/scripts/generate_allowlist.py b/scripts/generate_allowlist.py
 new file mode 100644
-index 0000000..e8aa453
+index 0000000..265590d
 --- /dev/null
 +++ b/scripts/generate_allowlist.py
-@@ -0,0 +1,626 @@
+@@ -0,0 +1,653 @@
 +#!/usr/bin/env python3
 +"""Erzeugt die Allowlist des Secure Client Additions.
 +
@@ -1007,6 +1044,7 @@ index 0000000..e8aa453
 +import base64
 +import hashlib
 +import json
++import re
 +import shutil
 +import sys
 +import time
@@ -1253,12 +1291,22 @@ index 0000000..e8aa453
 +
 +    Ist eine Adresse bekannt, steht sie im Eintrag und die JAR wird nicht im
 +    ModPack abgelegt. Der Client laedt sie dann selbst von dort, so wie der
-+    offizielle Launcher es mit seinem Mod-Cache macht."""
++    offizielle Launcher es mit seinem Mod-Cache macht.
++
++    Die Version kommt **ausschliesslich** aus dem ``fabric.mod.json`` des JARs.
++    Der Client vergleicht sie mit der Version der installierten Mod - eine
++    Build-ID aus dem offiziellen Pack (``bAZQdGpg``) steht dort nicht und wuerde
++    als Verletzung gelten. Darum wird hier nichts eingesetzt, was nicht im JAR
++    steht."""
 +
 +    metadata = read_mod_metadata(jar) or {}
 +    fabric_id = str(metadata.get("id") or "").strip()
 +    name = str(metadata.get("name") or metadata.get("id") or fallback_id).strip()
 +    version = str(metadata.get("version") or "").strip()
++
++    if version and not looks_like_a_version(version):
++        print(f"  Warnung: die Version {version!r} der Mod {fallback_id} ist keine "
++              f"gewoehnliche Versionsangabe - bitte pruefen", file=sys.stderr)
 +
 +    entry = {
 +        "id": fallback_id,
@@ -1267,6 +1315,12 @@ index 0000000..e8aa453
 +        "sha256": sha256_of(jar),
 +        "target": filename,
 +    }
++
++    # Die Version stammt aus dem fabric.mod.json des JARs. Das wird vermerkt,
++    # damit der Checker sieht, dass sie nicht aus dem offiziellen Pack
++    # uebernommen wurde - dort steht eine Build-ID, die der Client nicht kennt.
++    if version:
++        entry["versionFromJar"] = True
 +
 +    # Die Pack-ID und die Fabric-Mod-ID koennen verschieden sein - die Pack nennt
 +    # die Voice-Chat-Mod "simple-voice-chat", die Mod selbst "voicechat".
@@ -1279,6 +1333,16 @@ index 0000000..e8aa453
 +        entry["file"] = f"files/mods/{filename}"
 +
 +    return entry
++
++
++def looks_like_a_version(value: str) -> bool:
++    """Ob eine Angabe wie eine Version aussieht.
++
++    Die Version einer Mod steht in ``fabric.mod.json`` und sieht aus wie
++    ``0.6.0+mc1.21.8`` oder ``26.4.4986007``. Eine Build-ID aus dem offiziellen
++    Pack (``bAZQdGpg``) sieht anders aus."""
++
++    return bool(re.match(r"^\d", value))
 +
 +
 +def entry_without_jar(item: dict) -> dict:

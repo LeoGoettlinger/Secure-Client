@@ -126,6 +126,24 @@ def main() -> int:
                 check((modpack / entry["file"]).is_file(),
                       f"Allowlist-Datei vorhanden: {entry['file']}")
 
+            # Die Version wird mit der Version der installierten Mod verglichen.
+            # Der Client liest sie aus dem fabric.mod.json des JARs. Eine Build-ID
+            # aus dem offiziellen Pack steht dort nicht - die Mod wuerde als
+            # Verletzung gelten und geloescht werden.
+            #
+            # Erlaubt sind deshalb nur:
+            #   - eine leere Version (dann prueft der Client nichts)
+            #   - eine Version, die aus dem JAR gelesen wurde
+            # Der Generator traegt sie als "versionFromJar" ein, damit der
+            # Unterschied sichtbar bleibt.
+            version = entry.get("version") or ""
+
+            if version and not entry.get("versionFromJar"):
+                check(False,
+                      f"Allowlist-Version stammt nicht aus dem JAR: {kind}/{name} ({version}) "
+                      f"- die Version muss aus dem fabric.mod.json kommen, sonst wird die "
+                      f"Mod als Verletzung geloescht")
+
     # 4. the administrator
     check("Sample_Craft" in usernames.get("usernames", []), "Sample_Craft ist ausgenommen")
     check("Sample_Craft" in prompt, "Sample_Craft ist dokumentiert")

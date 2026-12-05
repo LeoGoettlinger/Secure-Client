@@ -187,8 +187,20 @@ Alle Pfade sind **relativ** zu `secure-client/`.
   Der Vergleich ist case-insensitiv. Bei Mods kann alternativ `id` (die Mod-ID) benutzt werden.
 * **`id`** - die Fabric-Mod-ID, z. B. `sodium`. Wird ebenfalls case-insensitiv verglichen.
   Damit ist der Eintrag unabhaengig vom Anzeigenamen stabil.
+* **`modId`** - die Fabric-Mod-ID der JAR, falls sie von der ID des offiziellen Packs
+  abweicht. Das offizielle Pack nennt die Voice-Chat-Mod `simple-voice-chat`, die Mod
+  selbst heisst `voicechat`. Trägt der Generator beide, wird `modId` gesetzt - der Client
+  vergleicht dann beide.
 * **`version`** - die Version der Mod. Wird nur geprueft, wenn sie angegeben ist.
   Bei Resource Packs und Shadern ist sie optional.
+  **Wichtig: die Version muss aus dem `fabric.mod.json` der JAR stammen**, denn der Client
+  vergleicht sie mit der Version der installierten Mod. Eine Build-ID aus dem offiziellen
+  Pack (`bAZQdGpg`, `26.4.4986007-working+fabric.26.3`) steht dort nicht - die Mod
+  wuerde als Verletzung gelten und **geloescht** werden. Lieber keine Version angeben
+  als eine falsche. `scripts/generate_allowlist.py` traegt nur eine Version ein, die
+  wirklich aus dem JAR gelesen wurde, und markiert das mit `versionFromJar`.
+* **`versionFromJar`** - `true`, wenn `version` aus dem `fabric.mod.json` gelesen wurde.
+  Der Checker verlangt diesen Vermerk fuer jede gesetzte Version.
 * **`sha256`** - der SHA-256 der Datei. Wird nur geprueft, wenn er angegeben ist.
   **Ohne `sha256` wird nur der Name geprueft.**
 * **`url`** - die Adresse, von der die Datei geladen wird. Sie hat Vorrang vor `file`.
@@ -252,6 +264,13 @@ Minecraft 1.7.10 bis 1.12.2 - fuer 26.3 sind sie nicht relevant.
 Die IDs und Anzeigenamen sind die aus dem offiziellen Pack. Die Spalte `Build` ist die
 Version, die der offizielle Launcher fuer diese Minecraft-Version benutzt. Bei den Mods von
 Modrinth ist das die Modrinth-Version-ID.
+
+**Die Spalte `Build` gehoert NICHT in das Feld `version` der Allowlist.** Sie ist die
+Build-ID des offiziellen Launchers, nicht die Version der Mod. Der Client vergleicht
+`version` mit der Version aus dem `fabric.mod.json` der installierten Mod - dort steht
+etwa `0.6.0+mc1.21.8`, nicht `bAZQdGpg`. Eine solche Angabe wuerde als Verletzung gelten
+und die Mod loeschen. In der Allowlist gehoert darum entweder **keine** Version hinein
+(dann prueft der Client nichts) oder die Version, die wirklich aus dem JAR gelesen wurde.
 
 `scripts/generate_allowlist.py` loest genau diese Liste auf und laedt die JARs dazu, sodass
 in der Allowlist auch `version`, `sha256` und `url` stehen. Die **Adressen** der Mods stehen
