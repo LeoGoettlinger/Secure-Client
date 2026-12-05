@@ -9,10 +9,10 @@ index 0000000..f5d1254
 +.cache/
 diff --git a/Prompt.md b/Prompt.md
 new file mode 100644
-index 0000000..886fc6b
+index 0000000..4ab021e
 --- /dev/null
 +++ b/Prompt.md
-@@ -0,0 +1,648 @@
+@@ -0,0 +1,687 @@
 +# Prompt fuer den Agenten im SC-ModPack-Repo
 +
 +Dieses Dokument ist die **vollstaendige Spezifikation** fuer das Repo
@@ -199,6 +199,45 @@ index 0000000..886fc6b
 +  "restoreMissingFiles": true
 +}
 +```
++
++### Die Allowlist erzeugen
++
++`scripts/generate_allowlist.py` hat zwei Wege:
++
++```bash
++# 1. Das offizielle NoRisk-Pack: nur die Mods, jede mit ihrer Adresse
++python3 scripts/generate_allowlist.py
++
++# 2. Eine installierte Instanz: Mods, Resource Packs und Shader
++python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
++```
++
++**Weg 1 - das offizielle Pack.** Das Pack `norisk-prod` besteht **ausschliesslich aus Mods**.
++Es enthaelt keine Resource Packs und keine Shader. Beim offiziellen Launcher liegen die
++beiden pro Instanz in `resourcepacks/` und `shaderpacks/` und gehoeren dem Benutzer, nicht
++dem Pack. Der Generator loest fuer jede Mod die Download-Adresse auf und schreibt sie in die
++Allowlist; die JARs bleiben im Cache und werden **nicht** ins Repo gelegt.
++
++**Weg 2 - eine installierte Instanz.** Der Generator liest `mods/`, `resourcepacks/` und
++`shaderpacks/` der Instanz. Resource Packs und Shader gibt es nirgends sonst, deshalb legt er
++sie unter `secure-client/files/` ab und die Allowlist verweist mit `file` darauf. Die Mods
++bekommen ihre ID, ihren Namen und ihre Version aus dem `fabric.mod.json` der JAR und ihren
++SHA-256 aus der Datei.
++
++Beide Wege kann man mischen: die Mods des offiziellen Packs behalten ihre Adresse, eigene
++Resource Packs und Shader kommen aus der Instanz dazu.
++
++### Was der Checker verlangt
++
++* Jede gesetzte `version` einer Mod muss aus dem `fabric.mod.json` stammen und ist dann mit
++  `"versionFromJar": true` markiert. Eine Build-ID des offiziellen Launchers gehoert **nicht**
++  in das Feld `version`.
++* Jeder Eintrag mit `file` verweist auf eine Datei, die wirklich im ModPack liegt. Fehlt sie,
++  meldet der Checker einen Fehler.
++* Die Mods in der Allowlist muessen genau den Mods entsprechen, die in der Tabelle
++  *Die Mods des offiziellen Produktionspacks* stehen. **Eigene Mods** muessen dort also
++  eingetragen werden. **Resource Packs und Shader** sind davon nicht betroffen - die kann
++  man frei ergaenzen.
 +
 +### Regeln der Allowlist
 +
@@ -1058,10 +1097,10 @@ index 0000000..994b586
 +    sys.exit(main())
 diff --git a/scripts/generate_allowlist.py b/scripts/generate_allowlist.py
 new file mode 100644
-index 0000000..265590d
+index 0000000..fb0ea52
 --- /dev/null
 +++ b/scripts/generate_allowlist.py
-@@ -0,0 +1,653 @@
+@@ -0,0 +1,665 @@
 +#!/usr/bin/env python3
 +"""Erzeugt die Allowlist des Secure Client Additions.
 +
@@ -1475,6 +1514,10 @@ index 0000000..265590d
 +                "sha256": sha256_of(jar),
 +                "file": f"files/mods/{jar.name}",
 +                "target": jar.name,
++                # Die Version stammt aus dem fabric.mod.json des JARs. Das wird
++                # vermerkt, damit der Checker sieht, dass sie nicht aus dem
++                # offiziellen Pack uebernommen wurde.
++                **({"versionFromJar": True} if version else {}),
 +            }
 +        )
 +
@@ -1623,6 +1666,8 @@ index 0000000..265590d
 +    resource_packs: list[dict] = []
 +    shaders: list[dict] = []
 +    sources: dict[str, Path] = {}
++    pack_sources: dict[str, Path] = {}
++    shader_sources: dict[str, Path] = {}
 +
 +    if args.instance:
 +        instance = args.instance.expanduser()
@@ -1639,8 +1684,14 @@ index 0000000..265590d
 +        print(f"Resource Packs aus {resource_packs_folder}:")
 +        resource_packs = scan_folder(resource_packs_folder, "resourcepacks")
 +
++        for entry in resource_packs:
++            pack_sources[entry["target"]] = resource_packs_folder / entry["target"]
++
 +        print(f"Shader aus {shaders_folder}:")
 +        shaders = scan_folder(shaders_folder, "shaderpacks")
++
++        for entry in shaders:
++            shader_sources[entry["target"]] = shaders_folder / entry["target"]
 +    else:
 +        print(f"Mods aus dem offiziellen Pack '{args.pack}' "
 +              f"({args.minecraft}/{args.loader}):")
@@ -1703,8 +1754,8 @@ index 0000000..265590d
 +        # Allowlist verweist dann auf die Datei. Aus dem offiziellen Pack
 +        # kommt stattdessen die Adresse der JAR, dort wird nichts abgelegt.
 +        copy_files(mods, sources, files_root, "mods")
-+        copy_files(resource_packs, sources, files_root, "resourcepacks")
-+        copy_files(shaders, sources, files_root, "shaderpacks")
++        copy_files(resource_packs, pack_sources, files_root, "resourcepacks")
++        copy_files(shaders, shader_sources, files_root, "shaderpacks")
 +
 +        print(f"Dateien nach {files_root} kopiert")
 +    elif not args.instance:

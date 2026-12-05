@@ -411,6 +411,10 @@ def scan_mods(folder: Path) -> list[dict]:
                 "sha256": sha256_of(jar),
                 "file": f"files/mods/{jar.name}",
                 "target": jar.name,
+                # Die Version stammt aus dem fabric.mod.json des JARs. Das wird
+                # vermerkt, damit der Checker sieht, dass sie nicht aus dem
+                # offiziellen Pack uebernommen wurde.
+                **({"versionFromJar": True} if version else {}),
             }
         )
 
@@ -559,6 +563,8 @@ def main() -> int:
     resource_packs: list[dict] = []
     shaders: list[dict] = []
     sources: dict[str, Path] = {}
+    pack_sources: dict[str, Path] = {}
+    shader_sources: dict[str, Path] = {}
 
     if args.instance:
         instance = args.instance.expanduser()
@@ -575,8 +581,14 @@ def main() -> int:
         print(f"Resource Packs aus {resource_packs_folder}:")
         resource_packs = scan_folder(resource_packs_folder, "resourcepacks")
 
+        for entry in resource_packs:
+            pack_sources[entry["target"]] = resource_packs_folder / entry["target"]
+
         print(f"Shader aus {shaders_folder}:")
         shaders = scan_folder(shaders_folder, "shaderpacks")
+
+        for entry in shaders:
+            shader_sources[entry["target"]] = shaders_folder / entry["target"]
     else:
         print(f"Mods aus dem offiziellen Pack '{args.pack}' "
               f"({args.minecraft}/{args.loader}):")
@@ -639,8 +651,8 @@ def main() -> int:
         # Allowlist verweist dann auf die Datei. Aus dem offiziellen Pack
         # kommt stattdessen die Adresse der JAR, dort wird nichts abgelegt.
         copy_files(mods, sources, files_root, "mods")
-        copy_files(resource_packs, sources, files_root, "resourcepacks")
-        copy_files(shaders, sources, files_root, "shaderpacks")
+        copy_files(resource_packs, pack_sources, files_root, "resourcepacks")
+        copy_files(shaders, shader_sources, files_root, "shaderpacks")
 
         print(f"Dateien nach {files_root} kopiert")
     elif not args.instance:

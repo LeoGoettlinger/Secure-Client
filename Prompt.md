@@ -185,6 +185,45 @@ Alle Pfade sind **relativ** zu `secure-client/`.
 }
 ```
 
+### Die Allowlist erzeugen
+
+`scripts/generate_allowlist.py` hat zwei Wege:
+
+```bash
+# 1. Das offizielle NoRisk-Pack: nur die Mods, jede mit ihrer Adresse
+python3 scripts/generate_allowlist.py
+
+# 2. Eine installierte Instanz: Mods, Resource Packs und Shader
+python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
+```
+
+**Weg 1 - das offizielle Pack.** Das Pack `norisk-prod` besteht **ausschliesslich aus Mods**.
+Es enthaelt keine Resource Packs und keine Shader. Beim offiziellen Launcher liegen die
+beiden pro Instanz in `resourcepacks/` und `shaderpacks/` und gehoeren dem Benutzer, nicht
+dem Pack. Der Generator loest fuer jede Mod die Download-Adresse auf und schreibt sie in die
+Allowlist; die JARs bleiben im Cache und werden **nicht** ins Repo gelegt.
+
+**Weg 2 - eine installierte Instanz.** Der Generator liest `mods/`, `resourcepacks/` und
+`shaderpacks/` der Instanz. Resource Packs und Shader gibt es nirgends sonst, deshalb legt er
+sie unter `secure-client/files/` ab und die Allowlist verweist mit `file` darauf. Die Mods
+bekommen ihre ID, ihren Namen und ihre Version aus dem `fabric.mod.json` der JAR und ihren
+SHA-256 aus der Datei.
+
+Beide Wege kann man mischen: die Mods des offiziellen Packs behalten ihre Adresse, eigene
+Resource Packs und Shader kommen aus der Instanz dazu.
+
+### Was der Checker verlangt
+
+* Jede gesetzte `version` einer Mod muss aus dem `fabric.mod.json` stammen und ist dann mit
+  `"versionFromJar": true` markiert. Eine Build-ID des offiziellen Launchers gehoert **nicht**
+  in das Feld `version`.
+* Jeder Eintrag mit `file` verweist auf eine Datei, die wirklich im ModPack liegt. Fehlt sie,
+  meldet der Checker einen Fehler.
+* Die Mods in der Allowlist muessen genau den Mods entsprechen, die in der Tabelle
+  *Die Mods des offiziellen Produktionspacks* stehen. **Eigene Mods** muessen dort also
+  eingetragen werden. **Resource Packs und Shader** sind davon nicht betroffen - die kann
+  man frei ergaenzen.
+
 ### Regeln der Allowlist
 
 * **Jedes Feld ist optional.** Ein Eintrag darf nur aus `name` bestehen.
