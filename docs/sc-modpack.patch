@@ -9,10 +9,10 @@ index 0000000..f5d1254
 +.cache/
 diff --git a/Prompt.md b/Prompt.md
 new file mode 100644
-index 0000000..025feac
+index 0000000..08683b6
 --- /dev/null
 +++ b/Prompt.md
-@@ -0,0 +1,537 @@
+@@ -0,0 +1,603 @@
 +# Prompt fuer den Agenten im SC-ModPack-Repo
 +
 +Dieses Dokument ist die **vollstaendige Spezifikation** fuer das Repo
@@ -61,10 +61,10 @@ index 0000000..025feac
 +    ├── allowed-usernames.json       # Benutzernamen ohne Pruefungen
 +    ├── disabled-norisk-functions.json
 +    ├── bans.json
-+    ├── files/                       # die erlaubten Dateien (Mods, Packs, Shader)
-+    │   ├── mods/
-+    │   ├── resourcepacks/
-+    │   └── shaderpacks/
++    ├── files/                       # die erlaubten Dateien, die es nur lokal gibt
++    │   ├── mods/                    # nur bei einer installierten Instanz
++    │   ├── resourcepacks/           # nur bei einer installierten Instanz
++    │   └── shaderpacks/             # nur bei einer installierten Instanz
 +    └── forced-configs/              # erzwungene Config-Dateien
 +        └── README.md
 +```
@@ -144,7 +144,9 @@ index 0000000..025feac
 +      "name": "Sodium",
 +      "id": "sodium",
 +      "version": "0.6.0",
-+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
++      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
++      "url": "https://api.modrinth.com/maven/maven/modrinth/sodium/bAZQdGpg/sodium-bAZQdGpg.jar",
++      "target": "sodium-bAZQdGpg.jar"
 +    }
 +  ],
 +
@@ -152,7 +154,9 @@ index 0000000..025feac
 +    {
 +      "name": "MyPack.zip",
 +      "version": "",
-+      "sha256": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8"
++      "sha256": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
++      "file": "files/resourcepacks/MyPack.zip",
++      "target": "MyPack.zip"
 +    }
 +  ],
 +
@@ -160,7 +164,9 @@ index 0000000..025feac
 +    {
 +      "name": "Complementary.zip",
 +      "version": "",
-+      "sha256": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
++      "sha256": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
++      "file": "files/shaderpacks/Complementary.zip",
++      "target": "Complementary.zip"
 +    }
 +  ],
 +
@@ -193,6 +199,11 @@ index 0000000..025feac
 +  Bei Resource Packs und Shadern ist sie optional.
 +* **`sha256`** - der SHA-256 der Datei. Wird nur geprueft, wenn er angegeben ist.
 +  **Ohne `sha256` wird nur der Name geprueft.**
++* **`url`** - die Adresse, von der die Datei geladen wird. Sie hat Vorrang vor `file`.
++* **`file`** - der Pfad der Datei im ModPack, relativ zu `secure-client/`. Wird benutzt, wenn
++  kein `url` dasteht.
++* **`target`** - der Dateiname im Spielverzeichnis. Ohne `target` wird der Dateiname aus
++  `file` bzw. `url` genommen.
 +* **Nicht gelistete Mods sind verboten.** Jede Mod, die nicht auf der Allowlist steht, wird als
 +  Verletzung behandelt, entfernt und das Spiel wird neu gestartet.
 +  Ausgenommen sind nur `secureclientadditions` (die Mod selbst) und `fabric-api` / `fabricloader`.
@@ -251,7 +262,9 @@ index 0000000..025feac
 +Modrinth ist das die Modrinth-Version-ID.
 +
 +`scripts/generate_allowlist.py` loest genau diese Liste auf und laedt die JARs dazu, sodass
-+in der Allowlist auch `version`, `sha256` und `file` stehen.
++in der Allowlist auch `version`, `sha256` und `url` stehen. Die **Adressen** der Mods stehen
++in der Allowlist, nicht die JARs selbst - siehe Abschnitt 8. Das offizielle Pack enthaelt
++**keine** Resource Packs und **keine** Shader.
 +
 +---
 +
@@ -385,12 +398,34 @@ index 0000000..025feac
 +
 +## 8. `files/` - Die erlaubten Dateien
 +
-+Der Client laedt die erlaubten Dateien **bei jedem Start** aus diesem Ordner. Fehlt eine Datei
-+im Spielverzeichnis oder hat sie einen anderen Inhalt als die Datei hier, wird sie ersetzt und
++Der Client laedt die erlaubten Dateien **bei jedem Start** nach. Fehlt eine Datei
++im Spielverzeichnis oder hat sie einen anderen Inhalt als die erlaubte Datei, wird sie ersetzt und
 +das Spiel neu gestartet, damit die neue Version verwendet wird. Nach einem Reset werden die
 +Dateien genauso wiederhergestellt.
 +
-+Der Pfad in der Allowlist (`file`) ist relativ zu `secure-client/`:
++### Zwei Wege, wie eine Datei zum Client kommt
++
++Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
++
++| Feld | Bedeutung |
++|---|---|
++| `url` | Die Datei wird von dieser Adresse geladen. Sie hat Vorrang vor `file`. |
++| `file` | Die Datei liegt in diesem Repo, unter `secure-client/`. Relativer Pfad. |
++| `target` | Dateiname im Zielordner (`mods/`, `resourcepacks/`, `shaderpacks/`). |
++
++Der Zielordner ergibt sich aus der Liste, in der der Eintrag steht:
++`mods` -> `mods/`, `resourcePacks` -> `resourcepacks/`, `shaders` -> `shaderpacks/`.
++
++### Die Mods des NoRisk Clients kommen ueber `url`
++
++Die Mods des offiziellen NoRisk-Packs liegen **nicht** als Dateien in diesem Repo. Sie werden
++von den offiziellen NoRisk-Repositories geladen, genau so wie es der offizielle NoRisk Launcher
++macht: der Launcher laedt jede Mod einmal in einen Cache
++(`<Launcher-Daten>/mod_cache/`) und kopiert sie von dort in die Instanz. Das Secure Client
++Additions macht es genauso - es laedt die Mod beim ersten Start in
++`<Spielverzeichnis>/secure-client-additions/cache/mod_cache/` und legt sie dann in `mods/`.
++
++Deshalb steht in der Allowlist der offiziellen Mods die Adresse und nicht der Dateipfad:
 +
 +```json
 +{
@@ -400,20 +435,41 @@ index 0000000..025feac
 +      "name": "Sodium",
 +      "version": "0.6.0",
 +      "sha256": "...",
-+      "file": "files/mods/sodium-0.6.0.jar",
-+      "target": "sodium-0.6.0.jar"
++      "url": "https://api.modrinth.com/maven/maven/modrinth/sodium/bAZQdGpg/sodium-bAZQdGpg.jar",
++      "target": "sodium-bAZQdGpg.jar"
 +    }
 +  ]
 +}
 +```
 +
-+| Feld | Bedeutung |
-+|---|---|
-+| `file` | Datei in diesem Repo, die heruntergeladen wird. |
-+| `target` | Dateiname im Zielordner (`mods/`, `resourcepacks/`, `shaderpacks/`). Standard: `file`. |
++Der Dateiname entspricht der Regel des offiziellen Launchers:
++`<artifactId oder Projekt-Slug>-<Build>.jar`, zum Beispiel `sodium-bAZQdGpg.jar`.
 +
-+Der Zielordner ergibt sich aus der Liste, in der der Eintrag steht:
-+`mods` -> `mods/`, `resourcePacks` -> `resourcepacks/`, `shaders` -> `shaderpacks/`.
++**Ein Eintrag mit `url` wird beim Herunterladen gegen `sha256` geprueft.** Passt der Hash
++nicht, wird die Datei **nicht** installiert. Deshalb gehoert bei einer offiziellen Mod immer
++ein Hash in den Eintrag.
++
++### `files/` wird nur von einer installierten Instanz befuellt
++
++Das offizielle NoRisk-Pack `norisk-prod` besteht **nur aus Mods**. Es enthaelt **keine**
++Resource Packs und **keine** Shader. Diese gibt es nur auf einer installierten NoRisk-Instanz.
++
++Erst wenn das Skript mit einem Instanzpfad laeuft, entstehen Dateien unter `files/`:
++
++```json
++{
++  "resourcePacks": [
++    {
++      "name": "MyPack.zip",
++      "sha256": "...",
++      "file": "files/resourcepacks/MyPack.zip",
++      "target": "MyPack.zip"
++    }
++  ]
++}
++```
++
++Der Pfad in `file` ist relativ zu `secure-client/`.
 +
 +---
 +
@@ -496,16 +552,22 @@ index 0000000..025feac
 +  python3 scripts/generate_allowlist.py
 +  ```
 +  Das Skript laedt das offizielle NoRisk-Pack `norisk-prod` fuer Minecraft 26.3 mit
-+  Fabric, laedt die JARs dazu und schreibt `secure-client/allowlist.json` samt
-+  `secure-client/files/mods/`. Beides gehoert dann mit committet und hochgeladen.
++  Fabric, ermittelt ID, Name, Version, SHA-256 und die Download-Adresse jeder Mod und
++  schreibt `secure-client/allowlist.json`. Die JARs werden dabei **nicht** ins Repo
++  kopiert - die Allowlist nennt ihre Adresse, und der Client laedt sie selbst in seinen
++  Cache. Nur `secure-client/allowlist.json` gehoert dann mit committet und hochgeladen.
 +  Mit einem Pfad als Argument liest das Skript stattdessen eine bereits installierte
-+  NoRisk-Instanz:
++  NoRisk-Instanz. **Dann** entstehen auch Dateien unter `secure-client/files/`, weil nur
++  eine installierte Instanz Resource Packs und Shader hat:
 +  ```bash
 +  python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
 +  ```
 +* **`Sample_Craft` bleibt in `allowed-usernames.json`.** Das ist der Administrator.
-+* **Die Dateien unter `files/` sind der Lieferweg.** Ohne die JARs dort kann der Client die
-+  erlaubten Mods nicht wiederherstellen.
++* **Die Mods des NoRisk Clients kommen ueber ihre Adresse, nicht ueber `files/`.** Sie
++  werden vom Client in `<Spielverzeichnis>/secure-client-additions/cache/mod_cache/`
++  zwischengespeichert und von dort in den `mods`-Ordner gelegt - so wie der offizielle
++  NoRisk Launcher es mit seinem `mod_cache` macht. `files/` braucht nur die Dateien, die es
++  nirgends anders gibt: Resource Packs und Shader aus einer installierten Instanz.
 +* **Keine Geheimnisse.** Alles in diesem Repo ist oeffentlich lesbar - Passwoerter oder Tokens
 +  gehoeren hier nicht hinein.
 +* **Der Server bleibt konfigurationsfrei.** Es gibt keine Server-Config-Datei und keine
@@ -516,18 +578,22 @@ index 0000000..025feac
 +## 13. Checkliste fuer den Agenten dieses Repos
 +
 +1. `secure-client/main.json` anlegen - mindestens mit `server.address`, `server.port` und `server.label`.
-+2. `secure-client/allowlist.json` und `secure-client/files/` mit einem Lauf von
++2. `secure-client/allowlist.json` mit einem Lauf von
 +   `scripts/generate_allowlist.py` erzeugen:
 +   ```bash
 +   python3 scripts/generate_allowlist.py
 +   ```
 +   Das Skript laedt das offizielle NoRisk-Pack `norisk-prod` fuer Minecraft 26.3 mit
-+   Fabric, ermittelt ID, Name, Version und SHA-256 jeder JAR, kopiert die JARs nach
-+   `secure-client/files/mods/` und schreibt die Allowlist. Ohne Netzverbindung
++   Fabric, ermittelt ID, Name, Version, SHA-256 und die Download-Adresse jeder JAR und
++   schreibt die Allowlist. Die JARs werden **nicht** ins Repo gelegt - der Client laedt
++   sie ueber ihre Adresse selbst. Ohne Netzverbindung zu den NoRisk-Repositories
 +   funktioniert der Lauf nicht - dann hilft nur eine installierte NoRisk-Instanz:
 +   ```bash
 +   python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
 +   ```
++   Nur bei diesem zweiten Lauf entstehen auch Dateien unter `secure-client/files/`,
++   denn nur eine installierte Instanz hat Resource Packs und Shader. Das offizielle
++   Pack besteht ausschliesslich aus Mods.
 +3. `secure-client/allowed-usernames.json` anlegen - `Sample_Craft` ist der Administrator und
 +   darf nicht entfernt werden.
 +4. `secure-client/disabled-norisk-functions.json` mit den NoRisk-**Modulen**, die deaktiviert
@@ -668,10 +734,10 @@ index 06a30dc..a25be34 100644
 +* Fabric: <https://fabricmc.net/develop/>
 diff --git a/scripts/check_prompt.py b/scripts/check_prompt.py
 new file mode 100644
-index 0000000..59251ba
+index 0000000..1b2a940
 --- /dev/null
 +++ b/scripts/check_prompt.py
-@@ -0,0 +1,172 @@
+@@ -0,0 +1,195 @@
 +#!/usr/bin/env python3
 +"""Prueft, ob die Prompt.md und die ausgelieferten Dateien zusammenpassen.
 +
@@ -712,6 +778,7 @@ index 0000000..59251ba
 +           / "config" / "NoRiskModules.java")
 +
 +errors: list[str] = []
++warnings: list[str] = []
 +
 +
 +def check(condition: bool, message: str) -> None:
@@ -776,6 +843,28 @@ index 0000000..59251ba
 +        if entry.get("file"):
 +            check((modpack / entry["file"]).is_file(),
 +                  "Allowlist-Datei vorhanden: " + entry["file"])
++
++    # 3b. the sources of the allow list have to be right
++    #
++    # A source is optional: an entry without a source only allows the file, it does
++    # not deliver it. An entry with an address is downloaded by the client, so the
++    # address has to be secure and the hash has to be known.
++    for kind in ("mods", "resourcePacks", "shaders", "agents"):
++        for entry in allowlist.get(kind, []):
++            name = entry.get("id") or entry.get("name") or "?"
++
++            if entry.get("url"):
++                check(entry["url"].startswith("https://"),
++                      f"Allowlist-Adresse ist sicher: {kind}/{name}")
++
++                if not entry.get("sha256"):
++                    print(f"WARN  Allowlist-Eintrag ohne Hash: {kind}/{name} "
++                          f"- bitte scripts/generate_allowlist.py laufen lassen")
++                    warnings.append(f"{kind}/{name}")
++
++            if entry.get("file"):
++                check((modpack / entry["file"]).is_file(),
++                      f"Allowlist-Datei vorhanden: {entry['file']}")
 +
 +    # 4. the administrator
 +    check("Sample_Craft" in usernames.get("usernames", []), "Sample_Craft ist ausgenommen")
@@ -846,10 +935,10 @@ index 0000000..59251ba
 +    sys.exit(main())
 diff --git a/scripts/generate_allowlist.py b/scripts/generate_allowlist.py
 new file mode 100644
-index 0000000..220038f
+index 0000000..2a2a8a3
 --- /dev/null
 +++ b/scripts/generate_allowlist.py
-@@ -0,0 +1,565 @@
+@@ -0,0 +1,615 @@
 +#!/usr/bin/env python3
 +"""Erzeugt die Allowlist des Secure Client Additions.
 +
@@ -874,9 +963,15 @@ index 0000000..220038f
 +   NoRisk-Instanz installiert sein muss.
 +
 +In beiden Faellen ermittelt das Skript fuer jede Mod die Fabric-Mod-ID, den
-+Anzeigenamen, die Version und den SHA-256 des JARs, legt die JARs im ModPack-Repo
-+unter ``secure-client/files/mods`` ab und schreibt die Allowlist
++Anzeigenamen, die Version und den SHA-256 des JARs und schreibt die Allowlist
 +``secure-client/allowlist.json``.
++
++Beim offiziellen Pack steht in der Allowlist die **Adresse** der JAR, nicht die
++JAR selbst. Die Mods liegen also nicht als Dateien im Repo - der Client laedt
++sie bei Bedarf von den offiziellen NoRisk-Repositories, so wie der offizielle
++Launcher es mit seinem Mod-Cache macht. Nur bei einer installierten Instanz
++werden die JARs nach ``secure-client/files/mods`` kopiert und ueber ``file``
++eingetragen.
 +
 +Damit ist der ModPack die einzige Quelle der Wahrheit: der Client laedt die
 +erlaubten Dateien bei jedem Start neu herunter und prueft sie anhand der
@@ -1139,21 +1234,52 @@ index 0000000..220038f
 +    return None
 +
 +
-+def entry_for(jar: Path, filename: str, fallback_id: str) -> dict:
-+    """Baut den Allowlist-Eintrag einer Mod aus ihrem JAR."""
++def entry_for(jar: Path, filename: str, fallback_id: str, url: str | None = None) -> dict:
++    """Baut den Allowlist-Eintrag einer Mod aus ihrem JAR.
++
++    Ist eine Adresse bekannt, steht sie im Eintrag und die JAR wird nicht im
++    ModPack abgelegt. Der Client laedt sie dann selbst von dort, so wie der
++    offizielle Launcher es mit seinem Mod-Cache macht."""
 +
 +    metadata = read_mod_metadata(jar) or {}
-+    mod_id = str(metadata.get("id") or fallback_id).strip()
++    fabric_id = str(metadata.get("id") or "").strip()
 +    name = str(metadata.get("name") or metadata.get("id") or fallback_id).strip()
 +    version = str(metadata.get("version") or "").strip()
 +
-+    return {
-+        "id": mod_id,
++    entry = {
++        "id": fallback_id,
 +        "name": name,
 +        "version": version,
 +        "sha256": sha256_of(jar),
-+        "file": f"files/mods/{filename}",
 +        "target": filename,
++    }
++
++    # Die Pack-ID und die Fabric-Mod-ID koennen verschieden sein - die Pack nennt
++    # die Voice-Chat-Mod "simple-voice-chat", die Mod selbst "voicechat".
++    if fabric_id and fabric_id != fallback_id:
++        entry["modId"] = fabric_id
++
++    if url:
++        entry["url"] = url
++    else:
++        entry["file"] = f"files/mods/{filename}"
++
++    return entry
++
++
++def entry_without_jar(item: dict) -> dict:
++    """Baut den Allowlist-Eintrag einer Mod, ohne dass die JAR vorliegt.
++
++    Ohne JAR sind weder die Fabric-Mod-ID noch der Hash bekannt. Deshalb
++    bleiben Version und Hash leer - eine falsche Version wuerde beim Client
++    als Abweichung gelten und die Mod loeschen."""
++
++    return {
++        "id": item["id"],
++        "name": item["name"],
++        "version": "",
++        "url": item["url"],
++        "target": item["filename"],
 +    }
 +
 +
@@ -1251,7 +1377,13 @@ index 0000000..220038f
 +
 +        url, filename = download_info
 +        print(f"  {mod_id:38} {url}")
-+        downloads.append({"id": mod_id, "url": url, "filename": filename})
++        downloads.append({
++            "id": mod_id,
++            "name": mod.get("displayName") or mod_id,
++            "version": target.get("identifier", ""),
++            "url": url,
++            "filename": filename,
++        })
 +
 +    return downloads
 +
@@ -1263,17 +1395,19 @@ index 0000000..220038f
 +    entries: list[dict] = []
 +    sources: dict[str, Path] = {}
 +
-+    if args.no_download:
-+        return entries, sources
-+
 +    for item in downloads:
 +        filename = item["filename"]
 +        jar = args.cache / filename
 +
 +        if not jar.is_file():
++            if args.no_download:
++                print(f"  {item['id']:38} (ohne JAR - nur die Adresse)", file=sys.stderr)
++                entries.append(entry_without_jar(item))
++                continue
++
 +            download(item["url"], jar)
 +
-+        entries.append(entry_for(jar, filename, item["id"]))
++        entries.append(entry_for(jar, filename, item["id"], item["url"]))
 +        sources[filename] = jar
 +
 +    return entries, sources
@@ -1351,10 +1485,6 @@ index 0000000..220038f
 +              f"({args.minecraft}/{args.loader}):")
 +        mods, sources = scan_pack(args)
 +
-+    if args.no_download:
-+        print("\nNur die URLs aufgeloest - es wurde nichts geladen.")
-+        return 0
-+
 +    if args.print_modules:
 +        print(json.dumps({"mods": mods}, indent=2, ensure_ascii=False))
 +        return 0
@@ -1403,12 +1533,21 @@ index 0000000..220038f
 +
 +    print(f"\n{allowlist_path} geschrieben ({len(mods)} Mods)")
 +
-+    if not args.no_copy:
++    if args.no_download:
++        print("\nNur die URLs aufgeloest - es wurde nichts geladen. "
++              "Die Allowlist enthaelt deshalb keine Hashes.")
++
++    if args.instance and not args.no_copy:
++        # Nur bei einer installierten Instanz liegen die JARs im ModPack - die
++        # Allowlist verweist dann auf die Datei. Aus dem offiziellen Pack
++        # kommt stattdessen die Adresse der JAR, dort wird nichts abgelegt.
 +        copy_files(mods, sources, files_root, "mods")
 +        copy_files(resource_packs, sources, files_root, "resourcepacks")
 +        copy_files(shaders, sources, files_root, "shaderpacks")
 +
 +        print(f"Dateien nach {files_root} kopiert")
++    elif not args.instance:
++        print(f"Die JARs bleiben im Cache {args.cache} - die Allowlist nennt ihre Adresse.")
 +
 +    return 0
 +
@@ -1434,10 +1573,10 @@ index 0000000..0f0ed3f
 +}
 diff --git a/secure-client/allowlist.json b/secure-client/allowlist.json
 new file mode 100644
-index 0000000..32cb65f
+index 0000000..adb34ab
 --- /dev/null
 +++ b/secure-client/allowlist.json
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,208 @@
 +{
 +  "_comment": [
 +    "Allowlist des Secure Client Additions.",
@@ -1454,103 +1593,178 @@ index 0000000..32cb65f
 +  "mods": [
 +    {
 +      "id": "nrc-abstraction",
-+      "name": "nrc-abstraction"
++      "name": "nrc-abstraction",
++      "version": "",
++      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-abstraction/26.4.4986007-working+fabric.26.3/nrc-abstraction-26.4.4986007-working+fabric.26.3.jar",
++      "target": "nrc-abstraction-26.4.4986007-working+fabric.26.3.jar"
 +    },
 +    {
 +      "id": "nrc-animations",
-+      "name": "nrc-animations"
++      "name": "nrc-animations",
++      "version": "",
++      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-animations/26.4.4986007-working+fabric.26.3/nrc-animations-26.4.4986007-working+fabric.26.3.jar",
++      "target": "nrc-animations-26.4.4986007-working+fabric.26.3.jar"
 +    },
 +    {
 +      "id": "nrc-client",
-+      "name": "nrc-client"
++      "name": "nrc-client",
++      "version": "",
++      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-client/26.4.4987138-working+fabric.26.3/nrc-client-26.4.4987138-working+fabric.26.3.jar",
++      "target": "nrc-client-26.4.4987138-working+fabric.26.3.jar"
 +    },
 +    {
 +      "id": "nrc-compat",
-+      "name": "nrc-compat"
++      "name": "nrc-compat",
++      "version": "",
++      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-compat/26.4.4986007-working+fabric.26.3/nrc-compat-26.4.4986007-working+fabric.26.3.jar",
++      "target": "nrc-compat-26.4.4986007-working+fabric.26.3.jar"
 +    },
 +    {
 +      "id": "nrc-cosmetics",
-+      "name": "nrc-cosmetics"
++      "name": "nrc-cosmetics",
++      "version": "",
++      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-cosmetics/26.4.4986007-working+fabric.26.3/nrc-cosmetics-26.4.4986007-working+fabric.26.3.jar",
++      "target": "nrc-cosmetics-26.4.4986007-working+fabric.26.3.jar"
 +    },
 +    {
 +      "id": "nrc-friends",
-+      "name": "nrc-friends"
++      "name": "nrc-friends",
++      "version": "",
++      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-friends/26.4.4986007-working+fabric.26.3/nrc-friends-26.4.4986007-working+fabric.26.3.jar",
++      "target": "nrc-friends-26.4.4986007-working+fabric.26.3.jar"
 +    },
 +    {
 +      "id": "nrc-mcreal",
-+      "name": "nrc-mcreal"
++      "name": "nrc-mcreal",
++      "version": "",
++      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-mcreal/26.4.4986007-working+fabric.26.3/nrc-mcreal-26.4.4986007-working+fabric.26.3.jar",
++      "target": "nrc-mcreal-26.4.4986007-working+fabric.26.3.jar"
 +    },
 +    {
 +      "id": "nrc-minigames",
-+      "name": "nrc-minigames"
++      "name": "nrc-minigames",
++      "version": "",
++      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-minigames/26.4.4986007-working+fabric.26.3/nrc-minigames-26.4.4986007-working+fabric.26.3.jar",
++      "target": "nrc-minigames-26.4.4986007-working+fabric.26.3.jar"
 +    },
 +    {
 +      "id": "nrc-owolib",
-+      "name": "nrc-owolib"
++      "name": "nrc-owolib",
++      "version": "",
++      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-owolib/26.4.4986007-working+fabric.26.3/nrc-owolib-26.4.4986007-working+fabric.26.3.jar",
++      "target": "nrc-owolib-26.4.4986007-working+fabric.26.3.jar"
 +    },
 +    {
 +      "id": "nrc-voicechat",
-+      "name": "nrc-voicechat"
++      "name": "nrc-voicechat",
++      "version": "",
++      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-voicechat/26.4.4986007-working+fabric.26.3/nrc-voicechat-26.4.4986007-working+fabric.26.3.jar",
++      "target": "nrc-voicechat-26.4.4986007-working+fabric.26.3.jar"
 +    },
 +    {
 +      "id": "sodium",
-+      "name": "Sodium"
++      "name": "Sodium",
++      "version": "",
++      "url": "https://api.modrinth.com/maven/maven/modrinth/sodium/bAZQdGpg/sodium-bAZQdGpg.jar",
++      "target": "sodium-bAZQdGpg.jar"
 +    },
 +    {
 +      "id": "fabric-language-kotlin",
-+      "name": "Fabric Language Kotlin"
++      "name": "Fabric Language Kotlin",
++      "version": "",
++      "url": "https://api.modrinth.com/maven/maven/modrinth/fabric-language-kotlin/SKW1BTL3/fabric-language-kotlin-SKW1BTL3.jar",
++      "target": "fabric-language-kotlin-SKW1BTL3.jar"
 +    },
 +    {
 +      "id": "fabric-api",
-+      "name": "Fabric API"
++      "name": "Fabric API",
++      "version": "",
++      "url": "https://api.modrinth.com/maven/maven/modrinth/fabric-api/LEklt8GT/fabric-api-LEklt8GT.jar",
++      "target": "fabric-api-LEklt8GT.jar"
 +    },
 +    {
 +      "id": "immediatelyfast",
-+      "name": "ImmediatelyFast"
++      "name": "ImmediatelyFast",
++      "version": "",
++      "url": "https://api.modrinth.com/maven/maven/modrinth/immediatelyfast/3MP9UR23/immediatelyfast-3MP9UR23.jar",
++      "target": "immediatelyfast-3MP9UR23.jar"
 +    },
 +    {
 +      "id": "entityculling",
-+      "name": "Entity Culling"
++      "name": "Entity Culling",
++      "version": "",
++      "url": "https://api.modrinth.com/maven/maven/modrinth/entityculling/X1g3VhTx/entityculling-X1g3VhTx.jar",
++      "target": "entityculling-X1g3VhTx.jar"
 +    },
 +    {
 +      "id": "ferrite-core",
-+      "name": "FerriteCore"
++      "name": "FerriteCore",
++      "version": "",
++      "url": "https://api.modrinth.com/maven/maven/modrinth/ferrite-core/d5ddUdiB/ferrite-core-d5ddUdiB.jar",
++      "target": "ferrite-core-d5ddUdiB.jar"
 +    },
 +    {
 +      "id": "lithium",
-+      "name": "Lithium"
++      "name": "Lithium",
++      "version": "",
++      "url": "https://api.modrinth.com/maven/maven/modrinth/lithium/xS0Q8LSi/lithium-xS0Q8LSi.jar",
++      "target": "lithium-xS0Q8LSi.jar"
 +    },
 +    {
 +      "id": "cloth-config",
-+      "name": "Cloth Config API"
++      "name": "Cloth Config API",
++      "version": "",
++      "url": "https://api.modrinth.com/maven/maven/modrinth/cloth-config/fg2uyxOW/cloth-config-fg2uyxOW.jar",
++      "target": "cloth-config-fg2uyxOW.jar"
 +    },
 +    {
 +      "id": "moreculling",
-+      "name": "MoreCulling"
++      "name": "MoreCulling",
++      "version": "",
++      "url": "https://api.modrinth.com/maven/maven/modrinth/moreculling/t7vAlfgO/moreculling-t7vAlfgO.jar",
++      "target": "moreculling-t7vAlfgO.jar"
 +    },
 +    {
 +      "id": "simple-voice-chat",
-+      "name": "Simple Voice Chat"
++      "name": "Simple Voice Chat",
++      "version": "",
++      "url": "https://api.modrinth.com/maven/maven/modrinth/simple-voice-chat/OLnMVWXy/simple-voice-chat-OLnMVWXy.jar",
++      "target": "simple-voice-chat-OLnMVWXy.jar"
 +    },
 +    {
 +      "id": "modmenu",
-+      "name": "Mod Menu"
++      "name": "Mod Menu",
++      "version": "",
++      "url": "https://api.modrinth.com/maven/maven/modrinth/modmenu/kyy7dbrZ/modmenu-kyy7dbrZ.jar",
++      "target": "modmenu-kyy7dbrZ.jar"
 +    },
 +    {
 +      "id": "3dskinlayers",
-+      "name": "3D Skin Layers"
++      "name": "3D Skin Layers",
++      "version": "",
++      "url": "https://api.modrinth.com/maven/maven/modrinth/3dskinlayers/gjM2TO0L/3dskinlayers-gjM2TO0L.jar",
++      "target": "3dskinlayers-gjM2TO0L.jar"
 +    },
 +    {
 +      "id": "shulkerboxtooltip",
-+      "name": "Shulker Box Tooltip"
++      "name": "Shulker Box Tooltip",
++      "version": "",
++      "url": "https://api.modrinth.com/maven/maven/modrinth/shulkerboxtooltip/Cj9VEeGt/shulkerboxtooltip-Cj9VEeGt.jar",
++      "target": "shulkerboxtooltip-Cj9VEeGt.jar"
 +    },
 +    {
 +      "id": "waveycapes",
-+      "name": "WaveyCapes"
++      "name": "WaveyCapes",
++      "version": "",
++      "url": "https://api.modrinth.com/maven/maven/modrinth/wavey-capes/HzJI5xeL/wavey-capes-HzJI5xeL.jar",
++      "target": "wavey-capes-HzJI5xeL.jar"
 +    },
 +    {
 +      "id": "appleskin",
-+      "name": "AppleSkin"
++      "name": "AppleSkin",
++      "version": "",
++      "url": "https://api.modrinth.com/maven/maven/modrinth/appleskin/PHjDtQay/appleskin-PHjDtQay.jar",
++      "target": "appleskin-PHjDtQay.jar"
 +    }
 +  ],
 +  "resourcePacks": [],

@@ -26,3 +26,6 @@ Thumbs.db
 
 # Gradle wrapper (the jar is intentionally committed, see README)
 !gradle/wrapper/gradle-wrapper.jar
+
+# Lokale Arbeitskopie des SC-ModPack-Repos (wird ueber docs/sc-modpack.patch gepflegt)
+.work/

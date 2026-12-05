@@ -43,18 +43,34 @@ https://raw.githubusercontent.com/LeoGoettlinger/Secure-Client/main/docs/sc-modp
 2. **Allowlist und Dateien** mit dem Skript aus dem ModPack erzeugen:
    ```bash
    python3 scripts/generate_allowlist.py
-   git add secure-client/allowlist.json secure-client/files
+   git add secure-client/allowlist.json
    git commit -m "Update the allowed mods" && git push origin main
    ```
    Das Skript lädt das offizielle NoRisk-Pack `norisk-prod` für Minecraft 26.3 mit Fabric
    aus <https://github.com/NoRiskClient/nrc-configs>, ermittelt ID, Name, Version und
-   SHA-256 jeder Mod, kopiert die JARs nach `secure-client/files/mods/` und schreibt
-   `secure-client/allowlist.json`. Eine installierte NoRisk-Instanz ist dafür **nicht**
-   nötig. Mit einem Pfad als Argument liest das Skript stattdessen eine bereits
-   installierte Instanz:
+   SHA-256 jeder Mod und schreibt `secure-client/allowlist.json`. Eine installierte
+   NoRisk-Instanz ist dafür **nicht** nötig. Mit einem Pfad als Argument liest das Skript
+   stattdessen eine bereits installierte Instanz:
    ```bash
    python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
    ```
+
+   ### Die JARs liegen nicht im Repo
+
+   Das offizielle NoRisk-Pack nennt nur **Adressen**, keine Dateien. Der offizielle
+   Launcher lädt die Mods aus den offiziellen NoRisk-Repositories in einen Cache
+   (`<Launcher-Daten>/mod_cache/`) und kopiert sie von dort in die Instanz. Das Secure
+   Client Additions macht es genauso: die Allowlist trägt die Adresse (`url`), der Client
+   lädt die Mod beim ersten Start in seinen eigenen Cache
+   (`<Spielverzeichnis>/secure-client-additions/cache/mod_cache/`) und legt sie dann in den
+   `mods`-Ordner. Das ModPack-Repo bleibt dadurch klein und die Mods sind immer aktuell.
+
+   Nur eine installierte Instanz liefert Dateien, die es nirgends sonst gibt (Resource Packs
+   und Shader). Nur in diesem Fall kopiert das Skript sie nach `secure-client/files/`.
+
+   Das offizielle Pack `norisk-prod` enthält **keine** Resource Packs und **keine** Shader.
+   Es liefert nur Mods. Resource Packs und Shader wären nur mit einer installierten
+   NoRisk-Instanz erfassbar.
 3. **Ausnahmen** in `secure-client/allowed-usernames.json`. `Sample_Craft` ist fest
    eingetragen und darf nicht entfernt werden.
 4. **NoRisk-Module** in `secure-client/disabled-norisk-functions.json`, z. B. `ZoomModule`.

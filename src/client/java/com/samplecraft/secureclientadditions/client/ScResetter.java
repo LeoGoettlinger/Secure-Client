@@ -91,26 +91,44 @@ public final class ScResetter {
 		List<Path> restored = new ArrayList<>();
 		Path directory = FabricLoader.getInstance().getGameDir().resolve(folder);
 
+		// The mods that are already installed. A mod must not be installed a second time under
+		// another name - the game refuses to start with two copies of the same mod.
+		List<InstalledArtefacts.Artefact> installed = installedMods();
+
 		for (ScConfig.AllowedEntry entry : allowed) {
-			if (entry.file() == null || entry.file().isBlank()) {
+			if (!entry.hasSource()) {
 				continue;
 			}
 
-			String targetName = entry.target() == null || entry.target().isBlank()
-					? Path.of(entry.file()).getFileName().toString()
-					: entry.target();
+			String targetName = entry.targetName();
+
+			if (targetName.isBlank()) {
+				continue;
+			}
 
 			Path target = directory.resolve(targetName);
 
-			Optional<byte[]> content = repository.fetch(entry.file());
+			if (isAlreadyInstalled(entry, installed, target)) {
+				continue;
+			}
+
+			Optional<byte[]> content = fetch(entry, repository);
 
 			if (content.isEmpty()) {
-				SecureClientAdditions.LOGGER.warn("The file {} is not available in the mod pack", entry.file());
+				SecureClientAdditions.LOGGER.warn("The file {} is not available", sourceOf(entry));
 				continue;
 			}
 
 			byte[] data = content.get();
 			String hash = hash(data);
+
+			if (entry.hasHash() && !entry.matchesHash(hash)) {
+				// The file does not match the hash that the mod pack allows. It is not
+				// installed - otherwise a wrong file would end up in the game.
+				SecureClientAdditions.LOGGER.warn("The file {} has the hash {} instead of {} and is not installed",
+						sourceOf(entry), hash, entry.sha256());
+				continue;
+			}
 
 			if (Files.isRegularFile(target)) {
 				String current = InstalledArtefacts.hash(target);
@@ -132,6 +150,72 @@ public final class ScResetter {
 		}
 
 		return restored;
+	}
+
+	/**
+	 * The mods that are installed at the moment.
+	 *
+	 * <p>The list can be empty - outside of a running game there is no Fabric loader that could
+	 * name the installed mods.</p>
+	 */
+	private static List<InstalledArtefacts.Artefact> installedMods() {
+		try {
+			return InstalledArtefacts.mods();
+		} catch (Throwable t) {
+			SecureClientAdditions.LOGGER.warn("Could not read the installed mods: {}", t.toString());
+			return List.of();
+		}
+	}
+
+	/**
+	 * Whether the mod of an entry is already installed.
+	 *
+	 * <p>The official launcher installs the mods of a pack under the name that the pack gives
+	 * them. If such a mod is already there, it must not be installed a second time - the game
+	 * does not start with two copies of the same mod.</p>
+	 */
+	private static boolean isAlreadyInstalled(ScConfig.AllowedEntry entry,
+			List<InstalledArtefacts.Artefact> installed, Path target) {
+		for (InstalledArtefacts.Artefact artefact : installed) {
+			if (!entry.matchesName(artefact.id()) && !entry.matchesName(artefact.name())) {
+				continue;
+			}
+
+			if (artefact.file() != null && artefact.file().equals(target)) {
+				// It is the same file - it is updated further down.
+				return false;
+			}
+
+			SecureClientAdditions.LOGGER.info("The mod {} is already installed as {}",
+					entry.name(), artefact.fileName());
+
+			return true;
+		}
+
+		return false;
+	}
+
+	/**
+	 * Downloads the file of an entry.
+	 *
+	 * <p>An address is used when the entry has one - that is how the NoRisk mods come from the
+	 * official NoRisk repositories. Otherwise the file is taken from the mod pack repository.</p>
+	 */
+	private static Optional<byte[]> fetch(ScConfig.AllowedEntry entry, ModPackRepository repository) {
+		if (entry.url() != null && !entry.url().isBlank()) {
+			return repository.fetchUrl(entry.url());
+		}
+
+		return repository.fetch(entry.file());
+	}
+
+	/** The address a file comes from, for the log. */
+	private static String sourceOf(ScConfig.AllowedEntry entry) {
+		if (entry.url() != null && !entry.url().isBlank()) {
+			return entry.url();
+		}
+
+		return entry.file();
 	}
 
 	/** Calculates the SHA-256 hash of a byte array. */

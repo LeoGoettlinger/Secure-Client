@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
 import com.sun.net.httpserver.HttpServer;
 
@@ -197,6 +198,135 @@ class ScModPackTest {
 			assertNotNull(repository.fetch(entry.file()).orElse(null),
 					"The file " + entry.file() + " is missing in the mod pack");
 		}
+	}
+
+	/**
+	 * The NoRisk mods are not stored in the mod pack. They are named with their address, so that
+	 * the client can download them from the official NoRisk repositories the same way the
+	 * official launcher does it with its mod cache.
+	 */
+	@Test
+	void everyAllowedEntryHasASource() {
+		ScConfig.Data config = readConfig();
+
+		List<ScConfig.AllowedEntry> entries = new java.util.ArrayList<>();
+
+		entries.addAll(config.allowedMods());
+		entries.addAll(config.allowedResourcePacks());
+		entries.addAll(config.allowedShaders());
+		entries.addAll(config.allowedAgents());
+
+		for (ScConfig.AllowedEntry entry : entries) {
+			assertTrue(entry.hasSource(),
+					"The entry " + entry.name() + " has neither a file nor an address");
+
+			assertFalse(entry.targetName().isBlank(),
+					"The entry " + entry.name() + " has no target name");
+		}
+	}
+
+	@Test
+	void everyAddressOfTheAllowListIsSecure() {
+		ScConfig.Data config = readConfig();
+
+		for (ScConfig.AllowedEntry entry : config.allowedMods()) {
+			String url = entry.url();
+
+			if (url == null || url.isBlank()) {
+				continue;
+			}
+
+			URI uri = URI.create(url);
+
+			assertEquals("https", uri.getScheme(), "The address " + url + " is not secure");
+			assertNotNull(uri.getHost(), "The address " + url + " has no host");
+		}
+	}
+
+	/**
+	 * The NoRisk mods are named with their address, so that the client can download them the same
+	 * way the official launcher does it with its mod cache. The mod pack itself carries no jars.
+	 */
+	@Test
+	void theNoRiskModsAreNamedWithTheirAddress() {
+		ScConfig.Data config = readConfig();
+
+		int withAddress = 0;
+
+		for (ScConfig.AllowedEntry entry : config.allowedMods()) {
+			if (entry.url() == null || entry.url().isBlank()) {
+				continue;
+			}
+
+			withAddress++;
+
+			assertTrue(entry.url().contains("/"),
+					"The address " + entry.url() + " has no file name");
+			assertTrue(entry.targetName().endsWith(".jar"),
+					"The target " + entry.targetName() + " is no jar");
+		}
+
+		assertEquals(config.allowedMods().size(), withAddress,
+				"Every mod of the official pack is named with its address");
+	}
+
+	/** A file of the mod pack is downloaded into the cache and kept there. */
+	@Test
+	void aFileOfTheModPackIsCached() {
+		ModPackRepository repository = new ModPackRepository();
+
+		Optional<byte[]> content = repository.fetch(ModPackRepository.ALLOWLIST_FILE);
+
+		assertTrue(content.isPresent(), "The allow list was not downloaded");
+		assertTrue(repository.cached(ModPackRepository.ALLOWLIST_FILE).isPresent(),
+				"The allow list was not cached");
+	}
+
+	/**
+	 * A mod that is named with an address is downloaded into the mod cache and kept there.
+	 *
+	 * <p>This is what the official launcher does as well: it downloads every mod once into its
+	 * central cache and copies it from there into the instance.</p>
+	 */
+	@Test
+	void aModIsDownloadedIntoTheModCache() {
+		ModPackRepository repository = new ModPackRepository();
+
+		String address = baseUrl() + "/" + ModPackRepository.ALLOWLIST_FILE;
+
+		Optional<byte[]> content = repository.fetchUrl(address);
+
+		assertTrue(content.isPresent(), "The mod was not downloaded");
+
+		Path cached = repository.modCacheDir().resolve("allowlist.json");
+
+		assertTrue(Files.isRegularFile(cached),
+				"The mod is not in the mod cache: " + cached);
+
+		// The second call does not download anything again.
+		Optional<byte[]> again = repository.fetchUrl(address);
+
+		assertTrue(again.isPresent(), "The mod was not found in the cache");
+	}
+
+	/** The download can be switched off, so that a test does not pull the mods from the net. */
+	@Test
+	void theDownloadCanBeSwitchedOff() {
+		ModPackRepository repository = new ModPackRepository();
+
+		System.setProperty(ModPackRepository.PROPERTY_NO_DOWNLOADS, "true");
+
+		try {
+			assertTrue(ModPackRepository.downloadsDisabled(), "The download was not switched off");
+
+			String address = baseUrl() + "/" + ModPackRepository.BANS_FILE;
+
+			assertTrue(repository.fetchUrl(address).isEmpty(), "The file was downloaded anyway");
+		} finally {
+			System.clearProperty(ModPackRepository.PROPERTY_NO_DOWNLOADS);
+		}
+
+		assertFalse(ModPackRepository.downloadsDisabled(), "The download stayed switched off");
 	}
 
 	@Test

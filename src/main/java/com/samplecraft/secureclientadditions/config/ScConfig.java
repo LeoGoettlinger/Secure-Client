@@ -1,5 +1,6 @@
 package com.samplecraft.secureclientadditions.config;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -15,8 +16,20 @@ import com.google.gson.JsonParser;
  * https://github.com/LeoGoettlinger/SC-ModPack at runtime.
  */
 public final class ScConfig {
-	/** A single entry of the allow list (mod, resource pack, shader or java agent). */
-	public record AllowedEntry(String name, String id, String sha256, String version, String file, String target) {
+	/**
+	 * A single entry of the allow list (mod, resource pack, shader or java agent).
+	 *
+	 * <p>The file of an entry comes either from the mod pack repository ({@code file}) or from an
+	 * absolute address ({@code url}). The NoRisk mods are not stored in the mod pack repository -
+	 * they are downloaded once from the official NoRisk repositories, the same way the official
+	 * launcher does it with its mod cache, and the mod pack only names them.</p>
+	 *
+	 * <p>{@code id} is the id that the official pack uses, {@code modId} is the Fabric mod id of
+	 * the jar. They can be different - the pack calls the voice chat {@code simple-voice-chat},
+	 * the mod itself calls itself {@code voicechat}. Both are compared.</p>
+	 */
+	public record AllowedEntry(String name, String id, String modId, String sha256, String version, String file,
+			String target, String url) {
 		public boolean hasHash() {
 			return sha256 != null && !sha256.isBlank();
 		}
@@ -34,11 +47,33 @@ public final class ScConfig {
 				return true;
 			}
 
-			return id != null && id.equalsIgnoreCase(other);
+			if (id != null && id.equalsIgnoreCase(other)) {
+				return true;
+			}
+
+			return modId != null && modId.equalsIgnoreCase(other);
 		}
 
 		public boolean matchesVersion(String other) {
 			return version == null || version.isBlank() || (other != null && version.equalsIgnoreCase(other));
+		}
+
+		/** Whether the entry names a file that can be downloaded at all. */
+		public boolean hasSource() {
+			return (url != null && !url.isBlank()) || (file != null && !file.isBlank());
+		}
+
+		/** The name of the file in the game directory. */
+		public String targetName() {
+			if (target != null && !target.isBlank()) {
+				return target;
+			}
+
+			if (file != null && !file.isBlank()) {
+				return Path.of(file).getFileName().toString();
+			}
+
+			return "";
 		}
 	}
 
@@ -432,14 +467,16 @@ public final class ScConfig {
 			}
 
 			JsonObject entry = element.getAsJsonObject();
-			entries.add(new AllowedEntry(
-					string(entry, "name", ""),
-					string(entry, "id", ""),
-					string(entry, "sha256", ""),
-					string(entry, "version", ""),
-					string(entry, "file", ""),
-					string(entry, "target", "")
-			));
+				entries.add(new AllowedEntry(
+						string(entry, "name", ""),
+						string(entry, "id", ""),
+						string(entry, "modId", ""),
+						string(entry, "sha256", ""),
+						string(entry, "version", ""),
+						string(entry, "file", ""),
+						string(entry, "target", ""),
+						string(entry, "url", "")
+				));
 		}
 
 		return entries;

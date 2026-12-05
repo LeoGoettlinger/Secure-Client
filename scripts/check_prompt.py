@@ -38,6 +38,7 @@ MODULES = (ROOT / "src" / "main" / "java" / "com" / "samplecraft" / "secureclien
            / "config" / "NoRiskModules.java")
 
 errors: list[str] = []
+warnings: list[str] = []
 
 
 def check(condition: bool, message: str) -> None:
@@ -102,6 +103,28 @@ def main() -> int:
         if entry.get("file"):
             check((modpack / entry["file"]).is_file(),
                   "Allowlist-Datei vorhanden: " + entry["file"])
+
+    # 3b. the sources of the allow list have to be right
+    #
+    # A source is optional: an entry without a source only allows the file, it does
+    # not deliver it. An entry with an address is downloaded by the client, so the
+    # address has to be secure and the hash has to be known.
+    for kind in ("mods", "resourcePacks", "shaders", "agents"):
+        for entry in allowlist.get(kind, []):
+            name = entry.get("id") or entry.get("name") or "?"
+
+            if entry.get("url"):
+                check(entry["url"].startswith("https://"),
+                      f"Allowlist-Adresse ist sicher: {kind}/{name}")
+
+                if not entry.get("sha256"):
+                    print(f"WARN  Allowlist-Eintrag ohne Hash: {kind}/{name} "
+                          f"- bitte scripts/generate_allowlist.py laufen lassen")
+                    warnings.append(f"{kind}/{name}")
+
+            if entry.get("file"):
+                check((modpack / entry["file"]).is_file(),
+                      f"Allowlist-Datei vorhanden: {entry['file']}")
 
     # 4. the administrator
     check("Sample_Craft" in usernames.get("usernames", []), "Sample_Craft ist ausgenommen")

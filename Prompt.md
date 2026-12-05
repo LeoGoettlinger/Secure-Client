@@ -46,10 +46,10 @@ SC-ModPack/
     ├── allowed-usernames.json       # Benutzernamen ohne Pruefungen
     ├── disabled-norisk-functions.json
     ├── bans.json
-    ├── files/                       # die erlaubten Dateien (Mods, Packs, Shader)
-    │   ├── mods/
-    │   ├── resourcepacks/
-    │   └── shaderpacks/
+    ├── files/                       # die erlaubten Dateien, die es nur lokal gibt
+    │   ├── mods/                    # nur bei einer installierten Instanz
+    │   ├── resourcepacks/           # nur bei einer installierten Instanz
+    │   └── shaderpacks/             # nur bei einer installierten Instanz
     └── forced-configs/              # erzwungene Config-Dateien
         └── README.md
 ```
@@ -129,7 +129,9 @@ Alle Pfade sind **relativ** zu `secure-client/`.
       "name": "Sodium",
       "id": "sodium",
       "version": "0.6.0",
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "url": "https://api.modrinth.com/maven/maven/modrinth/sodium/bAZQdGpg/sodium-bAZQdGpg.jar",
+      "target": "sodium-bAZQdGpg.jar"
     }
   ],
 
@@ -137,7 +139,9 @@ Alle Pfade sind **relativ** zu `secure-client/`.
     {
       "name": "MyPack.zip",
       "version": "",
-      "sha256": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8"
+      "sha256": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+      "file": "files/resourcepacks/MyPack.zip",
+      "target": "MyPack.zip"
     }
   ],
 
@@ -145,7 +149,9 @@ Alle Pfade sind **relativ** zu `secure-client/`.
     {
       "name": "Complementary.zip",
       "version": "",
-      "sha256": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
+      "sha256": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
+      "file": "files/shaderpacks/Complementary.zip",
+      "target": "Complementary.zip"
     }
   ],
 
@@ -178,6 +184,11 @@ Alle Pfade sind **relativ** zu `secure-client/`.
   Bei Resource Packs und Shadern ist sie optional.
 * **`sha256`** - der SHA-256 der Datei. Wird nur geprueft, wenn er angegeben ist.
   **Ohne `sha256` wird nur der Name geprueft.**
+* **`url`** - die Adresse, von der die Datei geladen wird. Sie hat Vorrang vor `file`.
+* **`file`** - der Pfad der Datei im ModPack, relativ zu `secure-client/`. Wird benutzt, wenn
+  kein `url` dasteht.
+* **`target`** - der Dateiname im Spielverzeichnis. Ohne `target` wird der Dateiname aus
+  `file` bzw. `url` genommen.
 * **Nicht gelistete Mods sind verboten.** Jede Mod, die nicht auf der Allowlist steht, wird als
   Verletzung behandelt, entfernt und das Spiel wird neu gestartet.
   Ausgenommen sind nur `secureclientadditions` (die Mod selbst) und `fabric-api` / `fabricloader`.
@@ -236,7 +247,9 @@ Version, die der offizielle Launcher fuer diese Minecraft-Version benutzt. Bei d
 Modrinth ist das die Modrinth-Version-ID.
 
 `scripts/generate_allowlist.py` loest genau diese Liste auf und laedt die JARs dazu, sodass
-in der Allowlist auch `version`, `sha256` und `file` stehen.
+in der Allowlist auch `version`, `sha256` und `url` stehen. Die **Adressen** der Mods stehen
+in der Allowlist, nicht die JARs selbst - siehe Abschnitt 8. Das offizielle Pack enthaelt
+**keine** Resource Packs und **keine** Shader.
 
 ---
 
@@ -370,12 +383,34 @@ und wird vom Server ebenfalls abgewiesen.
 
 ## 8. `files/` - Die erlaubten Dateien
 
-Der Client laedt die erlaubten Dateien **bei jedem Start** aus diesem Ordner. Fehlt eine Datei
-im Spielverzeichnis oder hat sie einen anderen Inhalt als die Datei hier, wird sie ersetzt und
+Der Client laedt die erlaubten Dateien **bei jedem Start** nach. Fehlt eine Datei
+im Spielverzeichnis oder hat sie einen anderen Inhalt als die erlaubte Datei, wird sie ersetzt und
 das Spiel neu gestartet, damit die neue Version verwendet wird. Nach einem Reset werden die
 Dateien genauso wiederhergestellt.
 
-Der Pfad in der Allowlist (`file`) ist relativ zu `secure-client/`:
+### Zwei Wege, wie eine Datei zum Client kommt
+
+Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
+
+| Feld | Bedeutung |
+|---|---|
+| `url` | Die Datei wird von dieser Adresse geladen. Sie hat Vorrang vor `file`. |
+| `file` | Die Datei liegt in diesem Repo, unter `secure-client/`. Relativer Pfad. |
+| `target` | Dateiname im Zielordner (`mods/`, `resourcepacks/`, `shaderpacks/`). |
+
+Der Zielordner ergibt sich aus der Liste, in der der Eintrag steht:
+`mods` -> `mods/`, `resourcePacks` -> `resourcepacks/`, `shaders` -> `shaderpacks/`.
+
+### Die Mods des NoRisk Clients kommen ueber `url`
+
+Die Mods des offiziellen NoRisk-Packs liegen **nicht** als Dateien in diesem Repo. Sie werden
+von den offiziellen NoRisk-Repositories geladen, genau so wie es der offizielle NoRisk Launcher
+macht: der Launcher laedt jede Mod einmal in einen Cache
+(`<Launcher-Daten>/mod_cache/`) und kopiert sie von dort in die Instanz. Das Secure Client
+Additions macht es genauso - es laedt die Mod beim ersten Start in
+`<Spielverzeichnis>/secure-client-additions/cache/mod_cache/` und legt sie dann in `mods/`.
+
+Deshalb steht in der Allowlist der offiziellen Mods die Adresse und nicht der Dateipfad:
 
 ```json
 {
@@ -385,20 +420,41 @@ Der Pfad in der Allowlist (`file`) ist relativ zu `secure-client/`:
       "name": "Sodium",
       "version": "0.6.0",
       "sha256": "...",
-      "file": "files/mods/sodium-0.6.0.jar",
-      "target": "sodium-0.6.0.jar"
+      "url": "https://api.modrinth.com/maven/maven/modrinth/sodium/bAZQdGpg/sodium-bAZQdGpg.jar",
+      "target": "sodium-bAZQdGpg.jar"
     }
   ]
 }
 ```
 
-| Feld | Bedeutung |
-|---|---|
-| `file` | Datei in diesem Repo, die heruntergeladen wird. |
-| `target` | Dateiname im Zielordner (`mods/`, `resourcepacks/`, `shaderpacks/`). Standard: `file`. |
+Der Dateiname entspricht der Regel des offiziellen Launchers:
+`<artifactId oder Projekt-Slug>-<Build>.jar`, zum Beispiel `sodium-bAZQdGpg.jar`.
 
-Der Zielordner ergibt sich aus der Liste, in der der Eintrag steht:
-`mods` -> `mods/`, `resourcePacks` -> `resourcepacks/`, `shaders` -> `shaderpacks/`.
+**Ein Eintrag mit `url` wird beim Herunterladen gegen `sha256` geprueft.** Passt der Hash
+nicht, wird die Datei **nicht** installiert. Deshalb gehoert bei einer offiziellen Mod immer
+ein Hash in den Eintrag.
+
+### `files/` wird nur von einer installierten Instanz befuellt
+
+Das offizielle NoRisk-Pack `norisk-prod` besteht **nur aus Mods**. Es enthaelt **keine**
+Resource Packs und **keine** Shader. Diese gibt es nur auf einer installierten NoRisk-Instanz.
+
+Erst wenn das Skript mit einem Instanzpfad laeuft, entstehen Dateien unter `files/`:
+
+```json
+{
+  "resourcePacks": [
+    {
+      "name": "MyPack.zip",
+      "sha256": "...",
+      "file": "files/resourcepacks/MyPack.zip",
+      "target": "MyPack.zip"
+    }
+  ]
+}
+```
+
+Der Pfad in `file` ist relativ zu `secure-client/`.
 
 ---
 
@@ -481,16 +537,22 @@ Die Datei `main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst imme
   python3 scripts/generate_allowlist.py
   ```
   Das Skript laedt das offizielle NoRisk-Pack `norisk-prod` fuer Minecraft 26.3 mit
-  Fabric, laedt die JARs dazu und schreibt `secure-client/allowlist.json` samt
-  `secure-client/files/mods/`. Beides gehoert dann mit committet und hochgeladen.
+  Fabric, ermittelt ID, Name, Version, SHA-256 und die Download-Adresse jeder Mod und
+  schreibt `secure-client/allowlist.json`. Die JARs werden dabei **nicht** ins Repo
+  kopiert - die Allowlist nennt ihre Adresse, und der Client laedt sie selbst in seinen
+  Cache. Nur `secure-client/allowlist.json` gehoert dann mit committet und hochgeladen.
   Mit einem Pfad als Argument liest das Skript stattdessen eine bereits installierte
-  NoRisk-Instanz:
+  NoRisk-Instanz. **Dann** entstehen auch Dateien unter `secure-client/files/`, weil nur
+  eine installierte Instanz Resource Packs und Shader hat:
   ```bash
   python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
   ```
 * **`Sample_Craft` bleibt in `allowed-usernames.json`.** Das ist der Administrator.
-* **Die Dateien unter `files/` sind der Lieferweg.** Ohne die JARs dort kann der Client die
-  erlaubten Mods nicht wiederherstellen.
+* **Die Mods des NoRisk Clients kommen ueber ihre Adresse, nicht ueber `files/`.** Sie
+  werden vom Client in `<Spielverzeichnis>/secure-client-additions/cache/mod_cache/`
+  zwischengespeichert und von dort in den `mods`-Ordner gelegt - so wie der offizielle
+  NoRisk Launcher es mit seinem `mod_cache` macht. `files/` braucht nur die Dateien, die es
+  nirgends anders gibt: Resource Packs und Shader aus einer installierten Instanz.
 * **Keine Geheimnisse.** Alles in diesem Repo ist oeffentlich lesbar - Passwoerter oder Tokens
   gehoeren hier nicht hinein.
 * **Der Server bleibt konfigurationsfrei.** Es gibt keine Server-Config-Datei und keine
@@ -501,18 +563,22 @@ Die Datei `main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst imme
 ## 13. Checkliste fuer den Agenten dieses Repos
 
 1. `secure-client/main.json` anlegen - mindestens mit `server.address`, `server.port` und `server.label`.
-2. `secure-client/allowlist.json` und `secure-client/files/` mit einem Lauf von
+2. `secure-client/allowlist.json` mit einem Lauf von
    `scripts/generate_allowlist.py` erzeugen:
    ```bash
    python3 scripts/generate_allowlist.py
    ```
    Das Skript laedt das offizielle NoRisk-Pack `norisk-prod` fuer Minecraft 26.3 mit
-   Fabric, ermittelt ID, Name, Version und SHA-256 jeder JAR, kopiert die JARs nach
-   `secure-client/files/mods/` und schreibt die Allowlist. Ohne Netzverbindung
+   Fabric, ermittelt ID, Name, Version, SHA-256 und die Download-Adresse jeder JAR und
+   schreibt die Allowlist. Die JARs werden **nicht** ins Repo gelegt - der Client laedt
+   sie ueber ihre Adresse selbst. Ohne Netzverbindung zu den NoRisk-Repositories
    funktioniert der Lauf nicht - dann hilft nur eine installierte NoRisk-Instanz:
    ```bash
    python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
    ```
+   Nur bei diesem zweiten Lauf entstehen auch Dateien unter `secure-client/files/`,
+   denn nur eine installierte Instanz hat Resource Packs und Shader. Das offizielle
+   Pack besteht ausschliesslich aus Mods.
 3. `secure-client/allowed-usernames.json` anlegen - `Sample_Craft` ist der Administrator und
    darf nicht entfernt werden.
 4. `secure-client/disabled-norisk-functions.json` mit den NoRisk-**Modulen**, die deaktiviert

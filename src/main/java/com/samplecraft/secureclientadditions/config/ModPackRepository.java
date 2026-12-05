@@ -38,6 +38,25 @@ public final class ModPackRepository {
 	public static final String FORCED_CONFIG_DIR = "forced-configs";
 	public static final String FILES_DIR = "files";
 
+	/**
+	 * The folder in which the mods of the official NoRisk repositories are kept.
+	 *
+	 * <p>The official launcher does the same: it downloads every mod once into a central cache and
+	 * copies it from there into the instance. The mod pack itself only names the mods and their
+	 * addresses, it never carries the jars.</p>
+	 */
+	public static final String MOD_CACHE_DIR = "mod_cache";
+
+	/**
+	 * Switches the download of the allowed files off.
+	 *
+	 * <p>The runtime test uses it so that the test does not download the mods of the official
+	 * pack. The system property {@code secureclientadditions.noDownloads} and the environment
+	 * variable {@code SECURECLIENTADDITIONS_NO_DOWNLOADS} both work.</p>
+	 */
+	public static final String PROPERTY_NO_DOWNLOADS = "secureclientadditions.noDownloads";
+	public static final String ENV_NO_DOWNLOADS = "SECURECLIENTADDITIONS_NO_DOWNLOADS";
+
 	private final String baseUrl;
 	private final Path cacheDir;
 	private final HttpClient httpClient;
@@ -91,6 +110,98 @@ public final class ModPackRepository {
 	/** Downloads a text file from the repository. */
 	public Optional<String> fetchText(String relativePath) {
 		return fetch(relativePath).map(body -> new String(body, StandardCharsets.UTF_8));
+	}
+
+	/**
+	 * Downloads a file from an absolute address.
+	 *
+	 * <p>The NoRisk mods are not stored in the mod pack repository. They are downloaded from the
+	 * official NoRisk repositories, the same way the official launcher does it with its mod cache,
+	 * and the allow list only names them with their address and their hash. The file is kept in
+	 * the mod cache, so that the client keeps working while offline and downloads every mod only
+	 * once.</p>
+	 */
+	public Optional<byte[]> fetchUrl(String absoluteUrl) {
+		if (absoluteUrl == null || absoluteUrl.isBlank()) {
+			return Optional.empty();
+		}
+
+		String name = fileNameOf(absoluteUrl);
+		Path cached = modCacheDir().resolve(name);
+
+		// The cache is asked first, so that a mod is downloaded only once.
+		try {
+			if (Files.isRegularFile(cached)) {
+				return Optional.of(Files.readAllBytes(cached));
+			}
+		} catch (IOException e) {
+			SecureClientAdditions.LOGGER.warn("Could not read the cached mod {}: {}", cached, e.toString());
+		}
+
+		if (downloadsDisabled()) {
+			SecureClientAdditions.LOGGER.info("The download of {} is switched off", absoluteUrl);
+			return Optional.empty();
+		}
+
+		try {
+			HttpRequest request = HttpRequest.newBuilder(URI.create(absoluteUrl))
+					.timeout(Duration.ofSeconds(60))
+					.header("User-Agent", "SecureClientAdditions/" + SecureClientAdditions.version())
+					.GET()
+					.build();
+
+			HttpResponse<byte[]> response = httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
+
+			if (response.statusCode() == 200 && response.body() != null) {
+				store(cached, response.body());
+				return Optional.of(response.body());
+			}
+
+			SecureClientAdditions.LOGGER.warn("The server answered {} for {}", response.statusCode(), absoluteUrl);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			SecureClientAdditions.LOGGER.warn("The download of {} was interrupted", absoluteUrl);
+		} catch (IOException | RuntimeException e) {
+			SecureClientAdditions.LOGGER.warn("Could not download {}: {}", absoluteUrl, e.toString());
+		}
+
+		return Optional.empty();
+	}
+
+	/** The folder in which the mods of the official NoRisk repositories are kept. */
+	public Path modCacheDir() {
+		return cacheDir.resolve(MOD_CACHE_DIR);
+	}
+
+	/** Whether the download of the allowed files is switched off. */
+	public static boolean downloadsDisabled() {
+		String property = System.getProperty(PROPERTY_NO_DOWNLOADS);
+
+		if (property != null && !property.isBlank()) {
+			return Boolean.parseBoolean(property.trim());
+		}
+
+		String env = System.getenv(ENV_NO_DOWNLOADS);
+
+		return env != null && !env.isBlank() && Boolean.parseBoolean(env.trim());
+	}
+
+	private static void store(Path file, byte[] data) {
+		try {
+			Files.createDirectories(file.getParent());
+			Files.write(file, data);
+		} catch (IOException e) {
+			SecureClientAdditions.LOGGER.warn("Could not store {}: {}", file, e.toString());
+		}
+	}
+
+	private static String fileNameOf(String url) {
+		int query = url.indexOf('?');
+		String path = query < 0 ? url : url.substring(0, query);
+
+		int slash = path.lastIndexOf('/');
+
+		return slash < 0 ? "file" : path.substring(slash + 1);
 	}
 
 	/** Returns the cached copy of a repository file, if there is one. */

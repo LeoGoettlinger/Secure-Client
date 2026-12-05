@@ -336,6 +336,9 @@ jobs:
         shell: bash
         env:
           SECURECLIENTADDITIONS_REPO_BASE_URL: "http://127.0.0.1:${{ env.MOD_PACK_PORT }}"
+          # The allow list names the mods of the official pack with their address. The test
+          # does not download them - that would pull dozens of megabytes from the internet.
+          SECURECLIENTADDITIONS_NO_DOWNLOADS: "true"
         run: |
           set -uo pipefail
 
