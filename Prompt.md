@@ -458,6 +458,24 @@ Die Datei `main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst imme
 
 * **Prompt.md ist die Spezifikation.** Wer die Dateien hier aendert, passt sie an diese
   Spezifikation an - und umgekehrt. Die Mod liest genau diese Felder.
+* **Die Skripte unter `scripts/` sind Werkzeug, kein Inhalt.** Sie muessen nicht neu
+  geschrieben werden - sie liegen fertig im Mod-Repo:
+  * `scripts/check_prompt.py`:
+    <https://github.com/LeoGoettlinger/Secure-Client/blob/main/scripts/check_prompt.py>
+  * `scripts/generate_allowlist.py` und alle Beispiel-Dateien zusammen als Patch:
+    <https://github.com/LeoGoettlinger/Secure-Client/raw/main/docs/sc-modpack.patch>
+
+  Der Patch laesst sich ohne Konflikt anwenden und liefert ein Repo, das schon
+  `Fehler: 0` bei `python3 scripts/check_prompt.py secure-client --strict` ergibt. Wer
+  lieber eigene Skripte schreibt, muss dabei folgendes pruefen:
+  * jede Datei aus Abschnitt 2 existiert wirklich,
+  * die Beispiel-Dateien aus dieser Prompt sind identisch zu den ausgelieferten Dateien,
+  * jede erzwungene Config-Datei und jede Allowlist-Datei ist vorhanden,
+  * die Tabelle der NoRisk-Module aus Abschnitt 6 stimmt mit der des Mods ueberein,
+  * die Mods aus Abschnitt 4 stimmen mit der Allowlist ueberein,
+  * `Sample_Craft` ist erlaubt und dokumentiert,
+  * alle Skripte sind gueltiges Python,
+  * und am Ende steht `Fehler: 0`.
 * **Die Allowlist wird mit einem Skript erzeugt**, nicht von Hand:
   ```bash
   python3 scripts/generate_allowlist.py
@@ -501,7 +519,9 @@ Die Datei `main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst imme
    werden sollen (siehe Abschnitt 6).
 5. `secure-client/bans.json` anlegen (darf leer sein).
 6. Optional: `secure-client/forced-configs/` mit den Config-Dateien, die erzwungen werden sollen.
-7. Alles auf `main` pushen - der Client liest die Dateien ohne Build-Schritt.
+7. `python3 scripts/check_prompt.py secure-client --strict` laufen lassen. Am Ende muss
+   `Fehler: 0` stehen - sonst passt das Repo nicht zu dieser Prompt.
+8. Alles auf `main` pushen - der Client liest die Dateien ohne Build-Schritt.
 
 ---
 
