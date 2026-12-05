@@ -42,7 +42,19 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            {
+              echo "### Build log"
+              echo
+              echo '```'
+              tail -c 40000 "$RUNNER_TEMP/build.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            exit 1
+          fi
 
       - name: Download the Fabric server
         shell: bash
@@ -289,7 +301,19 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            {
+              echo "### Build log"
+              echo
+              echo '```'
+              tail -c 40000 "$RUNNER_TEMP/build.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            exit 1
+          fi
 
       - name: Install the software renderer
         shell: bash
