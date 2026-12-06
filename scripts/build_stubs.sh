@@ -28,7 +28,10 @@ mkdir -p "$SRC"/com/google/gson "$SRC"/org/slf4j/Logger \
     "$SRC"/net/minecraft/network/chat "$SRC"/net/minecraft/resources \
     "$SRC"/net/minecraft/server/packs/repository \
     "$SRC"/com/samplecraft/secureclientadditions/client \
-    "$SRC"/org/junit/jupiter/api
+    "$SRC"/org/junit/jupiter/api \
+    "$SRC"/io/netty/buffer "$SRC"/net/minecraft/network/codec \
+    "$SRC"/net/minecraft/network/protocol/common/custom \
+    "$SRC"/net/fabricmc/fabric/api/networking/v1
 
 # --- Gson ---
 cat > "$SRC"/com/google/gson/JsonElement.java <<'EOF'
@@ -358,6 +361,17 @@ cat > "$SRC"/net/minecraft/resources/Identifier.java <<'EOF'
 package net.minecraft.resources;
 
 public class Identifier {
+	public static Identifier fromNamespaceAndPath(String namespace, String path) {
+		return new Identifier();
+	}
+
+	public static Identifier withDefaultNamespace(String path) {
+		return new Identifier();
+	}
+
+	public String getNamespace() { return ""; }
+
+	public String getPath() { return ""; }
 }
 EOF
 
@@ -436,6 +450,172 @@ public class SecureClientAdditionsClient {
 }
 EOF
 
+# --- Netzwerk ---
+cat > "$SRC"/io/netty/buffer/ByteBuf.java <<'EOF'
+package io.netty.buffer;
+
+public interface ByteBuf {
+	int readableBytes();
+	byte[] readBytes(int length);
+	void readBytes(byte[] target);
+	void writeBytes(byte[] data);
+}
+EOF
+
+cat > "$SRC"/io/netty/buffer/Unpooled.java <<'EOF'
+package io.netty.buffer;
+
+public class Unpooled {
+	public static ByteBuf wrappedBuffer(byte[] data) { return null; }
+	public static ByteBuf buffer() { return null; }
+}
+EOF
+
+cat > "$SRC"/net/minecraft/network/FriendlyByteBuf.java <<'EOF'
+package net.minecraft.network;
+
+import io.netty.buffer.ByteBuf;
+
+public class FriendlyByteBuf {
+	public FriendlyByteBuf(ByteBuf buf) {}
+	public void writeUtf(String s) {}
+	public void writeVarInt(int i) {}
+	public void writeUUID(java.util.UUID id) {}
+	public void writeBoolean(boolean b) {}
+	public void writeLong(long l) {}
+	public void writeByteArray(byte[] data) {}
+	public String readUtf() { return null; }
+	public int readVarInt() { return 0; }
+	public java.util.UUID readUUID() { return null; }
+	public boolean readBoolean() { return false; }
+	public long readLong() { return 0; }
+	public byte[] readByteArray() { return null; }
+}
+EOF
+
+cat > "$SRC"/net/minecraft/network/codec/RecordBuilder.java <<'EOF'
+package net.minecraft.network.codec;
+
+@FunctionalInterface
+public interface RecordBuilder<T1, T2, T3, T4, T5> {
+	T5 build(T1 p1, T2 p2, T3 p3, T4 p4);
+}
+EOF
+
+cat > "$SRC"/net/minecraft/network/codec/RecordBuilder2.java <<'EOF'
+package net.minecraft.network.codec;
+
+@FunctionalInterface
+public interface RecordBuilder2<T1, T2, T3> {
+	T3 build(T1 p1, T2 p2);
+}
+EOF
+
+cat > "$SRC"/net/minecraft/network/codec/RecordBuilder1.java <<'EOF'
+package net.minecraft.network.codec;
+
+@FunctionalInterface
+public interface RecordBuilder1<T1, T2> {
+	T2 build(T1 p1);
+}
+EOF
+
+cat > "$SRC"/net/minecraft/network/codec/StreamCodec.java <<'EOF'
+package net.minecraft.network.codec;
+
+import java.util.function.Function;
+
+public interface StreamCodec<B, V> {
+	V decode(B buffer);
+
+	void encode(B buffer, V value);
+
+	static <B, T1, T2, T3, T4, T5> StreamCodec<B, T5> composite(
+			StreamCodec<B, T1> first,
+			Function<T5, T1> get1,
+			StreamCodec<B, T2> second,
+			Function<T5, T2> get2,
+			StreamCodec<B, T3> third,
+			Function<T5, T3> get3,
+			StreamCodec<B, T4> fourth,
+			Function<T5, T4> get4,
+			RecordBuilder<T1, T2, T3, T4, T5> builder) {
+		return null;
+	}
+
+	static <B, T1, T2, T3> StreamCodec<B, T3> composite(
+			StreamCodec<B, T1> first,
+			Function<T3, T1> get1,
+			StreamCodec<B, T2> second,
+			Function<T3, T2> get2,
+			RecordBuilder2<T1, T2, T3> builder) {
+		return null;
+	}
+
+	static <B, T1, T2> StreamCodec<B, T2> composite(
+			StreamCodec<B, T1> first,
+			Function<T2, T1> get1,
+			RecordBuilder1<T1, T2> builder) {
+		return null;
+	}
+}
+EOF
+
+cat > "$SRC"/net/minecraft/network/codec/ByteBufCodecs.java <<'EOF'
+package net.minecraft.network.codec;
+
+import java.util.UUID;
+import net.minecraft.network.FriendlyByteBuf;
+
+public class ByteBufCodecs {
+	public static final StreamCodec<FriendlyByteBuf, String> STRING_UTF8 = null;
+	public static final StreamCodec<FriendlyByteBuf, UUID> UUID = null;
+	public static final StreamCodec<FriendlyByteBuf, Boolean> BOOL = null;
+	public static final StreamCodec<FriendlyByteBuf, Long> VAR_LONG = null;
+	public static final StreamCodec<FriendlyByteBuf, Integer> VAR_INT = null;
+	public static final StreamCodec<FriendlyByteBuf, byte[]> BYTE_ARRAY = null;
+}
+EOF
+
+cat > "$SRC"/net/minecraft/network/protocol/common/custom/CustomPacketPayload.java <<'EOF'
+package net.minecraft.network.protocol.common.custom;
+
+import net.minecraft.resources.Identifier;
+
+public interface CustomPacketPayload {
+	Type<? extends CustomPacketPayload> type();
+
+	record Type<T extends CustomPacketPayload>(Identifier id) {
+	}
+}
+EOF
+
+cat > "$SRC"/net/fabricmc/fabric/api/networking/v1/PayloadTypeRegistry.java <<'EOF'
+package net.fabricmc.fabric.api.networking.v1;
+
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
+public class PayloadTypeRegistry {
+	public static <B, T extends CustomPacketPayload> PlayPayloadType<B, T> playC2S() {
+		return null;
+	}
+
+	public static <B, T extends CustomPacketPayload> PlayPayloadType<B, T> clientboundPlay() {
+		return null;
+	}
+
+	public static class PlayPayloadType<B, T extends CustomPacketPayload> {
+		public <U extends CustomPacketPayload, S> void register(CustomPacketPayload.Type<U> type,
+				StreamCodec<S, U> codec) {}
+	}
+
+	public static <B, T extends CustomPacketPayload> PlayPayloadType<B, T> serverboundPlay() {
+		return null;
+	}
+}
+EOF
+
 # --- JUnit ---
 cat > "$SRC"/org/junit/jupiter/api/Test.java <<'EOF'
 package org.junit.jupiter.api;
@@ -447,6 +627,32 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.METHOD)
 public @interface Test {
+}
+EOF
+
+cat > "$SRC"/org/junit/jupiter/api/BeforeEach.java <<'EOF'
+package org.junit.jupiter.api;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.METHOD)
+public @interface BeforeEach {
+}
+EOF
+
+cat > "$SRC"/org/junit/jupiter/api/AfterEach.java <<'EOF'
+package org.junit.jupiter.api;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.METHOD)
+public @interface AfterEach {
 }
 EOF
 
@@ -483,3 +689,7 @@ echo "Die Stubs liegen in $SRC"
 echo "Zum Uebersetzen wird ein Java-Compiler gebraucht, zum Beispiel:"
 echo "    ECJ=/pfad/zu/ecj.jar"
 echo "    JAVA=/pfad/zu/java"
+echo
+echo "Die Stubs decken den Client und die gemeinsamen Klassen ab. Der Server-Ordner"
+echo "braucht das echte Minecraft - der normale Gradle-Build laeuft ueber die"
+echo "tatsaechlichen Abhaengigkeiten und ist die Massnahme, die zaehlt."

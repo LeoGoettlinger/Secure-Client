@@ -75,7 +75,7 @@ public final class ScSelfUpdate {
 			return;
 		}
 
-		if (!allowed.hasHash()) {
+		if (!SelfUpdate.isUpdatable(allowed)) {
 			// Without a hash the new file cannot be checked. It is not installed -
 			// otherwise a wrong file would take the place of the running mod.
 			SecureClientAdditions.LOGGER.warn("The mod pack names the version {} of the mod, "

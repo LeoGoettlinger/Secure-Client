@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Baut die Stubs, mit denen der Quellbaum ohne Minecraft und Fabric uebersetzt
+# werden kann, und fuehrt danach die Tests aus.
+#
+#   bash scripts/run_local_tests.sh
+#
+# Der Gradle-Build in der CI ist die eigentliche Pruefung - er baut gegen die
+# genauen Abhaengigkeiten von Fabric und Minecraft. Dieser Weg ist nur da, um
+# schnell zu sehen, ob der Code ueberhaupt uebersetzt wird und die Tests
+# gruen sind, ohne dass Gradle laufen muss.
+#
+# Der Weg braucht einen Java-Compiler (z. B. Eclipse JDT) und eine JRE:
+#
+#   ECJ=/pfad/zu/ecj.jar
+#   JAVA=/pfad/zu/java
+#
+# Uebersetzt werden die gemeinsamen Klassen und der Client, ausgenommen die
+# Bildschirme und den Einstiegspunkt - die brauchen das echte Minecraft.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+ECJ="${ECJ:-/tmp/jdt/package/jar/ctxo-jdt-analyzer-17.jar}"
+JAVA="${JAVA:-/tmp/jdkroot/jdk4py/java-runtime/bin/java}"
+STUBS="${STUBS:-/tmp/stubs}"
+OUT="${OUT:-/tmp/sc-out}"
+TOUT="${TOUT:-/tmp/sc-test-out}"
+ROUT="${ROUT:-/tmp/sc-runner-out}"
+
+bash scripts/build_stubs.sh "$STUBS" >/dev/null
+
+# Uebersetzt die Quellen. Gibt die Fehlermeldungen aus und liefert 1, wenn
+# etwas nicht uebersetzt wurde.
+compile() {
+	local target="$1"
+	local classpath="$2"
+	shift 2
+	local output=""
+
+	if [ -n "$classpath" ]; then
+		output=$("$JAVA" -cp "$ECJ" org.eclipse.jdt.internal.compiler.batch.Main \
+			-nowarn -proc:none -d "$target" -source 21 -target 21 -cp "$classpath" "$@" 2>&1 || true)
+	else
+		output=$("$JAVA" -cp "$ECJ" org.eclipse.jdt.internal.compiler.batch.Main \
+			-nowarn -proc:none -d "$target" -source 21 -target 21 "$@" 2>&1 || true)
+	fi
+
+	if echo "$output" | grep -q "ERROR"; then
+		echo "$output" | grep -A3 ERROR
+		return 1
+	fi
+
+	return 0
+}
+
+rm -rf "$OUT" "$TOUT" "$ROUT"
+mkdir -p "$OUT" "$TOUT" "$ROUT"
+
+echo "Uebersetze die Stubs ..."
+
+if ! compile "$STUBS/out" "" $(find "$STUBS/src" -name '*.java'); then
+	echo "Uebersetzen fehlgeschlagen."
+	exit 1
+fi
+
+echo "Uebersetze die gemeinsamen Klassen und den Client ..."
+
+# Nur die Klassen, die die Sicherheitspruefung machen. Die Bildschirme brauchen
+# das echte Minecraft (Knöpfe, Layouts, Bildschirme) - dafuer ist der
+# Gradle-Build da.
+CLIENT_SRC="src/client/java/com/samplecraft/secureclientadditions/client/ArtefactChecker.java
+src/client/java/com/samplecraft/secureclientadditions/client/InstalledArtefacts.java
+src/client/java/com/samplecraft/secureclientadditions/client/ScResetter.java
+src/client/java/com/samplecraft/secureclientadditions/client/ScSelfUpdate.java"
+
+if ! compile "$OUT" "$STUBS/out" \
+	$(find src/main/java/com/samplecraft/secureclientadditions/config -name '*.java') \
+	$CLIENT_SRC; then
+	echo "Uebersetzen fehlgeschlagen."
+	exit 1
+fi
+
+echo "Uebersetze die Tests ..."
+
+if ! compile "$TOUT" "$STUBS/out:$OUT" \
+	$(find src/test/java/com/samplecraft/secureclientadditions/config -name '*.java'); then
+	echo "Uebersetzen fehlgeschlagen."
+	exit 1
+fi
+
+compile "$ROUT" "$STUBS/out" scripts/localtest/Runner.java >/dev/null
+
+echo "Fuehre die Tests aus ..."
+
+"$JAVA" -cp "$ROUT:$STUBS/out:$TOUT:$OUT" Runner \
+	com.samplecraft.secureclientadditions.config.ScConfigTest \
+	com.samplecraft.secureclientadditions.config.SelfUpdateTest \
+	com.samplecraft.secureclientadditions.config.NoRiskModulesTest
