@@ -370,7 +370,16 @@ def entry_without_jar(item: dict) -> dict:
 
     Ohne JAR sind weder die Fabric-Mod-ID noch der Hash bekannt. Deshalb
     bleiben Version und Hash leer - eine falsche Version wuerde beim Client
-    als Abweichung gelten und die Mod loeschen."""
+    als Abweichung gelten und die Mod loeschen.
+
+    Der Hash fehlt damit aber auch: der Client laedt eine Datei nur, wenn die
+    Allowlist ihren SHA-256 nennt. Der Eintrag ist also wirkungslos, bis die
+    JAR vorliegt. Das wird deutlich gesagt - ein stiller Fehler waere hier
+    gefaehrlich, weil die Mod dann einfach nicht installiert wird."""
+
+    print(f"  Warnung: {item['id']} hat keinen SHA-256 in der Allowlist. "
+          f"Der Client laedt die Datei nicht, bis die JAR vorliegt.",
+          file=sys.stderr)
 
     return {
         "id": item["id"],
@@ -397,15 +406,18 @@ def merge_self_update(mods: list[dict], previous: list[dict]) -> list[dict]:
 
     installed = next((item for item in mods if item.get("id") == SELF_MOD_ID), None)
 
-    if entry is None:
-        if installed is None:
-            return mods
+    if entry is None and installed is None:
+        return mods
 
-        # Der Eintrag fehlt ganz. Er wird aus dem Release neu aufgebaut, damit
-        # die Mod sich aktualisieren kann - die Adresse steht dann im Release.
-        release = fetch_latest_release()
+    # Das Release ist die Quelle der Wahrheit: es nennt die aktuelle Version,
+    # die Adresse und den Hash. Ein alter Eintrag aus der bisherigen Allowlist
+    # darf nicht uebernommen werden - sonst zeigte die Allowlist weiterhin eine
+    # alte Version, und der Client wuerde sich auf eine alte JAR aktualisieren
+    # oder gar nicht.
+    release = fetch_latest_release()
 
-        if release is None:
+    if release is None:
+        if entry is None:
             print(f"Warnung: der Eintrag fuer '{SELF_MOD_ID}' fehlt in der bisherigen "
                   f"Allowlist und das Release war nicht erreichbar. Die Mod kann sich "
                   f"nicht selbst aktualisieren, bis der Eintrag mit einer Adresse "
@@ -413,16 +425,13 @@ def merge_self_update(mods: list[dict], previous: list[dict]) -> list[dict]:
 
             return mods
 
-        entry = {
-            "id": SELF_MOD_ID,
-            "name": installed.get("name") or "Secure Client Additions",
-        }
+        # Das Release war nicht erreichbar. Der alte Eintrag wird behalten, aber
+        # es wird deutlich gesagt, dass er nicht geprueft werden konnte.
+        print(f"Warnung: das Release war nicht erreichbar. Der Eintrag fuer "
+              f"'{SELF_MOD_ID}' bleibt unveraendert - Version und Hash sind "
+              f"dann nicht auf dem neuesten Stand.", file=sys.stderr)
 
-
-    if entry.get("url"):
-        # Die Adresse ist bekannt - sie wird uebernommen.
         merged = dict(entry)
-        merged["version"] = entry.get("version") or installed.get("version") if installed else entry.get("version")
         merged["versionFromJar"] = True
 
         result = [merged]
@@ -430,21 +439,19 @@ def merge_self_update(mods: list[dict], previous: list[dict]) -> list[dict]:
 
         return result
 
-    # Die Adresse fehlt - sie wird aus dem Release geholt.
-    release = fetch_latest_release()
-
-    if release is None:
-        print(f"Warnung: die Release-Addresse fuer '{SELF_MOD_ID}' konnte nicht "
-              f"ermittelt werden. Die Mod kann sich nicht selbst aktualisieren.",
-              file=sys.stderr)
-
-        return mods
-
-    merged = dict(entry)
+    merged = dict(entry) if entry else {}
+    merged["id"] = SELF_MOD_ID
+    merged["name"] = (entry or {}).get("name") or (installed or {}).get("name") \
+        or "Secure Client Additions"
     merged["url"] = release["url"]
     merged["sha256"] = release["sha256"]
     merged["version"] = release["version"]
     merged["versionFromJar"] = True
+
+    # Der Name der Datei im Spiel folgt der Version. Ein alter Name wuerde die
+    # neue Version unter dem Namen der alten speichern - dann laege sie als
+    # zweite Kopie im mods-Ordner.
+    merged["target"] = release["url"].rsplit("/", 1)[-1]
 
     result = [merged]
     result += [item for item in mods if item.get("id") != SELF_MOD_ID]

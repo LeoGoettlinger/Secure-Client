@@ -1,0 +1,4 @@
+Dieses Verzeichnis ist kein ausgeliefertes ModPack.
+Es ist die Testumgebung des Runtime-Tests: der Client laedt daraus eine
+Datei mit SHA-256 und eine ohne. Die Datei ohne Hash darf nicht geladen
+werden.

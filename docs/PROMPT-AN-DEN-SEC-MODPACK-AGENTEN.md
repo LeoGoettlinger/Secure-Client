@@ -1,14 +1,18 @@
 # Anweisung an den Agenten im SC-ModPack-Repo
 
-Stand: 2026-12-05. Du arbeitest im Repo
-[SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack). Dein Stand ist
-`arena/d9c41493-sc-modpack` (Commit `1536e56`), und er ist bereits über **PR #6** in
-`main` gelandet (Merge-Commit `03e693d`). `main` ist damit live, und die Mod liest ihre
-Konfiguration von dort.
+Stand: 2026-12-04. Du arbeitest im Repo
+[SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack). `main` steht auf `f5b3274`
+und ist live - die Mod liest ihre Konfiguration von dort.
+
+**Der wichtigste Punkt zuerst:** In der Allowlist auf `main` steht die Mod noch auf
+**1.1.1**. Diese JAR hatte einen Fehler: beim Selbst-Update konnte sich die Mod selbst
+loeschen, wenn der Hash nicht passte. Wer sie installiert hatte, bekam nach dem Update
+ein Spiel ohne Secure Client. Der Eintrag muss auf **1.1.2** gehen. Das ist das Wichtigste
+an dieser Aufgabe.
 
 Es gibt **drei Änderungen**, die du übernehmen musst. Alle stammen aus dem Mod-Repo
 [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client), dessen `main` den
-Stand `f388588` hat (Release `v1.1.1`).
+Stand `f2211ea` hat (Release `v1.1.2`).
 
 **Der einfachste Weg:** Das Skript `scripts/update_modpack.py` im Mod-Repo macht alles in
 einem Schritt - Allowlist erzeugen, Artefakte kopieren, prüfen, committen:
@@ -174,18 +178,18 @@ done
 ## 3. Die Allowlist braucht einen Eintrag fuer die Mod selbst
 
 Seit der Version **1.1.0** aktualisiert sich die Mod selbst aus dem ModPack-Repo (aktuell
-ist die Version **1.1.1**). Dafuer
+ist die Version **1.1.2**). Dafuer
 muss die Allowlist die Mod selbst benennen:
 
 ```json
 {
   "id": "secureclientadditions",
   "name": "Secure Client Additions",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "versionFromJar": true,
-  "sha256": "8eb0fb04a2f9c6abfa81e2b878258e814610da733e089b5a6ece4aa3f9e1eb42",
-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.1/secure-client-additions-1.1.1.jar",
-  "target": "secure-client-additions-1.1.1.jar"
+  "sha256": "da31a6d2a061bad69849362f60a1627f87771a2e1fa751d275e87e86ea3d9b90",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.2/secure-client-additions-1.1.2.jar",
+  "target": "secure-client-additions-1.1.2.jar"
 }
 ```
 
@@ -231,17 +235,16 @@ gh api repos/LeoGoettlinger/Secure-Client/releases/latest \
   --jq '.assets[] | .name + " " + .digest'
 ```
 
-Erwartet wird (Stand 1.1.1):
+Erwartet wird (Stand 1.1.2):
 
 ```
-secure-client-additions-1.1.1.jar sha256:8eb0fb04a2f9c6abfa81e2b878258e814610da733e089b5a6ece4aa3f9e1eb42
+secure-client-additions-1.1.2.jar sha256:da31a6d2a061bad69849362f60a1627f87771a2e1fa751d275e87e86ea3d9b90
 ```
 
-**Achtung:** Der Hash muss zur Version im Eintrag gehoeren. Der Hash des Releases 1.0.0
-lautet `b58f218c73421ed3822a314fa32604ec0f0617e2df0ed5c7cec9c7b64a82e465`, der von 1.1.0
-`476d01e2d9048a7c64988bb9055b6ccba0f9ca350287cefb7844f009207ca5d2` - ein Hash passt immer
-nur zu **einer** Version. Mit dem falschen Hash wuerde der Client die Datei als falsch
-verwerfen und kein Update machen.
+**Achtung:** Der Hash muss zur Version im Eintrag gehoeren - ein Hash passt immer nur zu
+**einer** Version. Mit dem falschen Hash wuerde der Client die Datei als falsch verwerfen und
+kein Update machen. Deshalb steht in der Allowlist immer der Hash des **juengsten**
+Releases, und `scripts/update_modpack.py` holt ihn sich selbst.
 
 ### Wenn eine neue Version der Mod herauskommt
 
@@ -263,6 +266,11 @@ Wenn du den Eintrag von Hand pflegst, sind es diese Felder:
 * Die **25 Mods** des offiziellen Packs `norisk-prod` (26.3/Fabric) in
   `secure-client/allowlist.json` bleiben, wie sie sind: alle mit `url`, ohne `version` und
   ohne `sha256`. Nur die Mod selbst kommt dazu (siehe Abschnitt 3).
+  **Achtung:** Seit der Mod-Version 1.1.3 laesst der Client einen Eintrag **ohne**
+  `sha256` nicht mehr herunterladen — die Datei waere sonst ungeprueft im Spiel. Die 25
+  Eintraege ohne Hash laden also derzeit **nichts**. Sie sind damit wirkungslos, aber
+  nicht schaedlich: sie zeigen nur, welche Mods geholt werden *sollen*. Sobald eine
+  echte JAR mit Hash vorliegt (siehe Abschnitt 6), wird der Eintrag wieder wirksam.
 * `secure-client/main.json` bleibt mit `server.address = play.samplecraft.net`.
 * `secure-client/disabled-norisk-functions.json` bleibt leer — die Module werden
   serverseitig abgeschaltet.
@@ -323,3 +331,67 @@ erst das Zeitlimit ablaeuft.
 
 **Wenn `Fehler: 0` nicht steht, schick die Ausgabe des Checkers mit** — dann schaue ich
 mir das an.
+
+---
+
+## 6. Der offene Punkt: die SHA-256 der 25 NoRisk-Mods
+
+Seit der Mod-Version 1.1.3 wird eine Datei **nur** heruntergeladen, wenn die Allowlist
+ihren SHA-256 nennt. Die 25 Mods des offiziellen Packs tragen bisher **keinen** Hash — ihre
+Download-Adressen sind nicht erreichbar, also liess sich der Hash nicht ermitteln.
+
+Bis dahin gilt:
+
+* Die Eintraege bleiben in der Allowlist stehen (sie zeigen, was geholt werden *soll*).
+* Sie werden aber **nicht geladen**. Kein Eintrag ohne Hash wird heruntergeladen.
+* Der Generator meldet das bei jedem solchen Eintrag: `WARNUNG ... ohne sha256 ...`.
+
+**Es gibt zwei Wege, das zu loesen — und nur diese beiden:**
+
+1. **Die echten JARs besorgen.** Wenn du an die JARs kommst (z. B. aus einer installierten
+   Instanz oder von dem NoRisk-Server), lege sie unter `secure-client/files/mods/` ab. Der
+   Generator uebernimmt den Hash von der Datei, die er dort findet. Das ist der bessere
+   Weg, weil die Datei dann auch ohne Netz laenger laeuft.
+2. **Die Dateien beim ModPack hosten.** Wenn die Originaladressen dauerhaft nicht
+   erreichbar sind, leg die JARs in dieses Repo (`secure-client/files/mods/`) und lass den
+   Generator die Allowlist daraus bauen. Dann zeigt die Allowlist auf den ModPack statt
+   auf NoRisk.
+
+**Was du nicht tust:** keine Hashes raten, keine Hashes aus dem Leerlauf erzeugen, keine
+Hashes von Dateien nehmen, die nicht die echten JARs sind. Ein falscher Hash heisst, dass
+der Client die Datei als falsch verwirft — die Mod fehlt dann im Spiel, ohne Fehlermeldung
+im Log. Ein erfundener Hash waere schlimmer als gar keiner.
+
+Wenn du **keine** echten JARs hast, bleibt der Punkt offen. Das ist in Ordnung — es ist
+besser, die Mods fehlen im Spiel, als dass eine falsche Datei installiert wird.
+
+---
+
+## 7. Der fertige Patch
+
+Der ModPack braucht drei Dinge aus dem Mod-Repo:
+
+* `Prompt.md`
+* `scripts/check_prompt.py`, `scripts/generate_allowlist.py`, `scripts/update_modpack.py`
+* `secure-client/allowlist.json`
+
+Alles zusammen liegt als fertiger Patch in `docs/sc-modpack.patch` im Mod-Repo. So
+anwenden:
+
+```bash
+cd /pfad/zu/SC-ModPack
+git checkout main
+git pull
+git apply --check /pfad/zu/Secure-Client/docs/sc-modpack.patch
+git apply /pfad/zu/Secure-Client/docs/sc-modpack.patch
+python3 scripts/check_prompt.py secure-client --strict
+```
+
+Wenn `git apply` klappt und der Checker `Fehler: 0` sagt, ist das ModPack auf dem
+juengsten Stand. Der Patch aendert **keine** Mod-Datei — der Patch enthaelt nur die
+Allowlist mit dem Eintrag der Mod selbst (Version, Hash, Adresse des juengsten Releases).
+
+**Wichtig:** der Patch bringt die Allowlist auf **1.1.2**. Der Live-Stand des ModPacks
+ist noch **1.1.1** — dort steht die JAR mit dem alten Fehler, bei der sich die Mod beim
+Selbst-Update selbst loeschen konnte. **Diese Aktualisierung ist der wichtigste Teil
+der Arbeit**, sie ist aber nur ueber den Patch moeglich, den der andere Agent anwendet.

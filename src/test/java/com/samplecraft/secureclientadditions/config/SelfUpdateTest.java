@@ -102,6 +102,85 @@ class SelfUpdateTest {
 	}
 
 	@Test
+	void anEntryWithAHashCanBeUsedForAnUpdate() {
+		ScConfig.Data config = ScConfig.merge(null, ALLOWLIST, null, null, null);
+
+		ScConfig.AllowedEntry entry = SelfUpdate.entry(config).orElseThrow();
+
+		assertTrue(SelfUpdate.isUpdatable(entry));
+	}
+
+	@Test
+	void anEntryWithoutAHashIsNotUsedForAnUpdate() {
+		// Without a hash the new file could not be checked. The mod pack has to name
+		// the hash of the release it wants.
+		ScConfig.Data config = ScConfig.merge(null, """
+				{
+				  "mods": [
+				    {
+				      "id": "secureclientadditions",
+				      "name": "Secure Client Additions",
+				      "version": "1.1.0",
+				      "url": "https://example.org/secure-client-additions-1.1.0.jar",
+				      "target": "secure-client-additions-1.1.0.jar"
+				    }
+				  ]
+				}
+				""", null, null, null);
+
+		ScConfig.AllowedEntry entry = SelfUpdate.entry(config).orElseThrow();
+
+		assertFalse(entry.hasHash());
+		assertFalse(SelfUpdate.isUpdatable(entry));
+	}
+
+	@Test
+	void anEntryWithABlankHashIsNotUsedForAnUpdate() {
+		// A hash that is only whitespace is no hash.
+		ScConfig.Data config = ScConfig.merge(null, """
+				{
+				  "mods": [
+				    {
+				      "id": "secureclientadditions",
+				      "name": "Secure Client Additions",
+				      "version": "1.1.0",
+				      "sha256": "   ",
+				      "url": "https://example.org/secure-client-additions-1.1.0.jar",
+				      "target": "secure-client-additions-1.1.0.jar"
+				    }
+				  ]
+				}
+				""", null, null, null);
+
+		ScConfig.AllowedEntry entry = SelfUpdate.entry(config).orElseThrow();
+
+		assertFalse(entry.hasHash());
+		assertFalse(SelfUpdate.isUpdatable(entry));
+	}
+
+	@Test
+	void anEntryWithoutAnAddressIsNotUsedForAnUpdate() {
+		// There is nothing to download.
+		ScConfig.Data config = ScConfig.merge(null, """
+				{
+				  "mods": [
+				    {
+				      "id": "secureclientadditions",
+				      "name": "Secure Client Additions",
+				      "version": "1.1.0",
+				      "sha256": "abc"
+				    }
+				  ]
+				}
+				""", null, null, null);
+
+		ScConfig.AllowedEntry entry = SelfUpdate.entry(config).orElseThrow();
+
+		assertFalse(entry.hasSource());
+		assertFalse(SelfUpdate.isUpdatable(entry));
+	}
+
+	@Test
 	void withoutAVersionThereIsNoUpdate() {
 		ScConfig.Data config = ScConfig.merge(null, """
 				{

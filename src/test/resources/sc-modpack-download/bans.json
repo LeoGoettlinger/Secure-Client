@@ -1,0 +1,9 @@
+{
+  "_comment": [
+    "Sperren und Deaktivierungen.",
+    "'deactivated' deaktiviert den Client GLOBAL fuer alle Spieler.",
+    "Jeder Eintrag sperrt einen einzelnen Benutzernamen."
+  ],
+  "deactivated": false,
+  "entries": []
+}

@@ -252,10 +252,10 @@ Adresse aus der Allowlist:
 {
   "id": "secureclientadditions",
   "name": "Secure Client Additions",
-  "version": "1.1.1",
-  "sha256": "8eb0fb04a2f9c6abfa81e2b878258e814610da733e089b5a6ece4aa3f9e1eb42",
-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.1/secure-client-additions-1.1.1.jar",
-  "target": "secure-client-additions-1.1.1.jar"
+  "version": "1.1.2",
+  "sha256": "da31a6d2a061bad69849362f60a1627f87771a2e1fa751d275e87e86ea3d9b90",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.2/secure-client-additions-1.1.2.jar",
+  "target": "secure-client-additions-1.1.2.jar"
 }
 ```
 
@@ -266,6 +266,9 @@ So funktioniert es:
   Allowlist - der Administrator entscheidet also, welche Version die Spieler bekommen.
 * Die Datei wird von der `url` (oder aus `files/`) geholt und gegen die `sha256` geprueft.
   Passt der Hash nicht, wird sie **nicht** installiert.
+* Ein Eintrag **ohne** `sha256` wird **nicht** geladen. Ohne Hash laesst sich die Datei nicht
+  pruefen - eine falsche Datei wuerde sonst im Spiel landen. Jeder Eintrag, der eine Datei
+  liefern soll, braucht deshalb einen `sha256`. Der Generator traegt ihn automatisch ein.
 * Die neue Datei ersetzt die JAR der laufenden Mod, danach startet das Spiel neu. Die neue
   Version wird beim nächsten Start verwendet.
 * Aktualisiert wird nur eine Mod, die im `mods`-Ordner des Spiels liegt. Eine Mod aus einer

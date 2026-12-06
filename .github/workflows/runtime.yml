@@ -417,3 +417,150 @@ jobs:
           path: client.log
           if-no-files-found: warn
           retention-days: 7
+
+  download-test:
+    name: Fabric 26.3 client download test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      GAME_VERSION: "26.3"
+      LOADER_VERSION: "0.20.1"
+      FABRIC_API_VERSION: "0.168.0+26.3"
+      MOD_PACK_PORT: "8099"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build mod
+        shell: bash
+        run: |
+          set -o pipefail
+
+          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            {
+              echo "### Build log"
+              echo
+              '```'
+              tail -c 40000 "$RUNNER_TEMP/build.log"
+              '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            exit 1
+          fi
+
+      - name: Install the software renderer
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa
+
+      - name: Serve the test mod pack
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cd src/test/resources/sc-modpack-download
+          nohup python3 -m http.server "${MOD_PACK_PORT}" --bind 127.0.0.1 > "$RUNNER_TEMP/modpack.log" 2>&1 &
+
+          sleep 2
+          curl -sf "http://127.0.0.1:${MOD_PACK_PORT}/main.json" | head -3
+
+      - name: Start the client
+        shell: bash
+        env:
+          SECURECLIENTADDITIONS_REPO_BASE_URL: "http://127.0.0.1:${{ env.MOD_PACK_PORT }}"
+        run: |
+          set -uo pipefail
+
+          rm -f client.log
+
+          # Der Test laeuft mit aktivierten Downloads. Das Test-Repository enthaelt
+          # zwei Dateien: eine mit SHA-256 in der Allowlist, eine ohne. Nur die
+          # erste darf geladen werden - das prueft die Kernregel am echten Client.
+          xvfb-run -a ./gradlew --no-daemon runClient 2>&1 | tee client.log &
+          RUN_PID=$!
+
+          READY=0
+
+          # Der Client beendet sich von selbst, wenn er eine Datei geladen hat -
+          # das Spiel startet dann neu. Der Test wartet deshalb nicht auf einen
+          # laufenden Client, sondern auf eine Meldung, die der Client schreibt.
+          for _ in $(seq 1 180); do
+            if grep -q "Secure Client Additions client initialised" client.log \
+               || grep -q "allowed files were updated" client.log \
+               || grep -q "has no SHA-256" client.log; then
+              READY=1
+              break
+            fi
+
+            sleep 5
+          done
+
+          sleep 20
+
+          pkill -f KnotClient || true
+          pkill -f runClient || true
+          kill "$RUN_PID" 2>/dev/null || true
+
+          {
+            echo "### Client log"
+            echo
+            echo '```'
+            tail -c 20000 client.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$READY" -ne 1 ]; then
+            echo "The client did not initialise the mod in time"
+            tail -150 client.log
+            exit 1
+          fi
+
+      - name: Check what was downloaded
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          MIT=$(find run -name "sc-test-mit-hash.jar" -type f 2>/dev/null | head -1)
+          OHNE=$(find run -name "sc-test-ohne-hash.jar" -type f 2>/dev/null | head -1)
+
+          {
+            echo "### Download"
+            echo
+            echo '```'
+            echo "mit SHA-256:  ${MIT:-nicht geladen}"
+            echo "ohne SHA-256: ${OHNE:-nicht geladen}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ -z "$MIT" ]; then
+            echo "MISSING: the file with a SHA-256 was not downloaded"
+            exit 1
+          fi
+
+          if [ -n "$OHNE" ]; then
+            echo "WRONG: the file without a SHA-256 was downloaded - it must not be"
+            exit 1
+          fi
+
+          echo "OK: only the file with a SHA-256 was downloaded"
+
+      - name: Upload the client log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-download-log
+          path: client.log
+          if-no-files-found: warn
+          retention-days: 7

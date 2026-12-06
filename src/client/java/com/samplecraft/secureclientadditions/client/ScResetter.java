@@ -114,6 +114,14 @@ public final class ScResetter {
 				continue;
 			}
 
+			if (!entry.isDownloadable()) {
+				// Without a hash the file cannot be checked. It is not downloaded -
+				// otherwise a wrong file would end up in the game.
+				SecureClientAdditions.LOGGER.warn("The entry for {} has no SHA-256 - the file is not downloaded",
+						entry.name());
+				continue;
+			}
+
 			Path target = directory.resolve(targetName);
 
 			if (isAlreadyInstalled(entry, installed, target)) {
@@ -130,7 +138,7 @@ public final class ScResetter {
 			byte[] data = content.get();
 			String hash = hash(data);
 
-			if (entry.hasHash() && !entry.matchesHash(hash)) {
+			if (!entry.matchesHash(hash)) {
 				// The file does not match the hash that the mod pack allows. It is not
 				// installed - otherwise a wrong file would end up in the game.
 				SecureClientAdditions.LOGGER.warn("The file {} has the hash {} instead of {} and is not installed",

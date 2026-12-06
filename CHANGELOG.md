@@ -4,6 +4,32 @@ Die Aenderungen an der Mod. Der Stand des ModPack-Repos steht in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack); die vollstaendige
 Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
+## v1.1.3
+
+### Behoben
+
+* **Eine Datei ohne SHA-256 wurde ungeprueft installiert.** Der Client hat die Allowlist
+  geprueft, aber nur, wenn ein Hash daselbst stand. Ein Eintrag ohne Hash wurde geladen und
+  ohne Pruefung in das Spiel gelegt - ein fremder Server koennte damit beliebige Dateien
+  einschleusen. Jetzt wird eine Datei nur noch geladen, wenn die Allowlist ihren SHA-256
+  nennt. Das gilt fuer die Mods, die Resource Packs, die Shader und die Mod selbst.
+* **Der Generator hat eine alte Version uebernommen.** Stand in der Allowlist schon ein
+  Eintrag fuer die Mod selbst, uebernahm der Generator ihn unveraendert - inklusive
+  Version und Hash. Die Allowlist zeigte damit eine alte Version, auch wenn ein neues
+  Release vorlag. Jetzt fragt der Generator immer das juengste Release ab.
+* **Der Generator hat den Dateinamen nicht angepasst.** Der Name der Datei im Spiel folgte
+  nicht der Version. Die neue Version waere unter dem Namen der alten gelandet - als zweite
+  Kopie im mods-Ordner. Der Name folgt jetzt der Version.
+* **Der Generator hat nicht gesagt, wenn eine JAR fehlt.** Ein Eintrag ohne Hash ist
+  wirkungslos - die Datei wird nicht geladen. Das wird jetzt deutlich gesagt.
+
+### Werkzeuge
+
+* Der Helper bricht ab, wenn das Repo auf einem losen HEAD steht. Ein Commit waere danach
+  nicht auffindbar und nicht zu pushen.
+* Der Helper committet nur noch die Dateien, die er selbst geschrieben hat. Vorher hat er
+  alles gestaged - auch fremde Aenderungen im Arbeitsverzeichnis.
+
 ## v1.1.2
 
 ### Behoben

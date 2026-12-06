@@ -62,6 +62,15 @@ UNTOUCHED = [
     Path("secure-client/forced-configs"),
 ]
 
+# Die Dateien, die der Helper selbst schreibt. Nur sie werden committet -
+# alles andere im Arbeitsverzeichnis bleibt unberuehrt.
+STAGED = [
+    Path("Prompt.md"),
+    Path("scripts"),
+    Path("secure-client/allowlist.json"),
+    Path("secure-client/files"),
+]
+
 
 def run(command: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess:
     """Fuehrt ein Kommando aus und gibt es zurueck."""
@@ -93,6 +102,18 @@ def check_git(repo: Path) -> None:
 
     if result.returncode != 0:
         raise SystemExit(f"{repo} ist kein Git-Repo oder git ist nicht installiert")
+
+    branch = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=repo).stdout.strip()
+
+    if branch == "HEAD":
+        # Auf einem losen HEAD ist der Commit nicht auffindbar - er kann nicht
+        # gepusht werden. Das wird vorher gesagt, nicht nachher.
+        raise SystemExit(
+            f"{repo} steht auf einem losen HEAD (detached).\n"
+            f"Ein Commit waere danach nicht mehr auffindbar und nicht zu pushen.\n"
+            f"Erstelle erst einen Branch:\n"
+            f"    git -C {repo} switch -c <name>"
+        )
 
 
 def generate_allowlist(instance: Path, repo: Path, args: argparse.Namespace) -> None:
@@ -217,7 +238,18 @@ def describe_changes(repo: Path) -> None:
 
 def commit(repo: Path, message: str) -> None:
     """Committet die Aenderung - ohne zu pushen."""
-    git(repo, "add", "--all")
+
+    # Es wird nur committet, was der Helper selbst angefasst hat. Alles andere
+    # im Arbeitsverzeichnis bleibt unberuehrt - sonst wuerde ein Commit
+    # entstehen, der fremde Aenderungen mit einschliesst.
+    for relative in STAGED:
+        path = repo / relative
+
+        if path.exists():
+            git(repo, "add", "--", relative)
+        else:
+            # Die Datei ist weg - die Loeschung soll mit in den Commit.
+            git(repo, "add", "-A", "--", relative)
 
     staged = run(["git", "diff", "--cached", "--quiet"], cwd=repo)
 

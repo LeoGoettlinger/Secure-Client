@@ -1,0 +1,30 @@
+{
+  "_comment": [
+    "Test-Repository fuer den Download-Test.",
+    "Die Mod 'secureclientadditions' steht hier nicht drin - sonst wuerde sich",
+    "der Client im Test auf eine alte Version aktualisieren.",
+    "Die eine Datei ohne SHA-256 darf nicht geladen werden."
+  ],
+  "mods": [
+    {
+      "id": "sc-test-mit-hash",
+      "name": "sc-test-mit-hash",
+      "version": "1.0.0",
+      "sha256": "5c73a7e2a4a98b219c92725d156406d8318279c178d465a150d6f90303caf454",
+      "file": "files/mods/sc-test-mit-hash.jar",
+      "target": "sc-test-mit-hash.jar",
+      "versionFromJar": true
+    },
+    {
+      "id": "sc-test-ohne-hash",
+      "name": "sc-test-ohne-hash",
+      "version": "1.0.0",
+      "file": "files/mods/sc-test-ohne-hash.jar",
+      "target": "sc-test-ohne-hash.jar",
+      "versionFromJar": true
+    }
+  ],
+  "resourcePacks": [],
+  "shaders": [],
+  "agents": []
+}
