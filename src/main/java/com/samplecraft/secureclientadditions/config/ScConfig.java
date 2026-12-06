@@ -34,6 +34,17 @@ public final class ScConfig {
 			return sha256 != null && !sha256.isBlank();
 		}
 
+		/**
+		 * Whether the entry may be downloaded at all.
+		 *
+		 * <p>A file without a SHA-256 in the allow list cannot be checked. Such a file is never
+		 * downloaded - otherwise a wrong file would end up in the game. The allow list has to
+		 * name the hash of every file it allows.</p>
+		 */
+		public boolean isDownloadable() {
+			return hasSource() && hasHash();
+		}
+
 		public boolean matchesHash(String hash) {
 			return !hasHash() || (hash != null && sha256.equalsIgnoreCase(hash));
 		}

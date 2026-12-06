@@ -75,6 +75,14 @@ public final class ScSelfUpdate {
 			return;
 		}
 
+		if (!allowed.hasHash()) {
+			// Without a hash the new file cannot be checked. It is not installed -
+			// otherwise a wrong file would take the place of the running mod.
+			SecureClientAdditions.LOGGER.warn("The mod pack names the version {} of the mod, "
+					+ "but no SHA-256 - the mod is not updated", wanted);
+			return;
+		}
+
 		if (ModPackRepository.downloadsDisabled()) {
 			SecureClientAdditions.LOGGER.info("The downloads are switched off - the mod is not updated");
 			return;
@@ -97,7 +105,7 @@ public final class ScSelfUpdate {
 
 		byte[] data = content.get();
 
-		if (allowed.hasHash() && !allowed.matchesHash(ScResetter.hash(data))) {
+		if (!allowed.matchesHash(ScResetter.hash(data))) {
 			SecureClientAdditions.LOGGER.warn("The version {} of the mod has the hash {} instead of {} - "
 					+ "it is not installed", wanted, ScResetter.hash(data), allowed.sha256());
 			return;

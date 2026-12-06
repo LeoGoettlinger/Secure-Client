@@ -109,6 +109,44 @@ class ScConfigTest {
 		assertTrue(optifine.matchesHash("irgendwas"));
 	}
 
+	/**
+	 * A file is only downloaded when the allow list names its hash. Without a hash the file
+	 * cannot be checked - a wrong file would end up in the game otherwise.
+	 */
+	@Test
+	void aFileIsOnlyDownloadedWhenItsHashIsKnown() {
+		ScConfig.AllowedEntry withHash = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				"abc", "0.6.0", "files/mods/sodium.jar", "sodium.jar", null);
+
+		assertTrue(withHash.isDownloadable());
+
+		ScConfig.AllowedEntry withoutHash = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				null, "0.6.0", "files/mods/sodium.jar", "sodium.jar", null);
+
+		assertFalse(withoutHash.isDownloadable());
+
+		// A blank hash is as good as no hash.
+		ScConfig.AllowedEntry withBlankHash = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				"   ", "0.6.0", "files/mods/sodium.jar", "sodium.jar", null);
+
+		assertFalse(withBlankHash.isDownloadable());
+
+		// Without an address there is nothing to download.
+		ScConfig.AllowedEntry withoutSource = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				"abc", "0.6.0", null, "sodium.jar", null);
+
+		assertFalse(withoutSource.isDownloadable());
+	}
+
+	/** A file that is not in the game folder is never touched. */
+	@Test
+	void theNameOfTheFileInTheGameFolderIsTakenFromTheTarget() {
+		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				"abc", "0.6.0", "files/mods/sodium-0.6.0.jar", null, null);
+
+		assertEquals("sodium-0.6.0.jar", entry.targetName());
+	}
+
 	@Test
 	void allowedUsernamesAreReadFromAnArrayAndFromAnObject() {
 		ScConfig.Data fromArray = ScConfig.merge(null, null, """

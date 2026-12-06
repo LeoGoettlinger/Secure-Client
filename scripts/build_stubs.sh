@@ -1,0 +1,485 @@
+#!/usr/bin/env bash
+# Baut die Stubs, mit denen der Quellbaum ohne Minecraft und Fabric geprueft
+# werden kann. Der Testlauf in der CI prueft den echten Build - diese Datei
+# ist nur ein Weg, lokal schnell zu sehen, ob der Code ueberhaupt
+# uebersetzt wird.
+#
+#   bash scripts/build_stubs.sh
+#
+# Danach:
+#
+#   ECJ=/pfad/zu/ecj.jar
+#   JAVA=/pfad/zu/java
+#   $JAVA -cp $ECJ org.eclipse.jdt.internal.compiler.batch.Main \
+#       -nowarn -proc:none -d /tmp/out -source 21 -target 21 -cp /tmp/stubs/out \
+#       $(find src/main/java src/client/java -name "*.java")
+set -euo pipefail
+
+STUBS="${1:-/tmp/stubs}"
+SRC="$STUBS/src"
+OUT="$STUBS/out"
+
+rm -rf "$SRC" "$OUT"
+mkdir -p "$SRC" "$OUT"
+
+mkdir -p "$SRC"/com/google/gson "$SRC"/org/slf4j/Logger \
+    "$SRC"/net/fabricmc/loader/api/metadata "$SRC"/net/fabricmc/api \
+    "$SRC"/net/minecraft/client/gui/screens "$SRC"/net/minecraft/client \
+    "$SRC"/net/minecraft/network/chat "$SRC"/net/minecraft/resources \
+    "$SRC"/net/minecraft/server/packs/repository \
+    "$SRC"/com/samplecraft/secureclientadditions/client \
+    "$SRC"/org/junit/jupiter/api
+
+# --- Gson ---
+cat > "$SRC"/com/google/gson/JsonElement.java <<'EOF'
+package com.google.gson;
+
+public abstract class JsonElement implements Iterable<JsonElement> {
+	public JsonObject getAsJsonObject() { return null; }
+	public JsonObject getAsJsonObject(String key) { return null; }
+	public JsonArray getAsJsonArray() { return null; }
+	public JsonArray getAsJsonArray(String key) { return null; }
+	public String getAsString() { return null; }
+	public boolean getAsBoolean() { return false; }
+	public int getAsInt() { return 0; }
+	public long getAsLong() { return 0; }
+	public double getAsDouble() { return 0; }
+	public boolean isJsonObject() { return false; }
+	public boolean isJsonArray() { return false; }
+	public boolean isJsonNull() { return false; }
+	public boolean isJsonPrimitive() { return false; }
+	public java.util.Iterator<JsonElement> iterator() {
+		return java.util.Collections.<JsonElement>emptyList().iterator();
+	}
+}
+EOF
+
+cat > "$SRC"/com/google/gson/JsonObject.java <<'EOF'
+package com.google.gson;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+
+public class JsonObject extends JsonElement {
+	private final Map<String, JsonElement> values = new LinkedHashMap<>();
+
+	public JsonElement get(String key) { return values.get(key); }
+	public boolean has(String key) { return values.containsKey(key); }
+	public void add(String key, JsonElement value) { values.put(key, value); }
+	public Set<Map.Entry<String, JsonElement>> entrySet() { return values.entrySet(); }
+	@Override public boolean isJsonObject() { return true; }
+	@Override public JsonObject getAsJsonObject() { return this; }
+	@Override public JsonObject getAsJsonObject(String key) {
+		JsonElement e = values.get(key);
+		return e instanceof JsonObject ? (JsonObject) e : null;
+	}
+	@Override public JsonArray getAsJsonArray(String key) {
+		JsonElement e = values.get(key);
+		return e instanceof JsonArray ? (JsonArray) e : null;
+	}
+	@Override public java.util.Iterator<JsonElement> iterator() { return values.values().iterator(); }
+}
+EOF
+
+cat > "$SRC"/com/google/gson/JsonArray.java <<'EOF'
+package com.google.gson;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+
+public class JsonArray extends JsonElement {
+	private final List<JsonElement> values = new ArrayList<>();
+
+	public int size() { return values.size(); }
+	public JsonElement get(int i) { return values.get(i); }
+	@Override public Iterator<JsonElement> iterator() { return values.iterator(); }
+	public void add(JsonElement e) { values.add(e); }
+	@Override public boolean isJsonArray() { return true; }
+	@Override public JsonArray getAsJsonArray() { return this; }
+}
+EOF
+
+cat > "$SRC"/com/google/gson/JsonPrimitive.java <<'EOF'
+package com.google.gson;
+
+public class JsonPrimitive extends JsonElement {
+	private final Object value;
+
+	public JsonPrimitive(Object value) {
+		if (value instanceof Double d && d == Math.floor(d) && !d.isInfinite()) {
+			this.value = Integer.valueOf(d.intValue());
+		} else {
+			this.value = value;
+		}
+	}
+
+	@Override public String getAsString() { return String.valueOf(value); }
+	@Override public boolean getAsBoolean() { return Boolean.parseBoolean(String.valueOf(value)); }
+	@Override public int getAsInt() {
+		if (value instanceof Integer i) { return i; }
+		return Integer.parseInt(String.valueOf(value));
+	}
+	@Override public long getAsLong() {
+		if (value instanceof Integer i) { return i.longValue(); }
+		return Long.parseLong(String.valueOf(value));
+	}
+	@Override public double getAsDouble() { return ((Number) value).doubleValue(); }
+	@Override public boolean isJsonPrimitive() { return true; }
+}
+EOF
+
+cat > "$SRC"/com/google/gson/JsonNull.java <<'EOF'
+package com.google.gson;
+
+public class JsonNull extends JsonElement {
+	@Override public boolean isJsonNull() { return true; }
+}
+EOF
+
+# Ein einfacher JSON-Parser - er kennt genau die Teile, die der Mod benutzt.
+cat > "$SRC"/com/google/gson/JsonParser.java <<'EOF'
+package com.google.gson;
+
+public class JsonParser {
+	public static JsonElement parseString(String text) {
+		if (text == null) { return null; }
+		try {
+			return new Parser(text).parseValue();
+		} catch (RuntimeException e) {
+			return null;
+		}
+	}
+
+	public static JsonElement parseString(String text, boolean lenient) {
+		return parseString(text);
+	}
+
+	private static final class Parser {
+		private final String text;
+		private int position;
+
+		Parser(String text) { this.text = text; }
+
+		JsonElement parseValue() {
+			skipWhitespace();
+			if (position >= text.length()) { throw new IllegalStateException("leer"); }
+			char c = text.charAt(position);
+			switch (c) {
+			case '{': return parseObject();
+			case '[': return parseArray();
+			case '"': return new JsonPrimitive(parseStringValue());
+			case 't': expect("true"); return new JsonPrimitive(Boolean.TRUE);
+			case 'f': expect("false"); return new JsonPrimitive(Boolean.FALSE);
+			case 'n': expect("null"); return new JsonNull();
+			default: return new JsonPrimitive(parseNumber());
+			}
+		}
+
+		JsonObject parseObject() {
+			JsonObject object = new JsonObject();
+			position++;
+			skipWhitespace();
+			if (peek() == '}') { position++; return object; }
+			while (true) {
+				skipWhitespace();
+				String key = parseStringValue();
+				skipWhitespace();
+				colon();
+				skipWhitespace();
+				object.add(key, parseValue());
+				skipWhitespace();
+				char c = peek();
+				if (c == ',') { position++; continue; }
+				if (c == '}') { position++; return object; }
+				throw new IllegalStateException("erwartet , oder }");
+			}
+		}
+
+		JsonArray parseArray() {
+			JsonArray array = new JsonArray();
+			position++;
+			skipWhitespace();
+			if (peek() == ']') { position++; return array; }
+			while (true) {
+				skipWhitespace();
+				array.add(parseValue());
+				skipWhitespace();
+				char c = peek();
+				if (c == ',') { position++; continue; }
+				if (c == ']') { position++; return array; }
+				throw new IllegalStateException("erwartet , oder ]");
+			}
+		}
+
+		String parseStringValue() {
+			quote();
+			StringBuilder builder = new StringBuilder();
+			while (true) {
+				char c = text.charAt(position++);
+				if (c == '"') { return builder.toString(); }
+				if (c != '\\') { builder.append(c); continue; }
+				char escaped = text.charAt(position++);
+				switch (escaped) {
+				case 'n': builder.append('\n'); break;
+				case 't': builder.append('\t'); break;
+				case 'r': builder.append('\r'); break;
+				case 'b': builder.append('\b'); break;
+				case 'f': builder.append('\f'); break;
+				case 'u':
+					builder.append((char) Integer.parseInt(text.substring(position, position + 4), 16));
+					position += 4;
+					break;
+				default: builder.append(escaped); break;
+				}
+			}
+		}
+
+		double parseNumber() {
+			int start = position;
+			while (position < text.length() && "+-0123456789.eE".indexOf(text.charAt(position)) >= 0) {
+				position++;
+			}
+			return Double.parseDouble(text.substring(start, position));
+		}
+
+		void expect(String word) {
+			if (!text.startsWith(word, position)) { throw new IllegalStateException("erwartet " + word); }
+			position += word.length();
+		}
+
+		void colon() {
+			if (peek() != ':') { throw new IllegalStateException("erwartet :"); }
+			position++;
+		}
+
+		void quote() {
+			if (peek() != '"') { throw new IllegalStateException("erwartet Anfuehrungszeichen"); }
+			position++;
+		}
+
+		char peek() {
+			if (position >= text.length()) { throw new IllegalStateException("zu Ende"); }
+			return text.charAt(position);
+		}
+
+		void skipWhitespace() {
+			while (position < text.length() && Character.isWhitespace(text.charAt(position))) {
+				position++;
+			}
+		}
+	}
+}
+EOF
+
+# --- SLF4J ---
+cat > "$SRC"/org/slf4j/Logger.java <<'EOF'
+package org.slf4j;
+
+public interface Logger {
+	void info(String msg, Object... args);
+	void warn(String msg, Object... args);
+	void error(String msg, Object... args);
+	void debug(String msg, Object... args);
+}
+EOF
+
+cat > "$SRC"/org/slf4j/LoggerFactory.java <<'EOF'
+package org.slf4j;
+
+public class LoggerFactory {
+	public static Logger getLogger(String name) { return null; }
+	public static Logger getLogger(Class<?> c) { return null; }
+}
+EOF
+
+# --- Fabric ---
+cat > "$SRC"/net/fabricmc/loader/api/metadata/ModVersion.java <<'EOF'
+package net.fabricmc.loader.api.metadata;
+
+public interface ModVersion {
+	String getFriendlyString();
+}
+EOF
+
+cat > "$SRC"/net/fabricmc/loader/api/metadata/ModMetadata.java <<'EOF'
+package net.fabricmc.loader.api.metadata;
+
+public interface ModMetadata {
+	String getId();
+	String getName();
+	ModVersion getVersion();
+}
+EOF
+
+cat > "$SRC"/net/fabricmc/loader/api/ModContainer.java <<'EOF'
+package net.fabricmc.loader.api;
+import java.nio.file.Path;
+import java.util.List;
+import net.fabricmc.loader.api.metadata.ModMetadata;
+
+public interface ModContainer {
+	ModMetadata getMetadata();
+	List<Path> getRootPaths();
+}
+EOF
+
+cat > "$SRC"/net/fabricmc/loader/api/FabricLoader.java <<'EOF'
+package net.fabricmc.loader.api;
+import java.nio.file.Path;
+import java.util.Collection;
+import java.util.Optional;
+
+public interface FabricLoader {
+	static FabricLoader getInstance() { return null; }
+	Path getGameDir();
+	Optional<ModContainer> getModContainer(String id);
+	Collection<ModContainer> getAllMods();
+}
+EOF
+
+cat > "$SRC"/net/fabricmc/api/ModInitializer.java <<'EOF'
+package net.fabricmc.api;
+
+public interface ModInitializer {
+	void onInitialize();
+}
+EOF
+
+# --- Minecraft ---
+cat > "$SRC"/net/minecraft/network/chat/Component.java <<'EOF'
+package net.minecraft.network.chat;
+
+public interface Component {
+	String getString();
+}
+EOF
+
+cat > "$SRC"/net/minecraft/resources/Identifier.java <<'EOF'
+package net.minecraft.resources;
+
+public class Identifier {
+}
+EOF
+
+cat > "$SRC"/net/minecraft/server/packs/repository/Pack.java <<'EOF'
+package net.minecraft.server.packs.repository;
+import net.minecraft.network.chat.Component;
+
+public interface Pack {
+	String getId();
+	Component getTitle();
+}
+EOF
+
+cat > "$SRC"/net/minecraft/server/packs/repository/PackRepository.java <<'EOF'
+package net.minecraft.server.packs.repository;
+import java.util.List;
+
+public interface PackRepository {
+	List<Pack> getSelectedPacks();
+}
+EOF
+
+cat > "$SRC"/net/minecraft/client/gui/screens/Screen.java <<'EOF'
+package net.minecraft.client.gui.screens;
+
+public class Screen {
+	public void onClose() {}
+	public void setScreen(Screen s) {}
+}
+EOF
+
+cat > "$SRC"/net/minecraft/client/Minecraft.java <<'EOF'
+package net.minecraft.client;
+import java.io.File;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.server.packs.repository.PackRepository;
+
+public class Minecraft {
+	public static Minecraft getInstance() { return null; }
+	public void execute(Runnable r) {}
+	public Screen gui = null;
+	public File gameDirectory() { return null; }
+	public PackRepository getResourcePackRepository() { return null; }
+	public void stop() {}
+}
+EOF
+
+# --- Die Mod selbst ---
+cat > "$SRC"/com/samplecraft/secureclientadditions/SecureClientAdditions.java <<'EOF'
+package com.samplecraft.secureclientadditions;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public final class SecureClientAdditions {
+	public static final String MOD_ID = "secureclientadditions";
+	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+	public static String version() { return "0.0.0"; }
+}
+EOF
+
+cat > "$SRC"/com/samplecraft/secureclientadditions/client/ScResetScreen.java <<'EOF'
+package com.samplecraft.secureclientadditions.client;
+import java.util.List;
+import net.minecraft.client.gui.screens.Screen;
+
+public class ScResetScreen extends Screen {
+	public ScResetScreen(List<?> violations) {}
+}
+EOF
+
+cat > "$SRC"/com/samplecraft/secureclientadditions/client/SecureClientAdditionsClient.java <<'EOF'
+package com.samplecraft.secureclientadditions.client;
+
+public class SecureClientAdditionsClient {
+	public static void requestRestart() {}
+}
+EOF
+
+# --- JUnit ---
+cat > "$SRC"/org/junit/jupiter/api/Test.java <<'EOF'
+package org.junit.jupiter.api;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.METHOD)
+public @interface Test {
+}
+EOF
+
+cat > "$SRC"/org/junit/jupiter/api/Assertions.java <<'EOF'
+package org.junit.jupiter.api;
+
+public class Assertions {
+	public static void assertTrue(boolean b) { if (!b) { throw new AssertionError("expected true"); } }
+	public static void assertTrue(boolean b, String m) { if (!b) { throw new AssertionError(m); } }
+	public static void assertFalse(boolean b) { if (b) { throw new AssertionError("expected false"); } }
+	public static void assertFalse(boolean b, String m) { if (b) { throw new AssertionError(m); } }
+	public static void assertEquals(Object a, Object b) {
+		if (a == null ? b != null : !a.equals(b)) {
+			throw new AssertionError("expected <" + a + "> but was <" + b + ">");
+		}
+	}
+	public static void assertEquals(Object a, Object b, String m) {
+		if (a == null ? b != null : !a.equals(b)) {
+			throw new AssertionError(m + " expected <" + a + "> but was <" + b + ">");
+		}
+	}
+	public static void assertEquals(int a, int b) {
+		if (a != b) { throw new AssertionError("expected <" + a + "> but was <" + b + ">"); }
+	}
+	public static void assertEquals(int a, int b, String m) {
+		if (a != b) { throw new AssertionError(m); }
+	}
+	public static void assertNotNull(Object o) { if (o == null) { throw new AssertionError("expected not null"); } }
+	public static void assertNotNull(Object o, String m) { if (o == null) { throw new AssertionError(m); } }
+}
+EOF
+
+echo "Die Stubs liegen in $SRC"
+echo "Zum Uebersetzen wird ein Java-Compiler gebraucht, zum Beispiel:"
+echo "    ECJ=/pfad/zu/ecj.jar"
+echo "    JAVA=/pfad/zu/java"

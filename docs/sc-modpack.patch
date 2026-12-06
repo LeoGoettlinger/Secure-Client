@@ -1,802 +1,257 @@
 diff --git a/Prompt.md b/Prompt.md
-index 92b8722..30e3f10 100644
+index 30e3f10..4fa2ab4 100644
 --- a/Prompt.md
 +++ b/Prompt.md
-@@ -46,7 +46,8 @@ SC-ModPack/
- ├── Prompt.md                        # dieses Dokument
- ├── scripts/
- │   ├── check_prompt.py              # prueft, dass die Dateien zu dieser Prompt passen
--│   └── generate_allowlist.py        # erzeugt die Allowlist aus dem offiziellen NoRisk-Pack
-+│   ├── generate_allowlist.py        # erzeugt die Allowlist aus dem offiziellen NoRisk-Pack
-+│   └── update_modpack.py            # erzeugt die Allowlist und committet das ModPack
- └── secure-client/
-     ├── main.json                    # Hauptkonfiguration
-     ├── allowlist.json               # Allowlist
-@@ -185,6 +186,118 @@ Alle Pfade sind **relativ** zu `secure-client/`.
+@@ -252,10 +252,10 @@ Adresse aus der Allowlist:
+ {
+   "id": "secureclientadditions",
+   "name": "Secure Client Additions",
+-  "version": "1.1.1",
+-  "sha256": "8eb0fb04a2f9c6abfa81e2b878258e814610da733e089b5a6ece4aa3f9e1eb42",
+-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.1/secure-client-additions-1.1.1.jar",
+-  "target": "secure-client-additions-1.1.1.jar"
++  "version": "1.1.2",
++  "sha256": "da31a6d2a061bad69849362f60a1627f87771a2e1fa751d275e87e86ea3d9b90",
++  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.2/secure-client-additions-1.1.2.jar",
++  "target": "secure-client-additions-1.1.2.jar"
  }
  ```
  
-+### Die Allowlist erzeugen
-+
-+`scripts/generate_allowlist.py` hat zwei Wege:
-+
-+```bash
-+# 1. Das offizielle NoRisk-Pack: nur die Mods, jede mit ihrer Adresse
-+python3 scripts/generate_allowlist.py
-+
-+# 2. Eine installierte Instanz: Mods, Resource Packs und Shader
-+python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/noriskclient/new
-+```
-+
-+Fuer das ModPack-Repo gibt es `scripts/update_modpack.py`. Das Skript erzeugt die
-+Allowlist, legt die Artefakte ab, prueft das Ergebnis und committet - **gepusht wird
-+nicht**:
-+
-+```bash
-+python3 scripts/update_modpack.py ~/.local/share/PrismLauncher/instances/noriskclient/new /pfad/zu/SC-ModPack
-+```
-+
-+Zwei Wege sind wichtig:
-+
-+* Der Eintrag der Mod selbst wird **nicht** vom Generator erzeugt - der Generator sieht
-+  nur die lokale Instanz und kennt die Release-Adresse nicht. Das Skript uebernimmt den
-+  Eintrag aus der bisherigen Allowlist und holt die Adresse aus dem Release, wenn sie
-+  fehlt. Ohne diese Adresse kann sich der Client nicht aktualisieren.
-+* Das Skript fasst `allowed-usernames.json`, `bans.json`,
-+  `disabled-norisk-functions.json` und `forced-configs/` nicht an - die gehoeren dem
-+  Betreiber, nicht dem Build.
-+
-+**Weg 1 - das offizielle Pack.** Das Pack `norisk-prod` besteht **ausschliesslich aus Mods**.
-+Es enthaelt keine Resource Packs und keine Shader. Beim offiziellen Launcher liegen die
-+beiden pro Instanz in `resourcepacks/` und `shaderpacks/` und gehoeren dem Benutzer, nicht
-+dem Pack. Der Generator loest fuer jede Mod die Download-Adresse auf und schreibt sie in die
-+Allowlist; die JARs bleiben im Cache und werden **nicht** ins Repo gelegt.
-+
-+**Weg 2 - eine installierte Instanz.** Der Generator liest `mods/`, `resourcepacks/` und
-+`shaderpacks/` der Instanz. Resource Packs und Shader gibt es nirgends sonst, deshalb legt er
-+sie unter `secure-client/files/` ab und die Allowlist verweist mit `file` darauf. Die Mods
-+bekommen ihre ID, ihren Namen und ihre Version aus dem `fabric.mod.json` der JAR und ihren
-+SHA-256 aus der Datei.
-+
-+Beide Wege kann man mischen: die Mods des offiziellen Packs behalten ihre Adresse, eigene
-+Resource Packs und Shader kommen aus der Instanz dazu.
-+
-+### Was der Checker verlangt
-+
-+* Jede gesetzte `version` einer Mod muss aus dem `fabric.mod.json` stammen und ist dann mit
-+  `"versionFromJar": true` markiert. Eine Build-ID des offiziellen Launchers gehoert **nicht**
-+  in das Feld `version`.
-+* Jeder Eintrag mit `file` verweist auf eine Datei, die wirklich im ModPack liegt. Fehlt sie,
-+  meldet der Checker einen Fehler.
-+* Die Mods in der Allowlist muessen genau den Mods entsprechen, die in der Tabelle
-+  *Die Mods des offiziellen Produktionspacks* stehen. **Eigene Mods** muessen dort also
-+  eingetragen werden. **Resource Packs und Shader** sind davon nicht betroffen - die kann
-+  man frei ergaenzen.
-+
-+### Die Mod aktualisiert sich selbst
-+
-+Die Allowlist darf die **Mod selbst** benennen. Dann aktualisiert sich der Client von der
-+Adresse aus der Allowlist:
-+
-+```json
-+{
-+  "id": "secureclientadditions",
-+  "name": "Secure Client Additions",
-+  "version": "1.1.1",
-+  "sha256": "8eb0fb04a2f9c6abfa81e2b878258e814610da733e089b5a6ece4aa3f9e1eb42",
-+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.1/secure-client-additions-1.1.1.jar",
-+  "target": "secure-client-additions-1.1.1.jar"
-+}
-+```
-+
-+So funktioniert es:
-+
-+* Die Mod liest ihren eigenen Eintrag und vergleicht die `version` mit der laufenden Version.
-+  Sind sie gleich, passiert nichts. Sind sie verschieden, gewinnt die Version aus der
-+  Allowlist - der Administrator entscheidet also, welche Version die Spieler bekommen.
-+* Die Datei wird von der `url` (oder aus `files/`) geholt und gegen die `sha256` geprueft.
-+  Passt der Hash nicht, wird sie **nicht** installiert.
-+* Die neue Datei ersetzt die JAR der laufenden Mod, danach startet das Spiel neu. Die neue
-+  Version wird beim nächsten Start verwendet.
-+* Aktualisiert wird nur eine Mod, die im `mods`-Ordner des Spiels liegt. Eine Mod aus einer
-+  Entwicklungsumgebung wird nie angefasst.
-+* Ist die JAR gesperrt (Windows), wird die alte zuerst geloescht. Das Spiel liest die JAR nur
-+  beim Start, deshalb ist das unproblematisch.
-+
-+**Wichtig:** Ein Client ohne die Mod kann das ModPack nicht lesen und die Mod deshalb nicht
-+selbst nachladen. Die **erste** Installation bleibt immer eine Handarbeit - danach laeuft
-+alles ueber die Allowlist.
-+
-+Damit die Aktualisierung funktioniert, muss die `version` in der Allowlist die echte Version
-+der Mod sein (sie steht im `fabric.mod.json` der JAR). Eine Build-ID des Launchers waere
-+falsch - sie wuerde einen Update ausloesen, der nichts aendert.
-+
-+### Eine neue Version der Mod
-+
-+Kommt eine neue Version der Mod heraus, wandern **drei** Felder im Eintrag mit: die
-+`version`, der `sha256` und die `url` samt `target`. Der Hash gehoert immer zu genau
-+einer Version - ein Hash passt nicht zu einer anderen.
-+
-+Die Werte stehen im Release:
-+
-+```bash
-+gh api repos/LeoGoettlinger/Secure-Client/releases/latest \
-+  --jq '.tag_name, (.assets[] | .name + " " + .digest + " " + .browser_download_url)'
-+```
-+
-+Der Generator kann das nicht von allein - er sieht nur die lokale Instanz und kennt die
-+Release-Adresse nicht. `scripts/update_modpack.py` uebernimmt den Eintrag aus der
-+bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
-+
- ### Regeln der Allowlist
+@@ -266,12 +266,21 @@ So funktioniert es:
+   Allowlist - der Administrator entscheidet also, welche Version die Spieler bekommen.
+ * Die Datei wird von der `url` (oder aus `files/`) geholt und gegen die `sha256` geprueft.
+   Passt der Hash nicht, wird sie **nicht** installiert.
++* Ein Eintrag **ohne** `sha256` wird **nicht** geladen. Ohne Hash laesst sich die Datei nicht
++  pruefen - eine falsche Datei wuerde sonst im Spiel landen. Jeder Eintrag, der eine Datei
++  liefern soll, braucht deshalb einen `sha256`. Der Generator traegt ihn automatisch ein.
+ * Die neue Datei ersetzt die JAR der laufenden Mod, danach startet das Spiel neu. Die neue
+   Version wird beim nächsten Start verwendet.
+ * Aktualisiert wird nur eine Mod, die im `mods`-Ordner des Spiels liegt. Eine Mod aus einer
+   Entwicklungsumgebung wird nie angefasst.
+ * Ist die JAR gesperrt (Windows), wird die alte zuerst geloescht. Das Spiel liest die JAR nur
+   beim Start, deshalb ist das unproblematisch.
++* **Die Mod prueft sich nicht selbst.** Die Artefakt-Pruefung erkennt die Mod selbst und
++  laesst sie immer zu - sonst wuerde sie beim ersten Start mit einer aelteren Version ihre
++  eigene JAR loeschen, weil der Hash der installierten Datei nicht zum Hash der Allowlist
++  passt. Den Hash prueft das Selbst-Update, und zwar **bevor** etwas installiert wird.
++* Die Mod wird nicht noch einmal unter `files/` abgelegt. Das Spiel startet nicht mit zwei
++  Kopien derselben Mod - das Selbst-Update ersetzt die laufende JAR.
  
- * **Jedes Feld ist optional.** Ein Eintrag darf nur aus `name` bestehen.
-@@ -301,13 +414,25 @@ entfernt werden. Weitere Ausnahmen duerfen ergaenzt werden.
- 
- Diese Benutzernamen werden von **allen** Pruefungen und Blockaden ausgenommen:
- 
--* keine Allowlist-Pruefung,
-+* keine Allowlist-Pruefung (Mods, Shader, Resource Packs),
-+* keine Injection-Pruefung,
- * kein Reset, kein Neustart,
--* kein Ban-/Deaktivierungs-Screen,
--* der Server entfernt sie **nicht**, auch wenn sie keine Mod installiert haben.
-+* kein Ban- und kein Deaktivierungs-Screen - weder der Server schickt ihn, noch zeigt
-+  der Client ihn,
-+* der Server entfernt sie **nicht**, auch wenn sie keine Mod installiert haben,
-+* die NoRisk-Module dieser Spieler werden **nicht** abgeschaltet.
- 
- Der Vergleich ist case-insensitiv.
- 
-+**Nicht** von der Ausnahme erfasst sind drei Dinge, weil sie keine Pruefungen sind:
-+
-+* `/sc close <Spieler>` - der Server kann das Spiel auch eines ausgenommenen Spielers
-+  schliessen, das ist eine Handlung des Admins und keine automatische Pruefung.
-+* Die erzwungenen Config-Dateien aus `forced-configs/` - sie werden bei jedem Start des
-+  Clients geschrieben, unabhaengig vom Benutzernamen.
-+* Das Wiederherstellen der erlaubten Dateien aus `files/` - es laeuft, sobald die
-+  Konfiguration geladen wurde, ebenfalls unabhaengig vom Benutzernamen.
-+
- ---
- 
- ## 6. `disabled-norisk-functions.json` - NoRisk-Module deaktivieren
-@@ -551,6 +676,8 @@ Die Datei `main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst imme
-     <https://github.com/LeoGoettlinger/Secure-Client/blob/main/scripts/check_prompt.py>
-   * `scripts/generate_allowlist.py`:
-     <https://github.com/LeoGoettlinger/Secure-Client/blob/main/scripts/generate_allowlist.py>
-+  * `scripts/update_modpack.py`:
-+    <https://github.com/LeoGoettlinger/Secure-Client/blob/main/scripts/update_modpack.py>
-   * alle Beispiel-Dateien zusammen als Patch:
-     <https://github.com/LeoGoettlinger/Secure-Client/raw/main/docs/sc-modpack.patch>
- 
-diff --git a/README.md b/README.md
-index 99cbb2f..7c7925b 100644
---- a/README.md
-+++ b/README.md
-@@ -142,6 +142,45 @@ Die Skripte unter `scripts/` sind **Werkzeug, kein Inhalt**. Sie stammen aus dem
- |---|---|
- | `scripts/check_prompt.py` | prueft, dass `Prompt.md` und die Dateien unter `secure-client/` zusammenpassen |
- | `scripts/generate_allowlist.py` | erzeugt `allowlist.json` (und bei einer Instanz `files/`) |
-+| `scripts/update_modpack.py` | erzeugt die Allowlist aus einer Instanz, prueft sie und committet |
-+
-+### Alles in einem Schritt
-+
-+`scripts/update_modpack.py` macht den ganzen Build des ModPacks:
-+
-+```bash
-+python3 scripts/update_modpack.py /pfad/zu/minecraft/instance /pfad/zu/SC-ModPack
-+```
-+
-+Das Skript erzeugt die Allowlist aus der Instanz, legt die Artefakte unter
-+`secure-client/files/` ab, uebernimmt `Prompt.md` und die Skripte aus dem Mod-Repo,
-+prueft das Ergebnis und committet die Aenderung.
-+
-+**Es pusht nicht.** Das Pushen bleibt eine eigene Entscheidung:
-+
-+```bash
-+cd /pfad/zu/SC-ModPack && git push
-+```
-+
-+Weitere Wege:
-+
-+```bash
-+# nur zeigen, was sich aendern wuerde - es wird nichts geschrieben
-+python3 scripts/update_modpack.py INSTANZ REPO --dry-run
-+
-+# eine eigene Nachricht fuer den Commit
-+python3 scripts/update_modpack.py INSTANZ REPO --message "Text"
-+```
-+
-+Das Skript fasst `allowed-usernames.json`, `bans.json`,
-+`disabled-norisk-functions.json` und `forced-configs/` **nicht** an - die gehoeren dem
-+Betreiber, nicht dem Build.
-+
-+Der Eintrag der Mod selbst (`secureclientadditions`) ist Sonderfall: der Generator sieht
-+nur die lokale Instanz und kennt die Release-Adresse nicht. Das Skript uebernimmt den
-+Eintrag aus der bisherigen Allowlist und holt die Adresse und den Hash des juengsten
-+Releases ueber die GitHub-API, wenn sie fehlen. Ohne diese Angaben kann sich der Client
-+nicht selbst aktualisieren.
- 
- ```bash
- python3 scripts/check_prompt.py secure-client --strict   # muss mit "Fehler: 0" enden
+ **Wichtig:** Ein Client ohne die Mod kann das ModPack nicht lesen und die Mod deshalb nicht
+ selbst nachladen. Die **erste** Installation bleibt immer eine Handarbeit - danach laeuft
 diff --git a/scripts/check_prompt.py b/scripts/check_prompt.py
-index 994b586..97ae6ef 100644
+index 97ae6ef..f230cad 100755
 --- a/scripts/check_prompt.py
 +++ b/scripts/check_prompt.py
-@@ -210,6 +210,11 @@ def main() -> int:
-     if pack_table:
-         documented = set(re.findall(r"\| `([a-z0-9-]+)` \|", pack_table.group(1)))
-         allowed = {entry.get("id") for entry in allowlist.get("mods", [])}
+@@ -128,10 +128,26 @@ def main() -> int:
+                 check(entry["url"].startswith("https://"),
+                       f"Allowlist-Adresse ist sicher: {kind}/{name}")
+ 
+-                if not entry.get("sha256"):
+-                    print(f"WARN  Allowlist-Eintrag ohne Hash: {kind}/{name} "
+-                          f"- bitte scripts/generate_allowlist.py laufen lassen")
+-                    warnings.append(f"{kind}/{name}")
++            # Der Client laedt eine Datei nur, wenn die Allowlist ihren SHA-256 nennt.
++            # Ohne Hash wird die Datei nicht geladen - der Eintrag waere damit
++            # wirkungslos.
++            #
++            # Eine Datei im ModPack kann immer gehasht werden - das ist ein Fehler.
++            # Eine Datei von einem fremden Server braucht die JAR, um den Hash zu
++            # bekommen. Das ist eine Warnung: der Hash kommt nach, sobald die JAR
++            # einmal vorliegt.
++            if entry.get("file") and not entry.get("sha256"):
++                check(False,
++                      f"Allowlist-Datei ohne Hash: {kind}/{name} ({entry['file']}) "
++                      f"- bitte scripts/generate_allowlist.py laufen lassen")
 +
-+        # Die Mod selbst darf in der Allowlist stehen - sie aktualisiert sich damit
-+        # selbst. Jede andere Mod muss in der Prompt.md dokumentiert sein.
-+        allowed = allowed - {"secureclientadditions"}
++            if entry.get("url") and not entry.get("sha256"):
++                message = (f"Allowlist-Eintrag ohne Hash: {kind}/{name} "
++                           f"- der Client laedt die Datei nicht, ohne SHA-256 "
++                           f"(bitte scripts/generate_allowlist.py laufen lassen)")
 +
-         check(documented == allowed,
-               "die Mods der Prompt.md stimmen mit der Allowlist ueberein: "
-               + str(sorted(documented ^ allowed)))
++                print(f"WARN  {message}")
++                warnings.append(f"{kind}/{name}")
+ 
+             if entry.get("file"):
+                 check((modpack / entry["file"]).is_file(),
 diff --git a/scripts/generate_allowlist.py b/scripts/generate_allowlist.py
-index 265590d..81ce82a 100644
+index 81ce82a..b30200a 100755
 --- a/scripts/generate_allowlist.py
 +++ b/scripts/generate_allowlist.py
-@@ -93,6 +93,11 @@ RAW_PREFIX = "https://raw.githubusercontent.com/"
+@@ -370,7 +370,16 @@ def entry_without_jar(item: dict) -> dict:
  
- USER_AGENT = "SecureClientAdditions-allowlist/1.0 (+https://github.com/LeoGoettlinger/Secure-Client)"
+     Ohne JAR sind weder die Fabric-Mod-ID noch der Hash bekannt. Deshalb
+     bleiben Version und Hash leer - eine falsche Version wuerde beim Client
+-    als Abweichung gelten und die Mod loeschen."""
++    als Abweichung gelten und die Mod loeschen.
++
++    Der Hash fehlt damit aber auch: der Client laedt eine Datei nur, wenn die
++    Allowlist ihren SHA-256 nennt. Der Eintrag ist also wirkungslos, bis die
++    JAR vorliegt. Das wird deutlich gesagt - ein stiller Fehler waere hier
++    gefaehrlich, weil die Mod dann einfach nicht installiert wird."""
++
++    print(f"  Warnung: {item['id']} hat keinen SHA-256 in der Allowlist. "
++          f"Der Client laedt die Datei nicht, bis die JAR vorliegt.",
++          file=sys.stderr)
  
-+# Die Mod, die sich selbst aktualisiert. Ihr Eintrag in der Allowlist braucht
-+# die Adresse des Releases - ohne Adresse kann der Client die Datei nicht
-+# holen und sich nicht aktualisieren.
-+SELF_MOD_ID = "secureclientadditions"
-+
+     return {
+         "id": item["id"],
+@@ -397,15 +406,18 @@ def merge_self_update(mods: list[dict], previous: list[dict]) -> list[dict]:
  
- def sha256_of(path: Path) -> str:
-     digest = hashlib.sha256()
-@@ -376,6 +381,123 @@ def entry_without_jar(item: dict) -> dict:
-     }
+     installed = next((item for item in mods if item.get("id") == SELF_MOD_ID), None)
  
- 
-+def merge_self_update(mods: list[dict], previous: list[dict]) -> list[dict]:
-+    """Sorgt dafuer, dass die Mod selbst ihre Release-Adresse behaelt.
-+
-+    Die Mod aktualisiert sich aus dem ModPack-Repo. Dafuer muss ihr Eintrag
-+    die Adresse des Releases nennen - der Generator allein kennt sie nicht,
-+    weil er nur die lokale Instanz sieht. Der Eintrag aus der bisherigen
-+    Allowlist wird deshalb uebernommen.
-+
-+    Fehlt er, wird die Adresse aus dem Release geholt. Ohne sie kann sich der
-+    Client nicht aktualisieren, deshalb wird darauf hingewiesen.
-+    """
-+
-+    entry = next((item for item in previous if item.get("id") == SELF_MOD_ID), None)
-+
-+    installed = next((item for item in mods if item.get("id") == SELF_MOD_ID), None)
-+
-+    if entry is None:
-+        if installed is None:
-+            return mods
-+
-+        # Der Eintrag fehlt ganz. Er wird aus dem Release neu aufgebaut, damit
-+        # die Mod sich aktualisieren kann - die Adresse steht dann im Release.
-+        release = fetch_latest_release()
-+
-+        if release is None:
-+            print(f"Warnung: der Eintrag fuer '{SELF_MOD_ID}' fehlt in der bisherigen "
-+                  f"Allowlist und das Release war nicht erreichbar. Die Mod kann sich "
-+                  f"nicht selbst aktualisieren, bis der Eintrag mit einer Adresse "
-+                  f"ergaenzt wird.", file=sys.stderr)
-+
-+            return mods
-+
-+        entry = {
-+            "id": SELF_MOD_ID,
-+            "name": installed.get("name") or "Secure Client Additions",
-+        }
-+
-+
-+    if entry.get("url"):
-+        # Die Adresse ist bekannt - sie wird uebernommen.
-+        merged = dict(entry)
-+        merged["version"] = entry.get("version") or installed.get("version") if installed else entry.get("version")
-+        merged["versionFromJar"] = True
-+
-+        result = [merged]
-+        result += [item for item in mods if item.get("id") != SELF_MOD_ID]
-+
-+        return result
-+
-+    # Die Adresse fehlt - sie wird aus dem Release geholt.
-+    release = fetch_latest_release()
-+
-+    if release is None:
-+        print(f"Warnung: die Release-Addresse fuer '{SELF_MOD_ID}' konnte nicht "
-+              f"ermittelt werden. Die Mod kann sich nicht selbst aktualisieren.",
-+              file=sys.stderr)
-+
+-    if entry is None:
+-        if installed is None:
+-            return mods
++    if entry is None and installed is None:
 +        return mods
-+
-+    merged = dict(entry)
-+    merged["url"] = release["url"]
-+    merged["sha256"] = release["sha256"]
-+    merged["version"] = release["version"]
-+    merged["versionFromJar"] = True
-+
-+    result = [merged]
-+    result += [item for item in mods if item.get("id") != SELF_MOD_ID]
-+
-+    return result
-+
-+
-+def fetch_latest_release() -> dict | None:
-+    """Holt die Adresse und den Hash des letzten Releases der Mod.
-+
-+    Die GitHub-API liefert beides. Der Hash wird nicht berechnet, sondern
-+    gelesen - so ist er genau der, den der Client spaeter vergleicht.
-+    """
-+
-+    repository = "LeoGoettlinger/Secure-Client"
-+
-+    try:
-+        request = urllib.request.Request(
-+            f"https://api.github.com/repos/{repository}/releases/latest",
-+            headers={"User-Agent": USER_AGENT},
-+        )
-+
-+        with urllib.request.urlopen(request, timeout=30) as response:
-+            payload = json.loads(response.read().decode("utf-8"))
-+    except (urllib.error.URLError, OSError, ValueError) as error:
-+        print(f"Das Release konnte nicht geladen werden: {error}", file=sys.stderr)
-+        return None
-+
-+    tag = payload.get("tag_name") or ""
-+    version = tag.removeprefix("v")
-+
-+    for asset in payload.get("assets") or []:
-+        name = asset.get("name") or ""
-+
-+        if not name.endswith(".jar"):
-+            continue
-+
-+        digest = asset.get("digest") or ""
-+        sha256 = digest.removeprefix("sha256:")
-+
-+        if not sha256:
-+            continue
-+
-+        return {
-+            "version": version,
-+            "url": asset.get("browser_download_url"),
-+            "sha256": sha256,
-+        }
-+
-+    print("Das Release hat keine JAR-Datei.", file=sys.stderr)
-+    return None
-+
-+
- def scan_mods(folder: Path) -> list[dict]:
-     """Liest alle Mods aus einem Ordner."""
  
-@@ -411,6 +533,10 @@ def scan_mods(folder: Path) -> list[dict]:
-                 "sha256": sha256_of(jar),
-                 "file": f"files/mods/{jar.name}",
-                 "target": jar.name,
-+                # Die Version stammt aus dem fabric.mod.json des JARs. Das wird
-+                # vermerkt, damit der Checker sieht, dass sie nicht aus dem
-+                # offiziellen Pack uebernommen wurde.
-+                **({"versionFromJar": True} if version else {}),
-             }
-         )
+-        # Der Eintrag fehlt ganz. Er wird aus dem Release neu aufgebaut, damit
+-        # die Mod sich aktualisieren kann - die Adresse steht dann im Release.
+-        release = fetch_latest_release()
++    # Das Release ist die Quelle der Wahrheit: es nennt die aktuelle Version,
++    # die Adresse und den Hash. Ein alter Eintrag aus der bisherigen Allowlist
++    # darf nicht uebernommen werden - sonst zeigte die Allowlist weiterhin eine
++    # alte Version, und der Client wuerde sich auf eine alte JAR aktualisieren
++    # oder gar nicht.
++    release = fetch_latest_release()
  
-@@ -559,6 +685,8 @@ def main() -> int:
-     resource_packs: list[dict] = []
-     shaders: list[dict] = []
-     sources: dict[str, Path] = {}
-+    pack_sources: dict[str, Path] = {}
-+    shader_sources: dict[str, Path] = {}
+-        if release is None:
++    if release is None:
++        if entry is None:
+             print(f"Warnung: der Eintrag fuer '{SELF_MOD_ID}' fehlt in der bisherigen "
+                   f"Allowlist und das Release war nicht erreichbar. Die Mod kann sich "
+                   f"nicht selbst aktualisieren, bis der Eintrag mit einer Adresse "
+@@ -413,16 +425,13 @@ def merge_self_update(mods: list[dict], previous: list[dict]) -> list[dict]:
  
-     if args.instance:
-         instance = args.instance.expanduser()
-@@ -575,8 +703,14 @@ def main() -> int:
-         print(f"Resource Packs aus {resource_packs_folder}:")
-         resource_packs = scan_folder(resource_packs_folder, "resourcepacks")
+             return mods
  
-+        for entry in resource_packs:
-+            pack_sources[entry["target"]] = resource_packs_folder / entry["target"]
+-        entry = {
+-            "id": SELF_MOD_ID,
+-            "name": installed.get("name") or "Secure Client Additions",
+-        }
+-
++        # Das Release war nicht erreichbar. Der alte Eintrag wird behalten, aber
++        # es wird deutlich gesagt, dass er nicht geprueft werden konnte.
++        print(f"Warnung: das Release war nicht erreichbar. Der Eintrag fuer "
++              f"'{SELF_MOD_ID}' bleibt unveraendert - Version und Hash sind "
++              f"dann nicht auf dem neuesten Stand.", file=sys.stderr)
+ 
+-    if entry.get("url"):
+-        # Die Adresse ist bekannt - sie wird uebernommen.
+         merged = dict(entry)
+-        merged["version"] = entry.get("version") or installed.get("version") if installed else entry.get("version")
+         merged["versionFromJar"] = True
+ 
+         result = [merged]
+@@ -430,22 +439,20 @@ def merge_self_update(mods: list[dict], previous: list[dict]) -> list[dict]:
+ 
+         return result
+ 
+-    # Die Adresse fehlt - sie wird aus dem Release geholt.
+-    release = fetch_latest_release()
+-
+-    if release is None:
+-        print(f"Warnung: die Release-Addresse fuer '{SELF_MOD_ID}' konnte nicht "
+-              f"ermittelt werden. Die Mod kann sich nicht selbst aktualisieren.",
+-              file=sys.stderr)
+-
+-        return mods
+-
+-    merged = dict(entry)
++    merged = dict(entry) if entry else {}
++    merged["id"] = SELF_MOD_ID
++    merged["name"] = (entry or {}).get("name") or (installed or {}).get("name") \
++        or "Secure Client Additions"
+     merged["url"] = release["url"]
+     merged["sha256"] = release["sha256"]
+     merged["version"] = release["version"]
+     merged["versionFromJar"] = True
+ 
++    # Der Name der Datei im Spiel folgt der Version. Ein alter Name wuerde die
++    # neue Version unter dem Namen der alten speichern - dann laege sie als
++    # zweite Kopie im mods-Ordner.
++    merged["target"] = release["url"].rsplit("/", 1)[-1]
 +
-         print(f"Shader aus {shaders_folder}:")
-         shaders = scan_folder(shaders_folder, "shaderpacks")
-+
-+        for entry in shaders:
-+            shader_sources[entry["target"]] = shaders_folder / entry["target"]
-     else:
-         print(f"Mods aus dem offiziellen Pack '{args.pack}' "
-               f"({args.minecraft}/{args.loader}):")
-@@ -615,7 +749,7 @@ def main() -> int:
-             if keyword and keyword not in blocked:
-                 blocked.append(keyword)
+     result = [merged]
+     result += [item for item in mods if item.get("id") != SELF_MOD_ID]
  
--    allowlist["mods"] = mods
-+    allowlist["mods"] = merge_self_update(mods, allowlist.get("mods") or [])
-     allowlist["resourcePacks"] = resource_packs
-     allowlist["shaders"] = shaders
-     allowlist.setdefault("agents", [])
-@@ -639,8 +773,8 @@ def main() -> int:
-         # Allowlist verweist dann auf die Datei. Aus dem offiziellen Pack
-         # kommt stattdessen die Adresse der JAR, dort wird nichts abgelegt.
-         copy_files(mods, sources, files_root, "mods")
--        copy_files(resource_packs, sources, files_root, "resourcepacks")
--        copy_files(shaders, sources, files_root, "shaderpacks")
-+        copy_files(resource_packs, pack_sources, files_root, "resourcepacks")
-+        copy_files(shaders, shader_sources, files_root, "shaderpacks")
- 
-         print(f"Dateien nach {files_root} kopiert")
-     elif not args.instance:
 diff --git a/scripts/update_modpack.py b/scripts/update_modpack.py
-new file mode 100644
-index 0000000..27c73e2
---- /dev/null
+index 27c73e2..50d63e8 100755
+--- a/scripts/update_modpack.py
 +++ b/scripts/update_modpack.py
-@@ -0,0 +1,344 @@
-+#!/usr/bin/env python3
-+"""Baut den SC-ModPack aus einer Spielinstanz und committet die Aenderung.
-+
-+Der Plan ist einfach:
-+
-+1. Die Allowlist wird aus der Spielinstanz erzeugt - Mods, Resource Packs
-+   und Shader kommen in **eine** Datei (`secure-client/allowlist.json`), die
-+   Artefakte werden unter `secure-client/files/` abgelegt.
-+2. Die Dateien des ModPack-Repos (`Prompt.md`, `scripts/`, `main.json`, ...)
-+   werden aus dem Mod-Repo uebernommen, damit die beiden Repos nicht
-+   auseinanderlaufen.
-+3. Der Checker prueft das Ergebnis. Erst wenn er `Fehler: 0` meldet, wird
-+   committet.
-+
-+**Es wird nicht gepusht.** Das Pushen bleibt eine eigene Entscheidung:
-+
-+    git push
-+
-+Aufruf:
-+
-+    python3 scripts/update_modpack.py /pfad/zu/minecraft/instance /pfad/zu/SC-ModPack
-+
-+Weitere Beispiele:
-+
-+    # nur die Resource Packs und Shader von Hand angeben
-+    python3 scripts/update_modpack.py INSTANZ REPO --resourcepacks PFAD --shaders PFAD
-+
-+    # nichts committen, nur zeigen, was sich aendern wuerde
-+    python3 scripts/update_modpack.py INSTANZ REPO --dry-run
-+
-+    # eine eigene Nachricht fuer den Commit
-+    python3 scripts/update_modpack.py INSTANZ REPO --message "Text"
-+"""
-+
-+from __future__ import annotations
-+
-+import argparse
-+import json
-+import shutil
-+import subprocess
-+import sys
-+from pathlib import Path
-+
-+# Der Ordner, in dem dieses Skript liegt - er ist zugleich die Wurzel des
-+# Mod-Repos.
-+ROOT = Path(__file__).resolve().parent.parent
-+
-+# Die Dateien, die aus dem Mod-Repo in das ModPack-Repo uebernommen werden.
-+# Sie sind die Spezifikation und die Werkzeuge - der Inhalt des ModPacks
-+# selbst wird erzeugt, nicht uebernommen.
-+SHARED_FILES = [
+@@ -62,6 +62,15 @@ UNTOUCHED = [
+     Path("secure-client/forced-configs"),
+ ]
+ 
++# Die Dateien, die der Helper selbst schreibt. Nur sie werden committet -
++# alles andere im Arbeitsverzeichnis bleibt unberuehrt.
++STAGED = [
 +    Path("Prompt.md"),
-+    Path("scripts/generate_allowlist.py"),
-+    Path("scripts/check_prompt.py"),
++    Path("scripts"),
++    Path("secure-client/allowlist.json"),
++    Path("secure-client/files"),
 +]
 +
-+# Die Dateien des ModPack-Repos, die nicht angefasst werden.
-+UNTOUCHED = [
-+    Path("secure-client/allowed-usernames.json"),
-+    Path("secure-client/bans.json"),
-+    Path("secure-client/disabled-norisk-functions.json"),
-+    Path("secure-client/forced-configs"),
-+]
-+
-+
-+def run(command: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess:
-+    """Fuehrt ein Kommando aus und gibt es zurueck."""
-+    return subprocess.run(command, cwd=cwd, text=True, capture_output=True)
-+
-+
-+def step(text: str) -> None:
-+    print(f"\n=== {text} ===")
-+
-+
-+def git(repo: Path, *arguments: str) -> subprocess.CompletedProcess:
-+    """Ruft git auf und bricht bei einem Fehler ab."""
-+    result = run(["git", *arguments], cwd=repo)
-+
-+    if result.returncode != 0:
-+        print(result.stdout)
-+        print(result.stderr, file=sys.stderr)
-+        raise SystemExit(f"git {' '.join(arguments)} ist fehlgeschlagen")
-+
-+    return result
-+
-+
-+def check_git(repo: Path) -> None:
-+    """Prueft, dass das Verzeichnis ein Git-Repo mit einem Stand ist."""
-+    if not (repo / ".git").exists():
-+        raise SystemExit(f"{repo} ist kein Git-Repo")
-+
-+    result = run(["git", "status", "--porcelain"], cwd=repo)
-+
-+    if result.returncode != 0:
-+        raise SystemExit(f"{repo} ist kein Git-Repo oder git ist nicht installiert")
-+
-+
-+def generate_allowlist(instance: Path, repo: Path, args: argparse.Namespace) -> None:
-+    """Erzeugt die Allowlist und legt die Artefakte ab."""
-+    output = repo / "secure-client"
-+
-+    command = [
-+        sys.executable,
-+        str(ROOT / "scripts" / "generate_allowlist.py"),
-+        str(instance),
-+        "--output",
-+        str(output),
-+    ]
-+
-+    if args.resourcepacks:
-+        command += ["--resourcepacks", str(args.resourcepacks)]
-+
-+    if args.shaders:
-+        command += ["--shaders", str(args.shaders)]
-+
-+    if args.blocked:
-+        command += ["--blocked", args.blocked]
-+
-+    result = run(command)
-+
-+    print(result.stdout, end="")
-+
-+    if result.returncode != 0:
-+        print(result.stderr, file=sys.stderr)
-+        raise SystemExit("Die Allowlist konnte nicht erzeugt werden")
-+
-+
-+def generate_allowlist_dry(instance: Path, args: argparse.Namespace) -> None:
-+    """Zeigt die Allowlist, ohne etwas zu schreiben.
-+
-+    Der Generator kann in einen Ordner neben dem Repo schreiben - so bleibt
-+    das Repo unberuehrt.
-+    """
-+    import tempfile
-+
-+    with tempfile.TemporaryDirectory(prefix="sc-modpack-") as temporary:
-+        output = Path(temporary) / "secure-client"
-+
-+        command = [
-+            sys.executable,
-+            str(ROOT / "scripts" / "generate_allowlist.py"),
-+            str(instance),
-+            "--output",
-+            str(output),
-+        ]
-+
-+        if args.resourcepacks:
-+            command += ["--resourcepacks", str(args.resourcepacks)]
-+
-+        if args.shaders:
-+            command += ["--shaders", str(args.shaders)]
-+
-+        if args.blocked:
-+            command += ["--blocked", args.blocked]
-+
-+        result = run(command)
-+
-+        print(result.stdout, end="")
-+
-+        if result.returncode != 0:
-+            print(result.stderr, file=sys.stderr)
-+            raise SystemExit("Die Allowlist konnte nicht erzeugt werden")
-+
-+        allowlist = json.loads((output / "allowlist.json").read_text(encoding="utf-8"))
-+
-+        print(f"\nDie Allowlist wuerde {len(allowlist.get('mods', []))} Mods, "
-+              f"{len(allowlist.get('resourcePacks', []))} Resource Packs und "
-+              f"{len(allowlist.get('shaders', []))} Shader enthalten.")
-+
-+
-+def copy_shared_files(repo: Path) -> list[str]:
-+    """Uebernimmt die gemeinsamen Dateien aus dem Mod-Repo."""
-+    changed: list[str] = []
-+
-+    for relative in SHARED_FILES:
-+        source = ROOT / relative
-+        target = repo / relative
-+
-+        if not source.is_file():
-+            print(f"WARNUNG  {relative} fehlt im Mod-Repo")
-+            continue
-+
-+        target.parent.mkdir(parents=True, exist_ok=True)
-+
-+        if target.is_file() and target.read_bytes() == source.read_bytes():
-+            continue
-+
-+        shutil.copy2(source, target)
-+        changed.append(str(relative))
-+
-+    return changed
-+
-+
-+def run_checker(repo: Path) -> None:
-+    """Prueft das Ergebnis mit dem Checker des Mod-Repos."""
-+    checker = ROOT / "scripts" / "check_prompt.py"
-+
-+    result = run([sys.executable, str(checker), str(repo / "secure-client"), "--strict"])
-+
-+    print(result.stdout, end="")
-+
-+    if result.returncode != 0:
-+        print(result.stderr, file=sys.stderr)
-+        raise SystemExit("Der Checker hat Fehler gemeldet - es wird nichts committet")
-+
-+
-+def describe_changes(repo: Path) -> None:
-+    """Zeigt, was sich aendern wuerde."""
-+    result = run(["git", "status", "--short"], cwd=repo)
-+    print(result.stdout, end="")
-+
-+    result = run(["git", "diff", "--stat"], cwd=repo)
-+
-+    if result.stdout.strip():
-+        print(result.stdout, end="")
-+
-+
-+def commit(repo: Path, message: str) -> None:
-+    """Committet die Aenderung - ohne zu pushen."""
-+    git(repo, "add", "--all")
-+
-+    staged = run(["git", "diff", "--cached", "--quiet"], cwd=repo)
-+
-+    if staged.returncode == 0:
-+        print("Es gibt nichts zu committen.")
-+        return
-+
-+    # Ohne Namen und Adresse kann git nicht committen. Der Nutzer soll die
-+    # Warnung sehen, aber nicht erst selbst alles nachlesen muessen.
-+    identity = run(["git", "config", "user.name"], cwd=repo)
-+
-+    if identity.returncode != 0 or not identity.stdout.strip():
-+        print("\nWarnung: git kennt keinen Namen. Der Commit braucht ihn:")
-+        print(f"    git -C {repo} config user.name \"Dein Name\"")
-+        print(f"    git -C {repo} config user.email \"deine@adresse.de\"")
-+
-+    result = run(["git", "commit", "-m", message], cwd=repo)
-+
-+    if result.returncode != 0:
-+        print(result.stdout)
-+        print(result.stderr, file=sys.stderr)
-+        raise SystemExit("Der Commit ist fehlgeschlagen.")
-+
-+    branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+ 
+ def run(command: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess:
+     """Fuehrt ein Kommando aus und gibt es zurueck."""
+@@ -94,6 +103,18 @@ def check_git(repo: Path) -> None:
+     if result.returncode != 0:
+         raise SystemExit(f"{repo} ist kein Git-Repo oder git ist nicht installiert")
+ 
++    branch = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=repo).stdout.strip()
 +
 +    if branch == "HEAD":
-+        # Ohne Branch kann nicht gepusht werden - der Commit waere sonst nicht
-+        # mehr auffindbar.
-+        print("\nWarnung: das Repo steht auf einem losen HEAD (detached).")
-+        print("Der Commit ist da, aber zum Pushen braucht es einen Branch:")
-+        print(f"    git -C {repo} switch -c <name>")
-+        return
++        # Auf einem losen HEAD ist der Commit nicht auffindbar - er kann nicht
++        # gepusht werden. Das wird vorher gesagt, nicht nachher.
++        raise SystemExit(
++            f"{repo} steht auf einem losen HEAD (detached).\n"
++            f"Ein Commit waere danach nicht mehr auffindbar und nicht zu pushen.\n"
++            f"Erstelle erst einen Branch:\n"
++            f"    git -C {repo} switch -c <name>"
++        )
 +
-+    print(f"\nCommit erstellt auf Branch '{branch}'.")
-+    print("Nicht gepusht - das bleibt eine eigene Entscheidung:")
-+    print(f"    cd {repo} && git push")
+ 
+ def generate_allowlist(instance: Path, repo: Path, args: argparse.Namespace) -> None:
+     """Erzeugt die Allowlist und legt die Artefakte ab."""
+@@ -217,7 +238,18 @@ def describe_changes(repo: Path) -> None:
+ 
+ def commit(repo: Path, message: str) -> None:
+     """Committet die Aenderung - ohne zu pushen."""
+-    git(repo, "add", "--all")
 +
++    # Es wird nur committet, was der Helper selbst angefasst hat. Alles andere
++    # im Arbeitsverzeichnis bleibt unberuehrt - sonst wuerde ein Commit
++    # entstehen, der fremde Aenderungen mit einschliesst.
++    for relative in STAGED:
++        path = repo / relative
 +
-+def main() -> int:
-+    parser = argparse.ArgumentParser(
-+        description=__doc__,
-+        formatter_class=argparse.RawDescriptionHelpFormatter,
-+    )
-+    parser.add_argument("instance", type=Path,
-+                        help="Spielverzeichnis der Instanz (mit mods/, resourcepacks/, shaderpacks/)")
-+    parser.add_argument("repo", type=Path,
-+                        help="Verzeichnis des SC-ModPack-Repos")
-+    parser.add_argument("--resourcepacks", type=Path, default=None,
-+                        help="Resource-Pack-Ordner (Standard: <instance>/resourcepacks)")
-+    parser.add_argument("--shaders", type=Path, default=None,
-+                        help="Shader-Ordner (Standard: <instance>/shaderpacks)")
-+    parser.add_argument("--blocked", type=str, default=None,
-+                        help="zusaetzliche Keywords fuer die Blockliste, kommagetrennt")
-+    parser.add_argument("--message", type=str, default=None,
-+                        help="Nachricht des Commits")
-+    parser.add_argument("--dry-run", action="store_true",
-+                        help="nichts schreiben und nichts committen")
-+    args = parser.parse_args()
-+
-+    instance = args.instance.expanduser().resolve()
-+    repo = args.repo.expanduser().resolve()
-+
-+    if not instance.is_dir():
-+        raise SystemExit(f"Die Instanz {instance} gibt es nicht.")
-+
-+    if not (instance / "mods").is_dir():
-+        raise SystemExit(f"In {instance} gibt es keinen Ordner 'mods'.")
-+
-+    check_git(repo)
-+
-+    step("Allowlist erzeugen")
-+
-+    if args.dry_run:
-+        generate_allowlist_dry(instance, args)
-+    else:
-+        generate_allowlist(instance, repo, args)
-+
-+    step("Gemeinsame Dateien uebernehmen")
-+
-+    if args.dry_run:
-+        print("Trockenlauf - es wird nichts geschrieben.")
-+    else:
-+        changed = copy_shared_files(repo)
-+
-+        for name in changed:
-+            print(f"uebernommen: {name}")
-+
-+        if not changed:
-+            print("Alle Dateien sind schon aktuell.")
-+
-+    step("Pruefen")
-+
-+    if args.dry_run:
-+        describe_changes(repo)
-+        print("\nTrockenlauf - es wurde nichts geschrieben und nichts committet.")
-+        return 0
-+
-+    run_checker(repo)
-+
-+    step("Aenderungen")
-+
-+    describe_changes(repo)
-+
-+    step("Committen")
-+
-+    message = args.message or (
-+        "Allowlist aus der Spielinstanz erzeugen\n"
-+        "\n"
-+        "Mods, Resource Packs und Shader stehen in einer Allowlist, die "
-+        "Artefakte liegen unter files/.\n"
-+        "Erzeugt mit scripts/update_modpack.py aus dem Mod-Repo."
-+    )
-+
-+    commit(repo, message)
-+
-+    print("\nDie Dateien, die nicht angefasst werden:")
-+    for relative in UNTOUCHED:
-+        print(f"  {relative}")
-+
-+    return 0
-+
-+
-+if __name__ == "__main__":
-+    sys.exit(main())
++        if path.exists():
++            git(repo, "add", "--", relative)
++        else:
++            # Die Datei ist weg - die Loeschung soll mit in den Commit.
++            git(repo, "add", "-A", "--", relative)
+ 
+     staged = run(["git", "diff", "--cached", "--quiet"], cwd=repo)
+ 
 diff --git a/secure-client/allowlist.json b/secure-client/allowlist.json
-index adb34ab..26365b6 100644
+index 26365b6..3b42d88 100644
 --- a/secure-client/allowlist.json
 +++ b/secure-client/allowlist.json
-@@ -12,6 +12,15 @@
-     "  dass diese Kategorien nicht geprueft werden. Trage dort die erlaubten Dateien ein."
-   ],
-   "mods": [
-+    {
-+      "id": "secureclientadditions",
-+      "name": "Secure Client Additions",
-+      "version": "1.1.1",
-+      "versionFromJar": true,
-+      "sha256": "8eb0fb04a2f9c6abfa81e2b878258e814610da733e089b5a6ece4aa3f9e1eb42",
-+      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.1/secure-client-additions-1.1.1.jar",
-+      "target": "secure-client-additions-1.1.1.jar"
-+    },
+@@ -15,11 +15,11 @@
+     {
+       "id": "secureclientadditions",
+       "name": "Secure Client Additions",
+-      "version": "1.1.1",
++      "version": "1.1.2",
+       "versionFromJar": true,
+-      "sha256": "8eb0fb04a2f9c6abfa81e2b878258e814610da733e089b5a6ece4aa3f9e1eb42",
+-      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.1/secure-client-additions-1.1.1.jar",
+-      "target": "secure-client-additions-1.1.1.jar"
++      "sha256": "da31a6d2a061bad69849362f60a1627f87771a2e1fa751d275e87e86ea3d9b90",
++      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.2/secure-client-additions-1.1.2.jar",
++      "target": "secure-client-additions-1.1.2.jar"
+     },
      {
        "id": "nrc-abstraction",
-       "name": "nrc-abstraction",

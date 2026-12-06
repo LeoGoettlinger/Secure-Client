@@ -128,10 +128,26 @@ def main() -> int:
                 check(entry["url"].startswith("https://"),
                       f"Allowlist-Adresse ist sicher: {kind}/{name}")
 
-                if not entry.get("sha256"):
-                    print(f"WARN  Allowlist-Eintrag ohne Hash: {kind}/{name} "
-                          f"- bitte scripts/generate_allowlist.py laufen lassen")
-                    warnings.append(f"{kind}/{name}")
+            # Der Client laedt eine Datei nur, wenn die Allowlist ihren SHA-256 nennt.
+            # Ohne Hash wird die Datei nicht geladen - der Eintrag waere damit
+            # wirkungslos.
+            #
+            # Eine Datei im ModPack kann immer gehasht werden - das ist ein Fehler.
+            # Eine Datei von einem fremden Server braucht die JAR, um den Hash zu
+            # bekommen. Das ist eine Warnung: der Hash kommt nach, sobald die JAR
+            # einmal vorliegt.
+            if entry.get("file") and not entry.get("sha256"):
+                check(False,
+                      f"Allowlist-Datei ohne Hash: {kind}/{name} ({entry['file']}) "
+                      f"- bitte scripts/generate_allowlist.py laufen lassen")
+
+            if entry.get("url") and not entry.get("sha256"):
+                message = (f"Allowlist-Eintrag ohne Hash: {kind}/{name} "
+                           f"- der Client laedt die Datei nicht, ohne SHA-256 "
+                           f"(bitte scripts/generate_allowlist.py laufen lassen)")
+
+                print(f"WARN  {message}")
+                warnings.append(f"{kind}/{name}")
 
             if entry.get("file"):
                 check((modpack / entry["file"]).is_file(),

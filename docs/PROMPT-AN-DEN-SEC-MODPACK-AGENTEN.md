@@ -8,7 +8,7 @@ Konfiguration von dort.
 
 Es gibt **drei Änderungen**, die du übernehmen musst. Alle stammen aus dem Mod-Repo
 [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client), dessen `main` den
-Stand `f388588` hat (Release `v1.1.1`).
+Stand `f2211ea` hat (Release `v1.1.2`).
 
 **Der einfachste Weg:** Das Skript `scripts/update_modpack.py` im Mod-Repo macht alles in
 einem Schritt - Allowlist erzeugen, Artefakte kopieren, prüfen, committen:
@@ -174,18 +174,18 @@ done
 ## 3. Die Allowlist braucht einen Eintrag fuer die Mod selbst
 
 Seit der Version **1.1.0** aktualisiert sich die Mod selbst aus dem ModPack-Repo (aktuell
-ist die Version **1.1.1**). Dafuer
+ist die Version **1.1.2**). Dafuer
 muss die Allowlist die Mod selbst benennen:
 
 ```json
 {
   "id": "secureclientadditions",
   "name": "Secure Client Additions",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "versionFromJar": true,
-  "sha256": "8eb0fb04a2f9c6abfa81e2b878258e814610da733e089b5a6ece4aa3f9e1eb42",
-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.1/secure-client-additions-1.1.1.jar",
-  "target": "secure-client-additions-1.1.1.jar"
+  "sha256": "da31a6d2a061bad69849362f60a1627f87771a2e1fa751d275e87e86ea3d9b90",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.2/secure-client-additions-1.1.2.jar",
+  "target": "secure-client-additions-1.1.2.jar"
 }
 ```
 
@@ -231,17 +231,16 @@ gh api repos/LeoGoettlinger/Secure-Client/releases/latest \
   --jq '.assets[] | .name + " " + .digest'
 ```
 
-Erwartet wird (Stand 1.1.1):
+Erwartet wird (Stand 1.1.2):
 
 ```
-secure-client-additions-1.1.1.jar sha256:8eb0fb04a2f9c6abfa81e2b878258e814610da733e089b5a6ece4aa3f9e1eb42
+secure-client-additions-1.1.2.jar sha256:da31a6d2a061bad69849362f60a1627f87771a2e1fa751d275e87e86ea3d9b90
 ```
 
-**Achtung:** Der Hash muss zur Version im Eintrag gehoeren. Der Hash des Releases 1.0.0
-lautet `b58f218c73421ed3822a314fa32604ec0f0617e2df0ed5c7cec9c7b64a82e465`, der von 1.1.0
-`476d01e2d9048a7c64988bb9055b6ccba0f9ca350287cefb7844f009207ca5d2` - ein Hash passt immer
-nur zu **einer** Version. Mit dem falschen Hash wuerde der Client die Datei als falsch
-verwerfen und kein Update machen.
+**Achtung:** Der Hash muss zur Version im Eintrag gehoeren - ein Hash passt immer nur zu
+**einer** Version. Mit dem falschen Hash wuerde der Client die Datei als falsch verwerfen und
+kein Update machen. Deshalb steht in der Allowlist immer der Hash des **juengsten**
+Releases, und `scripts/update_modpack.py` holt ihn sich selbst.
 
 ### Wenn eine neue Version der Mod herauskommt
 
