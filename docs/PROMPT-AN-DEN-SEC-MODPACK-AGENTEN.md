@@ -1,10 +1,14 @@
 # Anweisung an den Agenten im SC-ModPack-Repo
 
-Stand: 2026-12-05. Du arbeitest im Repo
-[SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack). Dein Stand ist
-`arena/d9c41493-sc-modpack` (Commit `1536e56`), und er ist bereits über **PR #6** in
-`main` gelandet (Merge-Commit `03e693d`). `main` ist damit live, und die Mod liest ihre
-Konfiguration von dort.
+Stand: 2026-12-04. Du arbeitest im Repo
+[SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack). `main` steht auf `f5b3274`
+und ist live - die Mod liest ihre Konfiguration von dort.
+
+**Der wichtigste Punkt zuerst:** In der Allowlist auf `main` steht die Mod noch auf
+**1.1.1**. Diese JAR hatte einen Fehler: beim Selbst-Update konnte sich die Mod selbst
+loeschen, wenn der Hash nicht passte. Wer sie installiert hatte, bekam nach dem Update
+ein Spiel ohne Secure Client. Der Eintrag muss auf **1.1.2** gehen. Das ist das Wichtigste
+an dieser Aufgabe.
 
 Es gibt **drei Änderungen**, die du übernehmen musst. Alle stammen aus dem Mod-Repo
 [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client), dessen `main` den

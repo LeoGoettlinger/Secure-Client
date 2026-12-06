@@ -493,8 +493,13 @@ jobs:
 
           READY=0
 
+          # Der Client beendet sich von selbst, wenn er eine Datei geladen hat -
+          # das Spiel startet dann neu. Der Test wartet deshalb nicht auf einen
+          # laufenden Client, sondern auf eine Meldung, die der Client schreibt.
           for _ in $(seq 1 180); do
-            if grep -q "Secure Client Additions client initialised" client.log; then
+            if grep -q "Secure Client Additions client initialised" client.log \
+               || grep -q "allowed files were updated" client.log \
+               || grep -q "has no SHA-256" client.log; then
               READY=1
               break
             fi
@@ -511,9 +516,9 @@ jobs:
           {
             echo "### Client log"
             echo
-            '```'
+            echo '```'
             tail -c 20000 client.log
-            '```'
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$READY" -ne 1 ]; then
@@ -533,10 +538,10 @@ jobs:
           {
             echo "### Download"
             echo
-            '```'
+            echo '```'
             echo "mit SHA-256:  ${MIT:-nicht geladen}"
             echo "ohne SHA-256: ${OHNE:-nicht geladen}"
-            '```'
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
           if [ -z "$MIT" ]; then
