@@ -1,0 +1,27 @@
+{
+  "_comment": [
+    "Test-Konfiguration fuer den Download-Test."
+  ],
+  "server": {
+    "address": "",
+    "port": 25565,
+    "label": "Server Spielen"
+  },
+  "features": {
+    "modCheck": true,
+    "resourcePackCheck": true,
+    "shaderCheck": true,
+    "injectionCheck": true,
+    "forceConfigFiles": false,
+    "noriskFunctions": false,
+    "requireModOnServer": false,
+    "kickTimeoutSeconds": 15,
+    "checkIntervalSeconds": 300
+  },
+  "deactivated": false,
+  "deactivation": {
+    "reason": "",
+    "duration": "permanent"
+  },
+  "forcedConfigFiles": []
+}

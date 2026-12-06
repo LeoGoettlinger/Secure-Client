@@ -65,6 +65,11 @@ def main() -> int:
         print(f"FEHL  {modpack} enthaelt keine main.json")
         return 1
 
+    # Ein Test-Repository ist kein ausgeliefertes ModPack: es hat eigene Mods
+    # und eine eigene Konfiguration. Der Vergleich mit der Prompt.md gilt nur
+    # fuer das echte ModPack.
+    test_repository = (modpack / "TEST-Repository").is_file()
+
     prompt = PROMPT.read_text(encoding="utf-8")
 
     # 1. every json file of the mod pack is valid
@@ -84,7 +89,7 @@ def main() -> int:
     example = re.search(r"## 3\. `main\.json`.*?```json\n(.*?)\n```", prompt, re.S)
     check(example is not None, "das Beispiel fuer main.json ist vorhanden")
 
-    if example:
+    if example and not test_repository:
         parsed = json.loads(example.group(1))
 
         # Die Adresse ist der einzige Wert, der vom Deployment abhaengt: im Beispiel
@@ -136,7 +141,9 @@ def main() -> int:
             # Eine Datei von einem fremden Server braucht die JAR, um den Hash zu
             # bekommen. Das ist eine Warnung: der Hash kommt nach, sobald die JAR
             # einmal vorliegt.
-            if entry.get("file") and not entry.get("sha256"):
+            if entry.get("file") and not entry.get("sha256") and not test_repository:
+                # Im Test-Repository ist genau das gewollt: eine Datei ohne Hash,
+                # die der Client nicht laden darf.
                 check(False,
                       f"Allowlist-Datei ohne Hash: {kind}/{name} ({entry['file']}) "
                       f"- bitte scripts/generate_allowlist.py laufen lassen")
@@ -223,7 +230,7 @@ def main() -> int:
                             prompt, re.S)
     check(pack_table is not None, "die Tabelle der Produktionsmods ist vorhanden")
 
-    if pack_table:
+    if pack_table and not test_repository:
         documented = set(re.findall(r"\| `([a-z0-9-]+)` \|", pack_table.group(1)))
         allowed = {entry.get("id") for entry in allowlist.get("mods", [])}
 
