@@ -1,5 +1,5 @@
 diff --git a/Prompt.md b/Prompt.md
-index 30e3f10..e943424 100644
+index 30e3f10..833fb6a 100644
 --- a/Prompt.md
 +++ b/Prompt.md
 @@ -252,10 +252,10 @@ Adresse aus der Allowlist:
@@ -11,7 +11,7 @@ index 30e3f10..e943424 100644
 -  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.1/secure-client-additions-1.1.1.jar",
 -  "target": "secure-client-additions-1.1.1.jar"
 +  "version": "1.1.3",
-+  "sha256": "da31a6d2a061bad69849362f60a1627f87771a2e1fa751d275e87e86ea3d9b90",
++  "sha256": "d85d77744ec62facdab54b1119677f52d4aa896170f73da1a2a8acaadc107480",
 +  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.3/secure-client-additions-1.1.3.jar",
 +  "target": "secure-client-additions-1.1.3.jar"
  }
@@ -40,7 +40,7 @@ index 30e3f10..e943424 100644
  **Wichtig:** Ein Client ohne die Mod kann das ModPack nicht lesen und die Mod deshalb nicht
  selbst nachladen. Die **erste** Installation bleibt immer eine Handarbeit - danach laeuft
 diff --git a/scripts/check_prompt.py b/scripts/check_prompt.py
-index 97ae6ef..cd23887 100755
+index 97ae6ef..99fa65a 100755
 --- a/scripts/check_prompt.py
 +++ b/scripts/check_prompt.py
 @@ -65,6 +65,11 @@ def main() -> int:
@@ -64,7 +64,47 @@ index 97ae6ef..cd23887 100755
          parsed = json.loads(example.group(1))
  
          # Die Adresse ist der einzige Wert, der vom Deployment abhaengt: im Beispiel
-@@ -128,10 +133,28 @@ def main() -> int:
+@@ -105,6 +110,39 @@ def main() -> int:
+         check(parsed.get("forcedConfigFiles") == main_json.get("forcedConfigFiles"),
+               "forcedConfigFiles sind identisch")
+ 
++    # 2b. the example of the mod itself has to match the allow list
++    #
++    # Die Prompt.md zeigt, wie der Eintrag fuer die Mod selbst aussieht. Steht
++    # dort ein Hash, der nicht zur Allowlist gehoert, dann traegt der naechste
++    # Agent den falschen Hash ein - und der Client verwirft die Datei, weil der
++    # Hash nicht passt. Genau das ist einmal passiert: der Hash in der
++    # Dokumentation gehoerte zu einer aelteren Version.
++    selbst_beispiel = re.search(r"### Die Mod aktualisiert sich selbst.*?```json\n(.*?)\n```",
++                                 prompt, re.S)
++    check(selbst_beispiel is not None, "das Beispiel fuer den Eintrag der Mod ist vorhanden")
++
++    if selbst_beispiel:
++        try:
++            beispiel = json.loads(selbst_beispiel.group(1))
++        except ValueError as error:
++            check(False, "das Beispiel fuer den Eintrag der Mod ist gueltiges JSON: " + str(error))
++            beispiel = None
++
++        if beispiel is not None:
++            eintrag = next((entry for entry in allowlist.get("mods", [])
++                            if entry.get("id") == "secureclientadditions"), None)
++
++            if eintrag is None:
++                # Ohne Eintrag fuer die Mod kann sie sich nicht aktualisieren. Das
++                # ist erlaubt - dann steht aber auch kein Beispiel in der Prompt.md.
++                check(not test_repository,
++                      "die Allowlist nennt die Mod selbst (sonst kann sie sich nicht aktualisieren)")
++            else:
++                for feld in ("version", "sha256", "url", "target"):
++                    check(beispiel.get(feld) == eintrag.get(feld),
++                          f"das Beispiel der Mod stimmt mit der Allowlist ueberein: {feld} "
++                          f"(Beispiel {beispiel.get(feld)!r}, Allowlist {eintrag.get(feld)!r})")
++
+     # 3. every forced config file and every file of the allowlist has to exist
+     for forced in main_json.get("forcedConfigFiles", []):
+         check((modpack / forced["path"]).is_file(),
+@@ -128,10 +166,28 @@ def main() -> int:
                  check(entry["url"].startswith("https://"),
                        f"Allowlist-Adresse ist sicher: {kind}/{name}")
  
@@ -97,7 +137,7 @@ index 97ae6ef..cd23887 100755
  
              if entry.get("file"):
                  check((modpack / entry["file"]).is_file(),
-@@ -207,7 +230,7 @@ def main() -> int:
+@@ -207,7 +263,7 @@ def main() -> int:
                              prompt, re.S)
      check(pack_table is not None, "die Tabelle der Produktionsmods ist vorhanden")
  

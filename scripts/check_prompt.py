@@ -110,6 +110,66 @@ def main() -> int:
         check(parsed.get("forcedConfigFiles") == main_json.get("forcedConfigFiles"),
               "forcedConfigFiles sind identisch")
 
+    # 2b. the example of the mod itself has to match the allow list
+    #
+    # Die Prompt.md zeigt, wie der Eintrag fuer die Mod selbst aussieht. Steht
+    # dort ein Hash, der nicht zur Allowlist gehoert, dann traegt der naechste
+    # Agent den falschen Hash ein - und der Client verwirft die Datei, weil der
+    # Hash nicht passt. Genau das ist einmal passiert: der Hash in der
+    # Dokumentation gehoerte zu einer aelteren Version.
+    selbst_beispiel = re.search(r"### Die Mod aktualisiert sich selbst.*?```json\n(.*?)\n```",
+                                 prompt, re.S)
+    check(selbst_beispiel is not None, "das Beispiel fuer den Eintrag der Mod ist vorhanden")
+
+    if selbst_beispiel:
+        try:
+            beispiel = json.loads(selbst_beispiel.group(1))
+        except ValueError as error:
+            check(False, "das Beispiel fuer den Eintrag der Mod ist gueltiges JSON: " + str(error))
+            beispiel = None
+
+        if beispiel is not None:
+            eintrag = next((entry for entry in allowlist.get("mods", [])
+                            if entry.get("id") == "secureclientadditions"), None)
+
+            if eintrag is None:
+                # Ohne Eintrag fuer die Mod kann sie sich nicht aktualisieren. Das
+                # ist erlaubt - dann steht aber auch kein Beispiel in der Prompt.md.
+                # Im Test-Repository ist es so gewollt: dort soll sich die Mod nicht
+                # selbst aktualisieren.
+                if not test_repository:
+                    check(False,
+                          "die Allowlist nennt die Mod selbst "
+                          "(sonst kann sie sich nicht aktualisieren)")
+            else:
+                for feld in ("version", "sha256", "url", "target"):
+                    check(beispiel.get(feld) == eintrag.get(feld),
+                          f"das Beispiel der Mod stimmt mit der Allowlist ueberein: {feld} "
+                          f"(Beispiel {beispiel.get(feld)!r}, Allowlist {eintrag.get(feld)!r})")
+
+    # 2c. the patch of the mod repo has to carry the same hash
+    #
+    # Der Patch liegt im Mod-Repo unter docs/sc-modpack.patch. Er bringt das
+    # ModPack auf den Stand der Allowlist. Traegt er einen anderen Hash als die
+    # Allowlist, traegt der naechste Agent den falschen Hash ein - und der
+    # Client verwirft die Datei, weil der Hash nicht passt.
+    patch = ROOT / "docs" / "sc-modpack.patch"
+
+    if patch.is_file():
+        inhalt = patch.read_text(encoding="utf-8")
+        eintrag = next((e for e in allowlist.get("mods", [])
+                        if e.get("id") == "secureclientadditions"), None)
+
+        if eintrag is not None and eintrag.get("sha256"):
+            hash_ = eintrag["sha256"]
+            hinzugefuegt = re.findall(r'^\+\s*"sha256":\s*"([0-9a-f]{64})"', inhalt, re.M)
+            entfernt = re.findall(r'^-\s*"sha256":\s*"([0-9a-f]{64})"', inhalt, re.M)
+
+            check(hash_ in hinzugefuegt,
+                  f"der Patch traegt den Hash der Allowlist: {hash_}")
+            check(hash_ not in entfernt,
+                  "der Patch entfernt den Hash der Allowlist nicht")
+
     # 3. every forced config file and every file of the allowlist has to exist
     for forced in main_json.get("forcedConfigFiles", []):
         check((modpack / forced["path"]).is_file(),
