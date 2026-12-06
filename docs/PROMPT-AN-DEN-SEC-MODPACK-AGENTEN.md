@@ -10,6 +10,12 @@ loeschen, wenn der Hash nicht passte. Wer sie installiert hatte, bekam nach dem 
 ein Spiel ohne Secure Client. Der Eintrag muss auf **1.1.3** gehen. Das ist das Wichtigste
 an dieser Aufgabe.
 
+**Und es geht nicht nur um einen alten Eintrag:** Die Allowlist nennt die Version, die
+der Client haben soll. Steht dort 1.1.1, laeuft der Spieler aber 1.1.3, dann laedt der
+Client die alte JAR und startet neu - der Spieler wird **zurueckgestuzt**. Die alte JAR
+kennt weder den Schutz der Mod vor dem Selbstloeschen noch die Pflicht, dass eine Datei
+einen SHA-256 nennt. Deshalb ist die Aktualisierung nicht nur wichtig, sie ist dringend.
+
 Es gibt **drei Änderungen**, die du übernehmen musst. Alle stammen aus dem Mod-Repo
 [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client), dessen `main` den
 Stand `8d5b56b` hat (Release `v1.1.3`).
