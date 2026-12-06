@@ -45,6 +45,20 @@ public final class ScConfig {
 			return hasSource() && hasHash();
 		}
 
+		/**
+		 * Whether a file matches the hash of the entry.
+		 *
+		 * <p>An entry without a SHA-256 matches every file. That is the case for the files
+		 * that are already installed in the game: the check compares what is installed with
+		 * what the mod pack allows. If the mod pack names no hash, there is nothing to
+		 * compare - the file stays as it is.</p>
+		 *
+		 * <p>This is not about downloading. A file is only downloaded when the entry names
+		 * its hash - see {@link #isDownloadable()}.</p>
+		 *
+		 * @param hash the hash of the file
+		 * @return whether the file matches
+		 */
 		public boolean matchesHash(String hash) {
 			return !hasHash() || (hash != null && sha256.equalsIgnoreCase(hash));
 		}

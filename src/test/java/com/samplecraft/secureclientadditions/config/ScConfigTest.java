@@ -106,6 +106,8 @@ class ScConfigTest {
 
 		ScConfig.AllowedEntry optifine = config.allowedMods().get(1);
 		assertFalse(optifine.hasHash());
+		// Ohne Hash gibt es nichts zu vergleichen - die bereits installierte Datei
+		// bleibt. Heruntergeladen wird sie trotzdem nicht, siehe isDownloadable().
 		assertTrue(optifine.matchesHash("irgendwas"));
 	}
 
