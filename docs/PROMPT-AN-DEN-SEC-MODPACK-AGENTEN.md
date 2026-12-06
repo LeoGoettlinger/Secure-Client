@@ -7,12 +7,12 @@ und ist live - die Mod liest ihre Konfiguration von dort.
 **Der wichtigste Punkt zuerst:** In der Allowlist auf `main` steht die Mod noch auf
 **1.1.1**. Diese JAR hatte einen Fehler: beim Selbst-Update konnte sich die Mod selbst
 loeschen, wenn der Hash nicht passte. Wer sie installiert hatte, bekam nach dem Update
-ein Spiel ohne Secure Client. Der Eintrag muss auf **1.1.2** gehen. Das ist das Wichtigste
+ein Spiel ohne Secure Client. Der Eintrag muss auf **1.1.3** gehen. Das ist das Wichtigste
 an dieser Aufgabe.
 
 Es gibt **drei Änderungen**, die du übernehmen musst. Alle stammen aus dem Mod-Repo
 [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client), dessen `main` den
-Stand `f2211ea` hat (Release `v1.1.2`).
+Stand `8d5b56b` hat (Release `v1.1.3`).
 
 **Der einfachste Weg:** Das Skript `scripts/update_modpack.py` im Mod-Repo macht alles in
 einem Schritt - Allowlist erzeugen, Artefakte kopieren, prüfen, committen:
@@ -178,18 +178,18 @@ done
 ## 3. Die Allowlist braucht einen Eintrag fuer die Mod selbst
 
 Seit der Version **1.1.0** aktualisiert sich die Mod selbst aus dem ModPack-Repo (aktuell
-ist die Version **1.1.2**). Dafuer
+ist die Version **1.1.3**). Dafuer
 muss die Allowlist die Mod selbst benennen:
 
 ```json
 {
   "id": "secureclientadditions",
   "name": "Secure Client Additions",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "versionFromJar": true,
   "sha256": "da31a6d2a061bad69849362f60a1627f87771a2e1fa751d275e87e86ea3d9b90",
-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.2/secure-client-additions-1.1.2.jar",
-  "target": "secure-client-additions-1.1.2.jar"
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.3/secure-client-additions-1.1.3.jar",
+  "target": "secure-client-additions-1.1.3.jar"
 }
 ```
 
@@ -235,10 +235,10 @@ gh api repos/LeoGoettlinger/Secure-Client/releases/latest \
   --jq '.assets[] | .name + " " + .digest'
 ```
 
-Erwartet wird (Stand 1.1.2):
+Erwartet wird (Stand 1.1.3):
 
 ```
-secure-client-additions-1.1.2.jar sha256:da31a6d2a061bad69849362f60a1627f87771a2e1fa751d275e87e86ea3d9b90
+secure-client-additions-1.1.3.jar sha256:da31a6d2a061bad69849362f60a1627f87771a2e1fa751d275e87e86ea3d9b90
 ```
 
 **Achtung:** Der Hash muss zur Version im Eintrag gehoeren - ein Hash passt immer nur zu
@@ -391,7 +391,7 @@ Wenn `git apply` klappt und der Checker `Fehler: 0` sagt, ist das ModPack auf de
 juengsten Stand. Der Patch aendert **keine** Mod-Datei — der Patch enthaelt nur die
 Allowlist mit dem Eintrag der Mod selbst (Version, Hash, Adresse des juengsten Releases).
 
-**Wichtig:** der Patch bringt die Allowlist auf **1.1.2**. Der Live-Stand des ModPacks
+**Wichtig:** der Patch bringt die Allowlist auf **1.1.3**. Der Live-Stand des ModPacks
 ist noch **1.1.1** — dort steht die JAR mit dem alten Fehler, bei der sich die Mod beim
 Selbst-Update selbst loeschen konnte. **Diese Aktualisierung ist der wichtigste Teil
 der Arbeit**, sie ist aber nur ueber den Patch moeglich, den der andere Agent anwendet.

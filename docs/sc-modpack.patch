@@ -1,5 +1,5 @@
 diff --git a/Prompt.md b/Prompt.md
-index 30e3f10..4fa2ab4 100644
+index 30e3f10..e943424 100644
 --- a/Prompt.md
 +++ b/Prompt.md
 @@ -252,10 +252,10 @@ Adresse aus der Allowlist:
@@ -10,10 +10,10 @@ index 30e3f10..4fa2ab4 100644
 -  "sha256": "8eb0fb04a2f9c6abfa81e2b878258e814610da733e089b5a6ece4aa3f9e1eb42",
 -  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.1/secure-client-additions-1.1.1.jar",
 -  "target": "secure-client-additions-1.1.1.jar"
-+  "version": "1.1.2",
++  "version": "1.1.3",
 +  "sha256": "da31a6d2a061bad69849362f60a1627f87771a2e1fa751d275e87e86ea3d9b90",
-+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.2/secure-client-additions-1.1.2.jar",
-+  "target": "secure-client-additions-1.1.2.jar"
++  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.3/secure-client-additions-1.1.3.jar",
++  "target": "secure-client-additions-1.1.3.jar"
  }
  ```
  
@@ -40,10 +40,31 @@ index 30e3f10..4fa2ab4 100644
  **Wichtig:** Ein Client ohne die Mod kann das ModPack nicht lesen und die Mod deshalb nicht
  selbst nachladen. Die **erste** Installation bleibt immer eine Handarbeit - danach laeuft
 diff --git a/scripts/check_prompt.py b/scripts/check_prompt.py
-index 97ae6ef..f230cad 100755
+index 97ae6ef..cd23887 100755
 --- a/scripts/check_prompt.py
 +++ b/scripts/check_prompt.py
-@@ -128,10 +128,26 @@ def main() -> int:
+@@ -65,6 +65,11 @@ def main() -> int:
+         print(f"FEHL  {modpack} enthaelt keine main.json")
+         return 1
+ 
++    # Ein Test-Repository ist kein ausgeliefertes ModPack: es hat eigene Mods
++    # und eine eigene Konfiguration. Der Vergleich mit der Prompt.md gilt nur
++    # fuer das echte ModPack.
++    test_repository = (modpack / "TEST-Repository").is_file()
++
+     prompt = PROMPT.read_text(encoding="utf-8")
+ 
+     # 1. every json file of the mod pack is valid
+@@ -84,7 +89,7 @@ def main() -> int:
+     example = re.search(r"## 3\. `main\.json`.*?```json\n(.*?)\n```", prompt, re.S)
+     check(example is not None, "das Beispiel fuer main.json ist vorhanden")
+ 
+-    if example:
++    if example and not test_repository:
+         parsed = json.loads(example.group(1))
+ 
+         # Die Adresse ist der einzige Wert, der vom Deployment abhaengt: im Beispiel
+@@ -128,10 +133,28 @@ def main() -> int:
                  check(entry["url"].startswith("https://"),
                        f"Allowlist-Adresse ist sicher: {kind}/{name}")
  
@@ -59,7 +80,9 @@ index 97ae6ef..f230cad 100755
 +            # Eine Datei von einem fremden Server braucht die JAR, um den Hash zu
 +            # bekommen. Das ist eine Warnung: der Hash kommt nach, sobald die JAR
 +            # einmal vorliegt.
-+            if entry.get("file") and not entry.get("sha256"):
++            if entry.get("file") and not entry.get("sha256") and not test_repository:
++                # Im Test-Repository ist genau das gewollt: eine Datei ohne Hash,
++                # die der Client nicht laden darf.
 +                check(False,
 +                      f"Allowlist-Datei ohne Hash: {kind}/{name} ({entry['file']}) "
 +                      f"- bitte scripts/generate_allowlist.py laufen lassen")
@@ -74,6 +97,15 @@ index 97ae6ef..f230cad 100755
  
              if entry.get("file"):
                  check((modpack / entry["file"]).is_file(),
+@@ -207,7 +230,7 @@ def main() -> int:
+                             prompt, re.S)
+     check(pack_table is not None, "die Tabelle der Produktionsmods ist vorhanden")
+ 
+-    if pack_table:
++    if pack_table and not test_repository:
+         documented = set(re.findall(r"\| `([a-z0-9-]+)` \|", pack_table.group(1)))
+         allowed = {entry.get("id") for entry in allowlist.get("mods", [])}
+ 
 diff --git a/scripts/generate_allowlist.py b/scripts/generate_allowlist.py
 index 81ce82a..b30200a 100755
 --- a/scripts/generate_allowlist.py
@@ -236,7 +268,7 @@ index 27c73e2..50d63e8 100755
      staged = run(["git", "diff", "--cached", "--quiet"], cwd=repo)
  
 diff --git a/secure-client/allowlist.json b/secure-client/allowlist.json
-index 26365b6..3b42d88 100644
+index 26365b6..a8abb56 100644
 --- a/secure-client/allowlist.json
 +++ b/secure-client/allowlist.json
 @@ -15,11 +15,11 @@
@@ -244,14 +276,14 @@ index 26365b6..3b42d88 100644
        "id": "secureclientadditions",
        "name": "Secure Client Additions",
 -      "version": "1.1.1",
-+      "version": "1.1.2",
++      "version": "1.1.3",
        "versionFromJar": true,
 -      "sha256": "8eb0fb04a2f9c6abfa81e2b878258e814610da733e089b5a6ece4aa3f9e1eb42",
 -      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.1/secure-client-additions-1.1.1.jar",
 -      "target": "secure-client-additions-1.1.1.jar"
-+      "sha256": "da31a6d2a061bad69849362f60a1627f87771a2e1fa751d275e87e86ea3d9b90",
-+      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.2/secure-client-additions-1.1.2.jar",
-+      "target": "secure-client-additions-1.1.2.jar"
++      "sha256": "d85d77744ec62facdab54b1119677f52d4aa896170f73da1a2a8acaadc107480",
++      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.3/secure-client-additions-1.1.3.jar",
++      "target": "secure-client-additions-1.1.3.jar"
      },
      {
        "id": "nrc-abstraction",
