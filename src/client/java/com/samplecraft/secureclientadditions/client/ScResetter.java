@@ -26,12 +26,23 @@ import net.minecraft.client.Minecraft;
  * game is restarted so that the changes take effect.</p>
  */
 public final class ScResetter {
+	/** Guards against two resets that run at the same time. */
+	private static final java.util.concurrent.atomic.AtomicBoolean resetting =
+			new java.util.concurrent.atomic.AtomicBoolean();
+
 	private ScResetter() {
 	}
 
 	/** Performs the reset and restarts the game. */
 	public static void reset(Minecraft client, ScConfig.Data config, ArtefactChecker.Result result) {
 		if (result.violations().isEmpty()) {
+			return;
+		}
+
+		// The check runs when the configuration is loaded and again in the tick handler.
+		// Both must not remove the same file at the same time.
+		if (!resetting.compareAndSet(false, true)) {
+			SecureClientAdditions.LOGGER.info("A reset is already running - it is not started again");
 			return;
 		}
 

@@ -43,6 +43,7 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 	private static final int RECHECK_INTERVAL_TICKS = 20 * 300;
 
 	private static volatile boolean checksDone;
+	private static volatile boolean artefactsChecked;
 	private static volatile boolean restartRequested;
 	private static volatile boolean filesSynced;
 	private static volatile String lastViolation;
@@ -80,6 +81,54 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 		}
 
 		syncFiles(config, repository);
+
+		// The artefacts are checked as soon as the configuration is available and not only
+		// in the tick handler. A hack client is a mod that is loaded when the game starts -
+		// it must be found before the player can use it, and not two seconds later.
+		checkArtefacts(config);
+	}
+
+	/**
+	 * Checks the installed artefacts once the configuration of the mod pack is available.
+	 *
+	 * <p>The tick handler checks again in a regular interval, so that a mod that is installed
+	 * while the game is running is found as well.</p>
+	 */
+	private void checkArtefacts(ScConfig.Data config) {
+		if (restartRequested || artefactsChecked) {
+			return;
+		}
+
+		// The check only runs when the configuration was really loaded from the mod pack.
+		// Otherwise the default values would be used and everything would look forbidden.
+		if (ScConfigService.get().lastFetch() <= 0 || !filesSynced) {
+			return;
+		}
+
+		Minecraft client = Minecraft.getInstance();
+
+		if (client == null) {
+			return;
+		}
+
+		String username;
+
+		try {
+			username = client.getGameProfile().name();
+		} catch (Exception e) {
+			return;
+		}
+
+		if (config.isAllowedUsername(username)) {
+			// The player is on the allow list and is therefore not checked at all.
+			return;
+		}
+
+		artefactsChecked = true;
+
+		// The tick handler checks again after a moment, then the resource packs and the
+		// shaders are checked as well - they are only fully loaded when the game runs.
+		runChecks(client, config);
 	}
 
 	/**

@@ -518,7 +518,7 @@ jobs:
 
           FOUND=0
 
-          for _ in $(seq 1 120); do
+          for _ in $(seq 1 60); do
             if [ ! -e run/mods/doomsday-client-1.0.0.jar ]; then
               FOUND=1
               break
@@ -535,12 +535,18 @@ jobs:
             echo "### Client log"
             echo
             echo '```'
-            grep -E "Not allowed|Removed not allowed|reset to the allowed state|locked" client.log | head -30
+            grep -E "Not allowed|Removed not allowed|reset to the allowed state|locked|Secure Client|Configuration" client.log | head -30
+            echo '```'
+            echo
+            echo "### Ende des Logs"
+            echo
+            echo '```'
+            tail -30 client.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$FOUND" -ne 1 ]; then
-            echo "The hack client was not removed"
+            echo "::error title=Hack client::The hack client was not removed"
             grep -E "Not allowed|Removed not allowed|Exception" client.log | head -30
             exit 1
           fi
