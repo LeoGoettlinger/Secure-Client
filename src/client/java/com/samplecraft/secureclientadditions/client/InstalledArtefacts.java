@@ -221,6 +221,26 @@ public final class InstalledArtefacts {
 		return artefacts;
 	}
 
+	/**
+	 * Returns the jar of the mod with the given id.
+	 *
+	 * @param id the id of the mod
+	 * @return the jar of the mod or {@code null} if it is unknown
+	 */
+	public static Path modJar(String id) {
+		try {
+			Optional<ModContainer> container = FabricLoader.getInstance().getModContainer(id);
+
+			if (container.isEmpty()) {
+				return null;
+			}
+
+			return modFile(container.get());
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
 	/** Returns the jar file a mod was loaded from. */
 	public static Path modFile(ModContainer container) {
 		try {

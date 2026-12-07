@@ -75,6 +75,8 @@ src/client/java/com/samplecraft/secureclientadditions/client/ScSelfUpdate.java"
 
 if ! compile "$OUT" "$STUBS/out" \
 	$(find src/main/java/com/samplecraft/secureclientadditions/config -name '*.java') \
+	src/main/java/com/samplecraft/secureclientadditions/CleanupHelper.java \
+	src/main/java/com/samplecraft/secureclientadditions/FileRemoval.java \
 	$CLIENT_SRC; then
 	echo "Uebersetzen fehlgeschlagen."
 	exit 1
@@ -83,7 +85,9 @@ fi
 echo "Uebersetze die Tests ..."
 
 if ! compile "$TOUT" "$STUBS/out:$OUT" \
-	$(find src/test/java/com/samplecraft/secureclientadditions/config -name '*.java'); then
+	$(find src/test/java/com/samplecraft/secureclientadditions/config -name '*.java') \
+	src/test/java/com/samplecraft/secureclientadditions/FileRemovalTest.java \
+	src/test/java/com/samplecraft/secureclientadditions/CleanupHelperTest.java; then
 	echo "Uebersetzen fehlgeschlagen."
 	exit 1
 fi
@@ -95,4 +99,6 @@ echo "Fuehre die Tests aus ..."
 "$JAVA" -cp "$ROUT:$STUBS/out:$TOUT:$OUT" Runner \
 	com.samplecraft.secureclientadditions.config.ScConfigTest \
 	com.samplecraft.secureclientadditions.config.SelfUpdateTest \
-	com.samplecraft.secureclientadditions.config.NoRiskModulesTest
+	com.samplecraft.secureclientadditions.config.NoRiskModulesTest \
+	com.samplecraft.secureclientadditions.FileRemovalTest \
+	com.samplecraft.secureclientadditions.CleanupHelperTest

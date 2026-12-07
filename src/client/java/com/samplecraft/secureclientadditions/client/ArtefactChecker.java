@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.samplecraft.secureclientadditions.FileRemoval;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.ScConfig;
 import com.samplecraft.secureclientadditions.config.SelfUpdate;
@@ -28,6 +29,21 @@ public final class ArtefactChecker {
 	public record Result(List<Violation> violations, List<String> allowed) {
 		public boolean isClean() {
 			return violations.isEmpty();
+		}
+	}
+
+	/**
+	 * The result of the removal of the violations.
+	 *
+	 * @param removed the files that were deleted right away
+	 * @param pending the files that exist but could not be deleted yet - they are locked by
+	 *     the running game and are deleted after the game has stopped
+	 * @param blocked the violations without a file that could be deleted at all, for example
+	 *     an agent that was started from a library of the system
+	 */
+	public record Removal(List<Path> removed, List<Path> pending, List<Violation> blocked) {
+		public boolean isEmpty() {
+			return removed.isEmpty() && pending.isEmpty() && blocked.isEmpty();
 		}
 	}
 
@@ -268,29 +284,53 @@ public final class ArtefactChecker {
 	}
 
 	/** Deletes every file that is not allowed. Returns the paths that were removed. */
-	public static List<Path> removeViolations(List<Violation> violations, List<InstalledArtefacts.Artefact> artefacts) {
+	public static Removal removeViolations(List<Violation> violations, List<InstalledArtefacts.Artefact> artefacts) {
 		List<Path> removed = new ArrayList<>();
+		List<Path> pending = new ArrayList<>();
+		List<Violation> blocked = new ArrayList<>();
 
 		for (Violation violation : violations) {
+			boolean handled = false;
+
 			for (InstalledArtefacts.Artefact artefact : artefacts) {
 				if (artefact.kind() != violation.kind() || !artefact.name().equals(violation.name())) {
 					continue;
 				}
 
+				handled = true;
+
 				if (artefact.file() == null) {
-					continue;
+					// There is no file that could be deleted - an agent that was started from
+					// a library of the system for example. Nothing can be done about it, so
+					// the violation is reported as blocked.
+					blocked.add(violation);
+					break;
 				}
 
 				try {
-					java.nio.file.Files.deleteIfExists(artefact.file());
-					removed.add(artefact.file());
-					SecureClientAdditions.LOGGER.warn("Removed not allowed {}: {}", violation.kind().label(), artefact.file());
-				} catch (java.io.IOException e) {
+					if (FileRemoval.remove(artefact.file()) == FileRemoval.Outcome.REMOVED) {
+						removed.add(artefact.file());
+						SecureClientAdditions.LOGGER.warn("Removed not allowed {}: {}", violation.kind().label(), artefact.file());
+					} else {
+						// On Windows the jar of a loaded mod is locked by the running game. The
+						// file is deleted after the game has stopped, otherwise a hack client
+						// would survive the reset and keep running in this session.
+						SecureClientAdditions.LOGGER.warn("The not allowed {} is locked and is removed "
+								+ "after the game has stopped: {}", violation.kind().label(), artefact.file());
+						pending.add(artefact.file());
+					}
+				} catch (Exception e) {
 					SecureClientAdditions.LOGGER.error("Could not remove {}", artefact.file(), e);
 				}
+
+				break;
+			}
+
+			if (!handled) {
+				blocked.add(violation);
 			}
 		}
 
-		return removed;
+		return new Removal(List.copyOf(removed), List.copyOf(pending), List.copyOf(blocked));
 	}
 }

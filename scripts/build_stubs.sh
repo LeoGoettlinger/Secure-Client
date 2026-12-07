@@ -439,6 +439,7 @@ import net.minecraft.client.gui.screens.Screen;
 
 public class ScResetScreen extends Screen {
 	public ScResetScreen(List<?> violations) {}
+	public ScResetScreen(List<?> violations, boolean blocked) {}
 }
 EOF
 
