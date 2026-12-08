@@ -4,9 +4,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.samplecraft.secureclientadditions.FileRemoval;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.ScConfig;
 import com.samplecraft.secureclientadditions.config.SelfUpdate;
+
+import net.fabricmc.loader.api.FabricLoader;
 
 /**
  * Compares the installed artefacts with the allow list of the mod pack repository.
@@ -28,6 +31,21 @@ public final class ArtefactChecker {
 	public record Result(List<Violation> violations, List<String> allowed) {
 		public boolean isClean() {
 			return violations.isEmpty();
+		}
+	}
+
+	/**
+	 * The result of the removal of the violations.
+	 *
+	 * @param removed the files that were deleted right away
+	 * @param pending the files that exist but could not be deleted yet - they are locked by
+	 *     the running game and are deleted after the game has stopped
+	 * @param blocked the violations without a file that could be deleted at all, for example
+	 *     an agent that was started from a library of the system
+	 */
+	public record Removal(List<Path> removed, List<Path> pending, List<Violation> blocked) {
+		public boolean isEmpty() {
+			return removed.isEmpty() && pending.isEmpty() && blocked.isEmpty();
 		}
 	}
 
@@ -222,8 +240,45 @@ public final class ArtefactChecker {
 		String id = artefact.id() == null ? "" : artefact.id().toLowerCase(java.util.Locale.ROOT);
 
 		// The mod pack always contains the mod itself and Fabric API.
-		return id.equals("secureclientadditions") || id.equals("fabric-api") || id.equals("fabricloader")
-				|| id.startsWith("fabric-");
+		if (id.equals("secureclientadditions") || id.equals("fabric-api") || id.equals("fabricloader")
+				|| id.startsWith("fabric-")) {
+			return true;
+		}
+
+		// The game itself, the java runtime and the libraries of the loader are mods too,
+		// but they are not in the mods folder - the game jar lies in the libraries of the
+		// launcher. They must never be removed, that would destroy the installation. A file
+		// that lies in the mods folder is a mod of the player and is checked, even if it is
+		// called "minecraft".
+		if (id.equals("minecraft") || id.equals("mixinextras") || id.equals("java")) {
+			return !liesInModsDirectory(artefact.file());
+		}
+
+		return false;
+	}
+
+	/** Whether a file lies in the mods folder of the game. */
+	private static boolean liesInModsDirectory(java.nio.file.Path file) {
+		if (file == null) {
+			return false;
+		}
+
+		try {
+			java.nio.file.Path mods = InstalledArtefacts.modsDirectory();
+			return file.toAbsolutePath().normalize().startsWith(mods);
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
+	/** Whether a file lies inside the directory of the game. */
+	private static boolean liesInGameDirectory(java.nio.file.Path file) {
+		try {
+			java.nio.file.Path game = FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
+			return file.toAbsolutePath().normalize().startsWith(game);
+		} catch (Exception e) {
+			return false;
+		}
 	}
 
 	/** Removes the file extension from a file name. */
@@ -268,29 +323,97 @@ public final class ArtefactChecker {
 	}
 
 	/** Deletes every file that is not allowed. Returns the paths that were removed. */
-	public static List<Path> removeViolations(List<Violation> violations, List<InstalledArtefacts.Artefact> artefacts) {
+	public static Removal removeViolations(List<Violation> violations, List<InstalledArtefacts.Artefact> artefacts) {
 		List<Path> removed = new ArrayList<>();
+		List<Path> pending = new ArrayList<>();
+		List<Violation> blocked = new ArrayList<>();
 
 		for (Violation violation : violations) {
+			boolean handled = false;
+
 			for (InstalledArtefacts.Artefact artefact : artefacts) {
 				if (artefact.kind() != violation.kind() || !artefact.name().equals(violation.name())) {
 					continue;
 				}
 
+				handled = true;
+
 				if (artefact.file() == null) {
-					continue;
+					// There is no file that could be deleted - an agent that was started from
+					// a library of the system for example. Nothing can be done about it, so
+					// the violation is reported as blocked.
+					blocked.add(violation);
+					break;
+				}
+
+				if (artefact.kind() == InstalledArtefacts.Kind.AGENT) {
+					// An agent is already loaded into the running game. Deleting its file does
+					// not take it out of the process, so the game has to stop in any case.
+					if (!liesInGameDirectory(artefact.file())) {
+						// The agent lies outside of the game - it belongs to the installation,
+						// for example to the launcher. Deleting it would break the
+						// installation, so the file stays and the game is stopped instead. The
+						// mod pack can name the agent in its allow list, then it is allowed.
+						SecureClientAdditions.LOGGER.warn("The not allowed agent {} lies outside of the game "
+								+ "directory and is not deleted - the game is stopped instead", artefact.file());
+						blocked.add(violation);
+						break;
+					}
+
+					removeAgent(artefact, violation, removed, pending, blocked);
+					break;
 				}
 
 				try {
-					java.nio.file.Files.deleteIfExists(artefact.file());
-					removed.add(artefact.file());
-					SecureClientAdditions.LOGGER.warn("Removed not allowed {}: {}", violation.kind().label(), artefact.file());
-				} catch (java.io.IOException e) {
+					if (FileRemoval.remove(artefact.file()) == FileRemoval.Outcome.REMOVED) {
+						removed.add(artefact.file());
+						SecureClientAdditions.LOGGER.warn("Removed not allowed {}: {}", violation.kind().label(), artefact.file());
+					} else {
+						// On Windows the jar of a loaded mod is locked by the running game. The
+						// file is deleted after the game has stopped, otherwise a hack client
+						// would survive the reset and keep running in this session.
+						SecureClientAdditions.LOGGER.warn("The not allowed {} is locked and is removed "
+								+ "after the game has stopped: {}", violation.kind().label(), artefact.file());
+						pending.add(artefact.file());
+					}
+				} catch (Exception e) {
 					SecureClientAdditions.LOGGER.error("Could not remove {}", artefact.file(), e);
 				}
+
+				break;
+			}
+
+			if (!handled) {
+				blocked.add(violation);
 			}
 		}
 
-		return removed;
+		return new Removal(List.copyOf(removed), List.copyOf(pending), List.copyOf(blocked));
+	}
+
+	/**
+	 * Removes the file of an agent that lies in the game directory.
+	 *
+	 * <p>The agent itself is already part of the running game and cannot be removed from the
+	 * process. The file is deleted so that the next start of the game is clean, and the game
+	 * is stopped in any case - the command line of the game still names the agent.</p>
+	 */
+	private static void removeAgent(InstalledArtefacts.Artefact artefact, Violation violation,
+			List<Path> removed, List<Path> pending, List<Violation> blocked) {
+		try {
+			if (FileRemoval.remove(artefact.file()) == FileRemoval.Outcome.REMOVED) {
+				removed.add(artefact.file());
+				SecureClientAdditions.LOGGER.warn("Removed not allowed {}: {}", violation.kind().label(),
+						artefact.file());
+			} else {
+				SecureClientAdditions.LOGGER.warn("The not allowed {} is locked and is removed "
+						+ "after the game has stopped: {}", violation.kind().label(), artefact.file());
+				pending.add(artefact.file());
+			}
+		} catch (Exception e) {
+			SecureClientAdditions.LOGGER.error("Could not remove {}", artefact.file(), e);
+		}
+
+		blocked.add(violation);
 	}
 }

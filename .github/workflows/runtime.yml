@@ -363,6 +363,22 @@ jobs:
 
           sleep 15
 
+          # The attach mechanism of the game must be blocked: with it an agent can be
+          # loaded into the running game from the outside. The proof is that jcmd does
+          # not get through any more - it uses the very same mechanism.
+          GAME_PID=$(pgrep -f "KnotClient" | head -1)
+
+          if [ -n "$GAME_PID" ]; then
+            if jcmd "$GAME_PID" VM.version > "$RUNNER_TEMP/jcmd.log" 2>&1; then
+              echo "ATTACH_OPEN" > "$RUNNER_TEMP/attach.txt"
+            else
+              echo "ATTACH_BLOCKED" > "$RUNNER_TEMP/attach.txt"
+              echo "::notice title=Attach mechanism::$(head -3 "$RUNNER_TEMP/jcmd.log" | tr '\n' ' ' | cut -c1-400)"
+            fi
+          else
+            echo "NO_GAME_PID" > "$RUNNER_TEMP/attach.txt"
+          fi
+
           pkill -f KnotClient || true
           pkill -f runClient || true
           kill "$RUN_PID" 2>/dev/null || true
@@ -375,11 +391,16 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "::notice title=Client log::$(grep -E 'Secure Client|Mod pack|Configuration|Exception|ERROR' client.log | tr '\n' '|' | cut -c1-2000 | sed 's/%/%25/g')"
+          echo "::notice title=Client log::$(grep -E 'Secure Client|Mod pack|Configuration|attach|Exception|ERROR' client.log | tr '\n' '|' | cut -c1-2000 | sed 's/%/%25/g')"
 
           if [ "$READY" -ne 1 ]; then
             echo "The client did not initialise the mod in time"
             tail -150 client.log
+            exit 1
+          fi
+
+          if [ "$(cat "$RUNNER_TEMP/attach.txt" 2>/dev/null)" != "ATTACH_BLOCKED" ]; then
+            echo "::error title=Attach mechanism::The attach mechanism of the game is still open: $(cat "$RUNNER_TEMP/attach.txt" 2>/dev/null)"
             exit 1
           fi
 
@@ -417,6 +438,383 @@ jobs:
           path: client.log
           if-no-files-found: warn
           retention-days: 7
+
+  hack-client-test:
+    name: Fabric 26.3 client hack client test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      GAME_VERSION: "26.3"
+      LOADER_VERSION: "0.20.1"
+      FABRIC_API_VERSION: "0.168.0+26.3"
+      MOD_PACK_PORT: "8098"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build mod
+        shell: bash
+        run: |
+          set -o pipefail
+
+          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            {
+              echo "### Build log"
+              echo
+              echo '```'
+              tail -c 40000 "$RUNNER_TEMP/build.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            exit 1
+          fi
+
+      - name: Install the software renderer
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa
+
+      - name: Serve the mod pack
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cd src/test/resources/sc-modpack
+          nohup python3 -m http.server "${MOD_PACK_PORT}" --bind 127.0.0.1 > "$RUNNER_TEMP/modpack.log" 2>&1 &
+
+          sleep 2
+          curl -sf "http://127.0.0.1:${MOD_PACK_PORT}/main.json" | head -3
+
+      - name: Install a hack client
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # A mod that behaves like a hack client: it is not on the allow list, so the client
+          # has to remove it and restart the game.
+          mkdir -p run/mods hack-client
+
+          cat > hack-client/fabric.mod.json <<'EOF'
+          {
+            "schemaVersion": 1,
+            "id": "doomsday",
+            "version": "1.0.0",
+            "name": "Doomsday Client",
+            "description": "A cheat client that must not run on the client.",
+            "environment": "*"
+          }
+          EOF
+
+          cd hack-client
+          jar cf ../run/mods/doomsday-client-1.0.0.jar fabric.mod.json
+          cd ..
+
+          ls -la run/mods
+
+      - name: Start the client
+        shell: bash
+        env:
+          SECURECLIENTADDITIONS_REPO_BASE_URL: "http://127.0.0.1:${{ env.MOD_PACK_PORT }}"
+          SECURECLIENTADDITIONS_NO_DOWNLOADS: "true"
+        run: |
+          set -uo pipefail
+
+          rm -f client.log
+
+          xvfb-run -a ./gradlew --no-daemon runClient 2>&1 | tee client.log &
+          RUN_PID=$!
+
+          FOUND=0
+
+          for _ in $(seq 1 60); do
+            if [ ! -e run/mods/doomsday-client-1.0.0.jar ]; then
+              FOUND=1
+              break
+            fi
+
+            sleep 5
+          done
+
+          pkill -f KnotClient || true
+          pkill -f runClient || true
+          kill "$RUN_PID" 2>/dev/null || true
+
+          {
+            echo "### Client log"
+            echo
+            echo '```'
+            grep -E "Not allowed|Removed not allowed|reset to the allowed state|locked|Secure Client|Configuration" client.log | head -30
+            echo '```'
+            echo
+            echo "### Ende des Logs"
+            echo
+            echo '```'
+            tail -30 client.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$FOUND" -ne 1 ]; then
+            echo "::error title=Hack client::The hack client was not removed"
+            grep -E "Not allowed|Removed not allowed|Exception" client.log | head -30
+            exit 1
+          fi
+
+      - name: Check the result
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          if [ -e run/mods/doomsday-client-1.0.0.jar ]; then
+            echo "::error title=Hack client::The hack client is still in the mods folder"
+            exit 1
+          fi
+
+          if ! grep -q "Not allowed Mod" client.log; then
+            echo "::error title=Hack client::The hack client was not reported as not allowed"
+            exit 1
+          fi
+
+          if ! grep -q "Removed not allowed" client.log; then
+            echo "::error title=Hack client::The hack client was not removed"
+            exit 1
+          fi
+
+          echo "The hack client was found and removed"
+
+      - name: Show what the client did
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          {
+            echo "### Der mods-Ordner"
+            echo
+            echo '```'
+            ls -la run/mods 2>&1 || true
+            echo '```'
+            echo
+            echo "### Ausschnitt aus dem Client-Log"
+            echo
+            echo '```'
+            grep -E "Not allowed|Removed not allowed|Secure Client|Configuration|Mod pack|Exception|ERROR|doomsday" client.log | head -40
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # Die Annotationen sind ohne Download des Logs lesbar.
+          echo "::error title=Mods-Ordner::$(ls run/mods 2>&1 | tr '\n' ' ' | cut -c1-200)"
+          echo "::error title=Entfernung::$(grep -E 'Removed not allowed|is locked|could not be removed|reset to the allowed state|A reset is already' client.log | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Ende des Logs::$(tail -3 client.log | tr '\n' ' | ' | cut -c1-600)"
+          echo "::error title=Fehler::$(grep -iE 'exception|error' client.log | head -3 | tr '\n' ' | ' | cut -c1-500)"
+
+      - name: Upload the client log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-hack-client-log
+          path: client.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  injection-test:
+    name: Fabric 26.3 client injection test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      GAME_VERSION: "26.3"
+      LOADER_VERSION: "0.20.1"
+      FABRIC_API_VERSION: "0.168.0+26.3"
+      MOD_PACK_PORT: "8099"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build mod
+        shell: bash
+        run: |
+          set -o pipefail
+
+          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            {
+              echo "### Build log"
+              echo
+              echo '```'
+              tail -c 40000 "$RUNNER_TEMP/build.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            exit 1
+          fi
+
+      - name: Install the software renderer
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa
+
+      - name: Serve the mod pack
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cd src/test/resources/sc-modpack
+          nohup python3 -m http.server "${MOD_PACK_PORT}" --bind 127.0.0.1 > "$RUNNER_TEMP/modpack.log" 2>&1 &
+
+          sleep 2
+          curl -sf "http://127.0.0.1:${MOD_PACK_PORT}/main.json" | head -3
+
+      - name: Build an agent that is loaded into the game
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # A java agent that is loaded into the game from the outside - the way a ghost
+          # client gets into a game that does not load it as a mod. The agent lies outside
+          # of the game directory, because that is where a launcher keeps it.
+          mkdir -p agent-src agent-classes
+
+          cat > agent-src/EvilAgent.java <<'EOF'
+          import java.lang.instrument.Instrumentation;
+
+          public class EvilAgent {
+              public static void premain(String arguments, Instrumentation instrumentation) {
+                  System.out.println("SECURE_CLIENT_TEST_AGENT_LOADED");
+              }
+          }
+          EOF
+
+          cat > agent-manifest.txt <<'EOF'
+          Premain-Class: EvilAgent
+          EOF
+
+          javac -d agent-classes agent-src/EvilAgent.java
+          jar cfm evil-agent.jar agent-manifest.txt -C agent-classes .
+
+          ls -la evil-agent.jar
+
+      - name: Start the client with the agent
+        shell: bash
+        env:
+          SECURECLIENTADDITIONS_REPO_BASE_URL: "http://127.0.0.1:${{ env.MOD_PACK_PORT }}"
+          SECURECLIENTADDITIONS_NO_DOWNLOADS: "true"
+          JAVA_TOOL_OPTIONS: "-javaagent:${{ github.workspace }}/evil-agent.jar"
+        run: |
+          set -uo pipefail
+
+          rm -f client.log
+
+          xvfb-run -a ./gradlew --no-daemon runClient 2>&1 | tee client.log &
+          RUN_PID=$!
+
+          FOUND=0
+
+          for _ in $(seq 1 48); do
+            if grep -q "The violations could not be removed" client.log; then
+              FOUND=1
+              break
+            fi
+
+            sleep 5
+          done
+
+          pkill -f KnotClient || true
+          pkill -f runClient || true
+          kill "$RUN_PID" 2>/dev/null || true
+
+          {
+            echo "### Client log"
+            echo
+            echo '```'
+            grep -E "Not allowed|could not be removed|SECURE_CLIENT_TEST_AGENT_LOADED|attach|Secure Client|Configuration" client.log | head -30
+            echo '```'
+            echo
+            echo "### Ende des Logs"
+            echo
+            echo '```'
+            tail -30 client.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$FOUND" -ne 1 ]; then
+            echo "::error title=Injection::The game was not stopped, although an agent was loaded"
+            grep -E "Not allowed|could not be removed|Exception" client.log | head -30
+            exit 1
+          fi
+
+      - name: Check the result
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          # The agent really has to run in the game, otherwise the test proves nothing.
+          if ! grep -q "SECURE_CLIENT_TEST_AGENT_LOADED" client.log; then
+            echo "::error title=Injection::The agent was not loaded into the game - the test proves nothing"
+            exit 1
+          fi
+
+          if ! grep -q "Not allowed Injection" client.log; then
+            echo "::error title=Injection::The agent was not reported as not allowed"
+            exit 1
+          fi
+
+          if ! grep -q "The violations could not be removed" client.log; then
+            echo "::error title=Injection::The game was not stopped"
+            exit 1
+          fi
+
+          # The agent lies outside of the game directory: it belongs to the installation of
+          # the player and must not be deleted.
+          if [ ! -e evil-agent.jar ]; then
+            echo "::error title=Injection::The agent was deleted - it lies outside of the game directory"
+            exit 1
+          fi
+
+          echo "The agent was found and the game was stopped"
+
+      - name: Show what the client did
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          {
+            echo "### Ausschnitt aus dem Client-Log"
+            echo
+            echo '```'
+            grep -E "Not allowed|could not be removed|SECURE_CLIENT_TEST_AGENT_LOADED|attach|Secure Client|Configuration" client.log | head -40
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Abbruch::$(grep -E 'could not be removed|is stopped' client.log | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Agent::$(grep -E 'SECURE_CLIENT_TEST_AGENT_LOADED|attach mechanism' client.log | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Ende des Logs::$(tail -3 client.log | tr '\n' ' | ' | cut -c1-600)"
 
   download-test:
     name: Fabric 26.3 client download test

@@ -346,6 +346,46 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
 * **`restoreMissingFiles`** - wenn `true`, laedt die Mod erlaubte Dateien aus `files/` nach,
   falls sie fehlen oder einen anderen Hash haben.
 
+### Agenten und Injektionen
+
+Die Liste `agents` ist die einzige Stelle, an der ein Java-Agent erlaubt werden kann. Ein
+Eintrag erlaubt den Agenten, wenn sein **Dateiname** zum `name` passt; mit `sha256` wird
+zusaetzlich die Datei selbst geprueft.
+
+Der Client prueft mehr als nur die Agenten:
+
+* **Agenten** aus `-javaagent:`, `-agentpath:` und `-agentlib:`.
+* **JVM-Injektionen**: `-Xbootclasspath`, `--patch-module`, `-Djava.system.class.loader=`,
+  `-Djava.security.manager=`, `-XX:OnError=`, `-XX:OnOutOfMemoryError=`, `-Dlog4j2.configurationFile=`
+  sowie Optionen aus den Umgebungsvariablen `JDK_JAVA_OPTIONS`, `JAVA_TOOL_OPTIONS` und
+  `_JAVA_OPTIONS`.
+* **Klassenpfad-Eintraege** aus `CLASSPATH`, die im Spielverzeichnis liegen.
+
+Diese Injektionen lassen sich nicht aus einer Datei entfernen - sie stehen in der Kommandozeile
+oder in der Umgebung. Deshalb **stoppt das Spiel**, wenn eine davon gefunden wird. Ein Agent
+stoppt das Spiel **immer**, auch wenn seine Datei geloescht werden konnte: er laeuft bereits im
+Prozess und laesst sich von aussen nicht mehr entfernen. Das Spiel wird in diesem Fall **nicht**
+neu gestartet, weil die Kommandozeile den Agenten weiterhin nennt.
+
+**Wichtig:** Ein Agent, der ausserhalb des Spielverzeichnisses liegt, wird **nicht** geloescht -
+er gehoert dann der Installation (zum Beispiel dem Launcher). Das Spiel wird gestoppt, der
+Agent bleibt. Soll er erlaubt sein, gehoert er mit echtem SHA-256 in `agents`.
+
+Zusaetzlich schliesst der Client beim Start den Sockel des Attach-Mechanismus der JVM. Damit
+kann von aussen kein Agent mehr in das laufende Spiel geladen werden. Preis: `jcmd` und
+`jstack` funktionieren auf dem Spiel danach nicht mehr.
+
+### Der mods-Ordner
+
+Der Client sucht die Mods **nicht** in `<Spielverzeichnis>/mods`, sondern in dem Ordner, den
+der Loader wirklich benutzt. Der Loader kann mit der System-Eigenschaft `fabric.modsFolder`
+auf einen anderen Ordner zeigen - der offizielle NoRisk-Launcher macht genau das
+(`<Instanz>/mods/nrc-<Version>-fabric`). Mods aus `fabric.addMods` werden ebenfalls beruecksichtigt.
+
+Das ist nur eine Information fuer das Verstaendnis: die Allowlist nennt Mods ueber ihren
+Namen und ihre ID, nicht ueber ihren Pfad. Wer eine Mod in einem anderen Ordner installiert,
+falsch herum - sie wird trotzdem erkannt.
+
 ### Mods ohne `sha256`
 
 Ein Eintrag **ohne** `sha256` erlaubt die Mod, prueft aber nur den Namen. Das ist praktisch,

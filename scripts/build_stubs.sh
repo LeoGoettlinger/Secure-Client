@@ -314,15 +314,35 @@ public interface ModMetadata {
 }
 EOF
 
+cat > "$SRC"/net/fabricmc/loader/api/metadata/ModOrigin.java <<'EOF'
+package net.fabricmc.loader.api.metadata;
+
+import java.nio.file.Path;
+import java.util.List;
+
+public interface ModOrigin {
+	Kind getKind();
+	List<Path> getPaths();
+	String getParentModId();
+	String getParentSubLocation();
+
+	enum Kind {
+		PATH, NESTED, UNKNOWN
+	}
+}
+EOF
+
 cat > "$SRC"/net/fabricmc/loader/api/ModContainer.java <<'EOF'
 package net.fabricmc.loader.api;
 import java.nio.file.Path;
 import java.util.List;
 import net.fabricmc.loader.api.metadata.ModMetadata;
+import net.fabricmc.loader.api.metadata.ModOrigin;
 
 public interface ModContainer {
 	ModMetadata getMetadata();
 	List<Path> getRootPaths();
+	ModOrigin getOrigin();
 }
 EOF
 
@@ -439,6 +459,7 @@ import net.minecraft.client.gui.screens.Screen;
 
 public class ScResetScreen extends Screen {
 	public ScResetScreen(List<?> violations) {}
+	public ScResetScreen(List<?> violations, boolean blocked) {}
 }
 EOF
 
@@ -680,6 +701,8 @@ public class Assertions {
 	public static void assertEquals(int a, int b, String m) {
 		if (a != b) { throw new AssertionError(m); }
 	}
+	public static void assertNull(Object o) { if (o != null) { throw new AssertionError("expected null"); } }
+	public static void assertNull(Object o, String m) { if (o != null) { throw new AssertionError(m); } }
 	public static void assertNotNull(Object o) { if (o == null) { throw new AssertionError("expected not null"); } }
 	public static void assertNotNull(Object o, String m) { if (o == null) { throw new AssertionError(m); } }
 }

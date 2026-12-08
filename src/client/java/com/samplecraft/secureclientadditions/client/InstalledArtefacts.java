@@ -11,14 +11,15 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.jar.JarFile;
-import java.util.zip.ZipEntry;
 
+import com.samplecraft.secureclientadditions.JvmInjection;
+import com.samplecraft.secureclientadditions.ModInfo;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.metadata.ModMetadata;
+import net.fabricmc.loader.api.metadata.ModOrigin;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.packs.repository.Pack;
@@ -218,35 +219,220 @@ public final class InstalledArtefacts {
 					name, "", file == null ? "" : hash(file), file));
 		}
 
+		// The injections that do not come from an agent file: classes that are put in front
+		// of the class path of the game, a replaced class loader, a program that is started
+		// when the game crashes, or options that are smuggled into the virtual machine
+		// through an environment variable.
+		for (JvmInjection.Injection injection : JvmInjection.findInGame(gameDirectory())) {
+			artefacts.add(new Artefact(Kind.AGENT, injection.name(), injection.detail(), "",
+					injection.file() == null ? "" : hash(injection.file()), injection.file()));
+		}
+
 		return artefacts;
 	}
 
-	/** Returns the jar file a mod was loaded from. */
-	public static Path modFile(ModContainer container) {
+	/** The directory of the game. */
+	static Path gameDirectory() {
 		try {
-			List<Path> paths = container.getRootPaths();
+			return FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
+		} catch (Exception e) {
+			return Path.of(".").toAbsolutePath().normalize();
+		}
+	}
 
-			if (paths.isEmpty()) {
+	/**
+	 * Returns the jar of the mod with the given id.
+	 *
+	 * @param id the id of the mod
+	 * @return the jar of the mod or {@code null} if it is unknown
+	 */
+	public static Path modJar(String id) {
+		try {
+			Optional<ModContainer> container = FabricLoader.getInstance().getModContainer(id);
+
+			if (container.isEmpty()) {
 				return null;
 			}
 
-			Path path = paths.get(0);
-
-			if (Files.isRegularFile(path)) {
-				return path.toAbsolutePath();
-			}
-
-			// The mod lives inside a jar - use the jar itself.
-			Path parent = path;
-
-			while (parent != null && !Files.isRegularFile(parent)) {
-				parent = parent.getParent();
-			}
-
-			return parent;
+			return modFile(container.get());
 		} catch (Exception e) {
 			return null;
 		}
+	}
+
+	/**
+	 * Returns the jar file a mod was loaded from.
+	 *
+	 * <p>The origin of a mod is the place where it was installed - the jar file itself. The
+	 * root paths on the other hand point <em>into</em> the jar: they belong to a virtual file
+	 * system that has nothing to do with the file system of the operating system, so the jar
+	 * cannot be found in them. A mod that was loaded from a directory - a development
+	 * environment or the java runtime of the loader - has no file that belongs to it, and
+	 * {@code null} is returned.</p>
+	 */
+	public static Path modFile(ModContainer container) {
+		try {
+			ModOrigin origin = container.getOrigin();
+
+			if (origin != null && origin.getKind() == ModOrigin.Kind.PATH) {
+				for (Path path : origin.getPaths()) {
+					if (Files.isRegularFile(path)) {
+						return path.toAbsolutePath().normalize();
+					}
+				}
+			}
+		} catch (Exception e) {
+			SecureClientAdditions.LOGGER.warn("Could not read the origin of a mod: {}", e.toString());
+		}
+
+		try {
+			for (Path path : container.getRootPaths()) {
+				if (Files.isRegularFile(path)) {
+					return path.toAbsolutePath().normalize();
+				}
+			}
+		} catch (Exception e) {
+			SecureClientAdditions.LOGGER.warn("Could not read the root paths of a mod: {}", e.toString());
+		}
+
+		String id = null;
+
+		try {
+			id = container.getMetadata().getId();
+		} catch (Exception e) {
+			return null;
+		}
+
+		return modJarInModsFolder(id);
+	}
+
+	/**
+	 * The folder the loader takes its mods from.
+	 *
+	 * <p>Normally that is the {@code mods} folder of the game, but the loader can be told to
+	 * use another folder with the system property {@code fabric.modsFolder}. Launchers like
+	 * the official NoRisk launcher do exactly that: they keep the mods of a profile in a
+	 * folder of their own.</p>
+	 *
+	 * @return the folder with the mods of the game
+	 */
+	public static Path modsDirectory() {
+		String property = System.getProperty("fabric.modsFolder");
+
+		if (property != null && !property.isBlank()) {
+			try {
+				return Path.of(property).toAbsolutePath().normalize();
+			} catch (Exception e) {
+				SecureClientAdditions.LOGGER.warn("The mods folder {} could not be read: {}",
+						property, e.toString());
+			}
+		}
+
+		return FabricLoader.getInstance().getGameDir().resolve("mods").toAbsolutePath().normalize();
+	}
+
+	/**
+	 * Looks for the jar of a mod in the folders the loader takes its mods from.
+	 *
+	 * @param modId the id of the mod
+	 * @return the jar of the mod or {@code null} if it is not in one of these folders
+	 */
+	public static Path modJarInModsFolder(String modId) {
+		if (modId == null || modId.isBlank()) {
+			return null;
+		}
+
+		for (Path file : candidateJars()) {
+			Optional<String> metadata = readModMetadata(file);
+
+			if (metadata.isEmpty()) {
+				continue;
+			}
+
+			if (modId.equals(ModInfo.idOf(metadata.get()))) {
+				return file.toAbsolutePath().normalize();
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Every jar the loader could have taken a mod from: the jars of the mods folder and the
+	 * jars that are named in the system property {@code fabric.addMods}.
+	 *
+	 * @return the jars that are checked
+	 */
+	static List<Path> candidateJars() {
+		List<Path> jars = new ArrayList<>();
+		Path mods = modsDirectory();
+
+		if (Files.isDirectory(mods)) {
+			try (var stream = Files.list(mods)) {
+				for (Path file : stream.toList()) {
+					if (isJar(file)) {
+						jars.add(file);
+					}
+				}
+			} catch (Exception e) {
+				SecureClientAdditions.LOGGER.warn("Could not read the mods folder: {}", e.toString());
+			}
+		}
+
+		String addMods = System.getProperty("fabric.addMods");
+
+		if (addMods != null && !addMods.isBlank()) {
+			for (String entry : addMods.split(java.util.regex.Pattern.quote(java.io.File.pathSeparator))) {
+				if (entry.isBlank()) {
+					continue;
+				}
+
+				Path path;
+
+				try {
+					path = Path.of(entry.startsWith("@") ? entry.substring(1) : entry);
+				} catch (Exception e) {
+					continue;
+				}
+
+				if (entry.startsWith("@")) {
+					// A list file names one mod per line.
+					try {
+						for (String line : Files.readAllLines(path)) {
+							String name = line.trim();
+
+							if (name.isEmpty() || name.startsWith("#")) {
+								continue;
+							}
+
+							Path file = Path.of(name);
+
+							if (isJar(file)) {
+								jars.add(file);
+							}
+						}
+					} catch (Exception e) {
+						SecureClientAdditions.LOGGER.warn("The mod list {} could not be read: {}",
+								path, e.toString());
+					}
+
+					continue;
+				}
+
+				if (isJar(path)) {
+					jars.add(path);
+				}
+			}
+		}
+
+		return jars;
+	}
+
+	/** Whether a file is a jar. */
+	static boolean isJar(Path file) {
+		return file != null
+				&& Files.isRegularFile(file)
+				&& file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar");
 	}
 
 	/** Calculates the SHA-256 hash of a file. */
@@ -276,22 +462,6 @@ public final class InstalledArtefacts {
 
 	/** Reads the {@code fabric.mod.json} of a mod jar. */
 	public static Optional<String> readModMetadata(Path jar) {
-		if (jar == null || !Files.isRegularFile(jar)) {
-			return Optional.empty();
-		}
-
-		try (JarFile jarFile = new JarFile(jar.toFile())) {
-			ZipEntry entry = jarFile.getEntry("fabric.mod.json");
-
-			if (entry == null) {
-				return Optional.empty();
-			}
-
-			try (InputStream stream = jarFile.getInputStream(entry)) {
-				return Optional.of(new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
-			}
-		} catch (IOException e) {
-			return Optional.empty();
-		}
+		return ModInfo.read(jar);
 	}
 }

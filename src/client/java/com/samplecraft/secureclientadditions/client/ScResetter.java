@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import com.samplecraft.secureclientadditions.CleanupHelper;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.ModPackRepository;
 import com.samplecraft.secureclientadditions.config.ScConfig;
@@ -25,6 +26,10 @@ import net.minecraft.client.Minecraft;
  * game is restarted so that the changes take effect.</p>
  */
 public final class ScResetter {
+	/** Guards against two resets that run at the same time. */
+	private static final java.util.concurrent.atomic.AtomicBoolean resetting =
+			new java.util.concurrent.atomic.AtomicBoolean();
+
 	private ScResetter() {
 	}
 
@@ -34,17 +39,39 @@ public final class ScResetter {
 			return;
 		}
 
+		// The check runs when the configuration is loaded and again in the tick handler.
+		// Both must not remove the same file at the same time.
+		if (!resetting.compareAndSet(false, true)) {
+			SecureClientAdditions.LOGGER.info("A reset is already running - it is not started again");
+			return;
+		}
+
 		ModPackRepository repository = ScConfigService.get().repository();
 
-		List<Path> removed = removeNotAllowed(result.violations());
+		ArtefactChecker.Removal removal = removeNotAllowed(result.violations());
 		List<Path> restored = config.restoreMissingFiles() ? syncAllowedFiles(config, repository) : List.of();
 
-		if (removed.isEmpty() && restored.isEmpty()) {
-			// Nothing could be changed. A restart would only lead to the same violation again,
-			// so the game is kept open and the player only sees the list of the violations.
+		if (!removal.blocked().isEmpty()
+				|| (removal.removed().isEmpty() && removal.pending().isEmpty() && restored.isEmpty())) {
+			// Something that is not allowed keeps running in the game. That is the case when
+			// nothing could be changed, but also when an agent was found: an agent is already
+			// part of the running process and cannot be taken out of it. The game must not go
+			// on - the player could simply close this screen and play with it. A restart would
+			// only lead to the same violation again, because the command line of the game still
+			// names the agent, so the game is stopped instead.
 			SecureClientAdditions.LOGGER.error(
-					"The violations could not be removed - the game is not restarted to avoid a restart loop");
-			client.execute(() -> client.gui.setScreen(new ScResetScreen(result.violations())));
+					"The violations could not be removed - the game is stopped, because a not allowed "
+							+ "file would keep running");
+			client.execute(() -> client.gui.setScreen(new ScResetScreen(result.violations(), true)));
+
+			if (!removal.pending().isEmpty()) {
+				// The files that are locked by the running game are removed after the game
+				// has stopped. The game is not started again - the player starts it once
+				// more, without the agent in the command line.
+				startCleanupHelper(removal.pending(), "", false);
+			}
+
+			client.stop();
 			return;
 		}
 
@@ -52,13 +79,13 @@ public final class ScResetter {
 		SecureClientAdditionsClient.requestRestart();
 
 		client.execute(() -> {
-			client.gui.setScreen(new ScResetScreen(result.violations()));
-			restart(client);
+			client.gui.setScreen(new ScResetScreen(result.violations(), false));
+			restart(client, removal.pending());
 		});
 	}
 
 	/** Removes every artefact that is not on the allow list. */
-	private static List<Path> removeNotAllowed(List<ArtefactChecker.Violation> violations) {
+	private static ArtefactChecker.Removal removeNotAllowed(List<ArtefactChecker.Violation> violations) {
 		List<InstalledArtefacts.Artefact> artefacts = new ArrayList<>();
 		artefacts.addAll(InstalledArtefacts.mods());
 		artefacts.addAll(InstalledArtefacts.resourcePacks());
@@ -90,7 +117,14 @@ public final class ScResetter {
 
 	private static List<Path> restore(List<ScConfig.AllowedEntry> allowed, ModPackRepository repository, String folder) {
 		List<Path> restored = new ArrayList<>();
-		Path directory = FabricLoader.getInstance().getGameDir().resolve(folder);
+
+		// The mods kommen in den Ordner, aus dem der Loader sie wirklich nimmt. Das ist
+		// nicht immer der mods-Ordner des Spielverzeichnisses: ein Launcher kann dem Loader
+		// mit fabric.modsFolder einen eigenen Ordner geben. Eine Mod, die an der falschen
+		// Stelle liegt, wird vom Loader nicht geladen.
+		Path directory = "mods".equals(folder)
+				? InstalledArtefacts.modsDirectory()
+				: FabricLoader.getInstance().getGameDir().resolve(folder);
 
 		// The mods that are already installed. A mod must not be installed a second time under
 		// another name - the game refuses to start with two copies of the same mod.
@@ -255,10 +289,26 @@ public final class ScResetter {
 	 * the running game is closed.
 	 */
 	public static void restart(Minecraft client) {
-		try {
-			ProcessHandle current = ProcessHandle.current();
-			String commandLine = current.info().commandLine().orElse("");
+		restart(client, List.of());
+	}
 
+	/**
+	 * Restarts the game.
+	 *
+	 * @param pending files that are locked by the running game and are deleted after the game
+	 *     has stopped
+	 */
+	static void restart(Minecraft client, List<Path> pending) {
+		String commandLine = ProcessHandle.current().info().commandLine().orElse("");
+
+		if (!pending.isEmpty() && startCleanupHelper(pending, commandLine)) {
+			// The helper waits for the game to stop, deletes the files and starts the new
+			// instance. The game must not start it itself, that would happen too early.
+			client.stop();
+			return;
+		}
+
+		try {
 			if (!commandLine.isBlank()) {
 				new ProcessBuilder(splitCommand(commandLine))
 						.directory(FabricLoader.getInstance().getGameDir().toFile())
@@ -272,6 +322,85 @@ public final class ScResetter {
 		}
 
 		client.stop();
+	}
+
+	/**
+	 * Starts the helper that deletes the locked files after the game has stopped.
+	 *
+	 * @return whether the helper could be started
+	 */
+	private static boolean startCleanupHelper(List<Path> pending, String commandLine) {
+		return startCleanupHelper(pending, commandLine, true);
+	}
+
+	/**
+	 * Starts the helper that deletes the locked files after the game has stopped.
+	 *
+	 * @param pending the files that are deleted
+	 * @param commandLine the command line of the new instance of the game
+	 * @param restart whether the game is started again after the deletion
+	 * @return whether the helper could be started
+	 */
+	private static boolean startCleanupHelper(List<Path> pending, String commandLine, boolean restart) {
+		try {
+			Path own = InstalledArtefacts.modJar(SecureClientAdditions.MOD_ID);
+
+			if (own == null) {
+				SecureClientAdditions.LOGGER.error("The jar of the mod is unknown - the locked files "
+						+ "cannot be removed after the game has stopped");
+				return false;
+			}
+
+			List<String> command = new ArrayList<>();
+			command.add(javaExecutable());
+			command.add("-cp");
+			command.add(own.toString());
+			command.add(CleanupHelper.class.getName());
+			command.add("--pid");
+			command.add(String.valueOf(ProcessHandle.current().pid()));
+			command.add("--cwd");
+			command.add(FabricLoader.getInstance().getGameDir().toString());
+
+			for (Path file : pending) {
+				command.add("--file");
+				command.add(file.toString());
+			}
+
+			if (!restart) {
+				command.add("--no-restart");
+			}
+
+			command.add("--");
+			command.addAll(List.of(splitCommand(commandLine)));
+
+			new ProcessBuilder(command)
+					.directory(FabricLoader.getInstance().getGameDir().toFile())
+					.inheritIO()
+					.start();
+
+			SecureClientAdditions.LOGGER.info("The locked files are removed after the game has stopped, "
+					+ "the game is started again afterwards");
+
+			return true;
+		} catch (Exception e) {
+			SecureClientAdditions.LOGGER.error("Could not start the cleanup helper", e);
+			return false;
+		}
+	}
+
+	/** The java executable of the running game. */
+	private static String javaExecutable() {
+		String command = ProcessHandle.current().info().command().orElse("");
+
+		if (!command.isBlank()) {
+			return command;
+		}
+
+		String name = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win")
+				? "java.exe"
+				: "java";
+
+		return Path.of(System.getProperty("java.home"), "bin", name).toString();
 	}
 
 	/** Splits a command line into its parts. */

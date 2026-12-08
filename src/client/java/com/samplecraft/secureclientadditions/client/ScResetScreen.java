@@ -16,11 +16,30 @@ import net.minecraft.network.chat.Component;
  */
 public class ScResetScreen extends Screen {
 	private final List<ArtefactChecker.Violation> violations;
+	private final boolean blocked;
 	private HeaderAndFooterLayout layout;
 
 	public ScResetScreen(List<ArtefactChecker.Violation> violations) {
+		this(violations, false);
+	}
+
+	/**
+	 * Creates the screen.
+	 *
+	 * @param violations the violations that were found
+	 * @param blocked whether the game must not be played on. A not allowed file that could not
+	 *     be removed would keep running, so the player must not be able to simply close the
+	 *     screen and play with it.
+	 */
+	public ScResetScreen(List<ArtefactChecker.Violation> violations, boolean blocked) {
 		super(Component.literal("Secure Client"));
 		this.violations = violations;
+		this.blocked = blocked;
+	}
+
+	@Override
+	public boolean shouldCloseOnEsc() {
+		return !this.blocked;
 	}
 
 	@Override
@@ -47,7 +66,12 @@ public class ScResetScreen extends Screen {
 		LinearLayout body = LinearLayout.vertical().spacing(2);
 
 		body.addChild(FocusableTextWidget.builder(
-				Component.literal("Nicht erlaubte Dateien wurden entfernt. Das Spiel wird neu gestartet ..."),
+				Component.literal(this.blocked
+						? "Das Spiel wurde gestoppt, weil eine nicht erlaubte Datei oder eine "
+								+ "Injektion gefunden wurde, die nicht entfernt werden kann. Bitte die "
+								+ "Datei aus dem mods-Ordner entfernen und die Startargumente des "
+								+ "Launchers pruefen (z. B. -javaagent), danach das Spiel erneut starten."
+						: "Nicht erlaubte Dateien wurden entfernt. Das Spiel wird neu gestartet ..."),
 				font, 2)
 				.maxWidth(this.width - 40)
 				.alwaysShowBorder(false)
@@ -69,6 +93,11 @@ public class ScResetScreen extends Screen {
 	}
 
 	protected void addFooter() {
+		if (this.blocked) {
+			// There is no way back into the game - a not allowed file would keep running.
+			return;
+		}
+
 		this.layout.addToFooter(Button.builder(CommonComponents.GUI_BACK, button -> this.onClose())
 				.width(200)
 				.build());
