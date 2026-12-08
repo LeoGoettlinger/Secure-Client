@@ -67,9 +67,9 @@ public class ScResetScreen extends Screen {
 
 		body.addChild(FocusableTextWidget.builder(
 				Component.literal(this.blocked
-						? "Das Spiel wurde gestoppt, weil eine nicht erlaubte Datei nicht entfernt "
-								+ "werden konnte. Bitte die Datei im mods-Ordner loeschen und das Spiel "
-								+ "erneut starten."
+						? "Das Spiel wurde gestoppt, weil eine nicht erlaubte Datei gefunden wurde, "
+								+ "die nicht entfernt werden kann. Bitte die Datei aus dem mods-Ordner "
+								+ "oder aus den Startargumenten entfernen und das Spiel erneut starten."
 						: "Nicht erlaubte Dateien wurden entfernt. Das Spiel wird neu gestartet ..."),
 				font, 2)
 				.maxWidth(this.width - 40)

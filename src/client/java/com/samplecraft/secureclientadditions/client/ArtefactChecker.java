@@ -9,6 +9,8 @@ import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.ScConfig;
 import com.samplecraft.secureclientadditions.config.SelfUpdate;
 
+import net.fabricmc.loader.api.FabricLoader;
+
 /**
  * Compares the installed artefacts with the allow list of the mod pack repository.
  *
@@ -242,6 +244,16 @@ public final class ArtefactChecker {
 				|| id.startsWith("fabric-");
 	}
 
+	/** Whether a file lies inside the directory of the game. */
+	private static boolean liesInGameDirectory(java.nio.file.Path file) {
+		try {
+			java.nio.file.Path game = FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
+			return file.toAbsolutePath().normalize().startsWith(game);
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
 	/** Removes the file extension from a file name. */
 	public static String stripFileName(String name) {
 		String result = name;
@@ -303,6 +315,17 @@ public final class ArtefactChecker {
 					// There is no file that could be deleted - an agent that was started from
 					// a library of the system for example. Nothing can be done about it, so
 					// the violation is reported as blocked.
+					blocked.add(violation);
+					break;
+				}
+
+				if (artefact.kind() == InstalledArtefacts.Kind.AGENT && !liesInGameDirectory(artefact.file())) {
+					// The agent lies outside of the game - it belongs to the installation, for
+					// example to the launcher. Deleting it would break the installation, so
+					// the file stays and the game is stopped instead. The mod pack can name
+					// the agent in its allow list, then it is allowed.
+					SecureClientAdditions.LOGGER.warn("The not allowed agent {} lies outside of the game "
+							+ "directory and is not deleted - the game is stopped instead", artefact.file());
 					blocked.add(violation);
 					break;
 				}
