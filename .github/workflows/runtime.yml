@@ -391,7 +391,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "::notice title=Client log::$(grep -E 'Secure Client|Mod pack|Configuration|Exception|ERROR' client.log | tr '\n' '|' | cut -c1-2000 | sed 's/%/%25/g')"
+          echo "::notice title=Client log::$(grep -E 'Secure Client|Mod pack|Configuration|attach|Exception|ERROR' client.log | tr '\n' '|' | cut -c1-2000 | sed 's/%/%25/g')"
 
           if [ "$READY" -ne 1 ]; then
             echo "The client did not initialise the mod in time"

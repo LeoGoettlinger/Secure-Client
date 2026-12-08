@@ -216,6 +216,20 @@ Ein manipulierter „Pack" kann dem Spiel also keinen Agenten unterjubeln.
 und die Profileinstellungen). Wenn dort ein `-javaagent` steht, ist das eine Verletzung und das
 Spiel wird gestoppt — das ist gewollt und kein Fehler.
 
+**4. Die Mods der Packs wurden mit der Allowlist verglichen.** Ausgewertet wurden die Packs
+`norisk-prod`, `norisk-stable`, `norisk-nexus`, `norisk-development` und `norisk-bughunter`
+aus <https://github.com/NoRiskClient/nrc-configs>. Ergebnis:
+
+* Alle fünf Packs installieren für **Fabric ab 26.3 genau dieselben 25 Mods** — und alle 25
+  stehen in der Allowlist. ✓
+* `norisk-prod` hat zwar 27 Mods, aber `optifine` und `nrc-mixin-bootstrap` gibt es dort nur
+  für **Forge** (1.8.9 / 1.12.2). Für Fabric 26.3 werden sie nicht installiert. ✓
+* **Offen:** die zwei Nightly-Packs `noriskclient-mini` (`nrc-mini`) und
+  `noriskclient-standalone` (`nrc-standalone`) installieren jeweils eine eigene Mod, die **nicht**
+  in der Allowlist steht. Wer eines dieser Packs benutzt, bekommt diese Mod als Verletzung
+  gemeldet und das Spiel wird gestoppt. Trage `nrc-mini` und `nrc-standalone` in die Allowlist
+  ein — beide sind offizielle NoRisk-Mods.
+
 **Was daraus für dich folgt:**
 
 * Die Liste `agents` im Allowlist **darf leer bleiben**, solange der offizielle Launcher

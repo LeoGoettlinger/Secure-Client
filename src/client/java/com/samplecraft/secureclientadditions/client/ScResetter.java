@@ -117,7 +117,14 @@ public final class ScResetter {
 
 	private static List<Path> restore(List<ScConfig.AllowedEntry> allowed, ModPackRepository repository, String folder) {
 		List<Path> restored = new ArrayList<>();
-		Path directory = FabricLoader.getInstance().getGameDir().resolve(folder);
+
+		// The mods kommen in den Ordner, aus dem der Loader sie wirklich nimmt. Das ist
+		// nicht immer der mods-Ordner des Spielverzeichnisses: ein Launcher kann dem Loader
+		// mit fabric.modsFolder einen eigenen Ordner geben. Eine Mod, die an der falschen
+		// Stelle liegt, wird vom Loader nicht geladen.
+		Path directory = "mods".equals(folder)
+				? InstalledArtefacts.modsDirectory()
+				: FabricLoader.getInstance().getGameDir().resolve(folder);
 
 		// The mods that are already installed. A mod must not be installed a second time under
 		// another name - the game refuses to start with two copies of the same mod.
