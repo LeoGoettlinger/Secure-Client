@@ -19,7 +19,11 @@ import java.util.Optional;
  *
  * <p>The helper is started as its own process:
  * {@code java -cp <mod jar> com.samplecraft.secureclientadditions.CleanupHelper --pid <pid>
- * --cwd <game dir> --file <file>... -- <command of the new instance>}</p>
+ * --cwd <game dir> --file <file>... [--no-restart] -- <command of the new instance>}</p>
+ *
+ * <p>With {@code --no-restart} the game is not started again. That is needed when the
+ * command line of the game still names a file that is not allowed: the game would not start
+ * with it.</p>
  */
 public final class CleanupHelper {
 	/** How long the helper waits for the game to stop. */
@@ -45,6 +49,7 @@ public final class CleanupHelper {
 		List<Path> files = new ArrayList<>();
 		List<String> command = new ArrayList<>();
 		boolean inCommand = false;
+		boolean restart = true;
 
 		try {
 			for (int i = 0; i < args.length; i++) {
@@ -60,6 +65,7 @@ public final class CleanupHelper {
 					case "--pid" -> pid = Long.parseLong(args[++i]);
 					case "--cwd" -> directory = Path.of(args[++i]);
 					case "--file" -> files.add(Path.of(args[++i]));
+					case "--no-restart" -> restart = false;
 					default -> {
 						// An unknown argument is ignored, the helper is only a helper.
 					}
@@ -91,6 +97,13 @@ public final class CleanupHelper {
 			// file that is still there and the player would end up in an endless loop.
 			System.err.println("Cleanup helper: the game is not started again. Please remove the "
 					+ "file(s) above and start the game once more.");
+			return;
+		}
+
+		if (!restart) {
+			System.out.println("Cleanup helper: the files were removed. Please start the game "
+					+ "once more - the command line of the game still names the file that was "
+					+ "not allowed.");
 			return;
 		}
 

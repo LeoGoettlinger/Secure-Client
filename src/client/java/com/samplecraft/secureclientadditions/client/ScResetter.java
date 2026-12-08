@@ -51,15 +51,26 @@ public final class ScResetter {
 		ArtefactChecker.Removal removal = removeNotAllowed(result.violations());
 		List<Path> restored = config.restoreMissingFiles() ? syncAllowedFiles(config, repository) : List.of();
 
-		if (removal.removed().isEmpty() && removal.pending().isEmpty() && restored.isEmpty()) {
-			// Nothing could be changed and nothing can be changed later either. The game must
-			// not go on: a hack client that was found would keep running and the player could
-			// simply close this screen and play with it. A restart would only lead to the same
-			// violation again, so the game is stopped instead.
+		if (!removal.blocked().isEmpty()
+				|| (removal.removed().isEmpty() && removal.pending().isEmpty() && restored.isEmpty())) {
+			// Something that is not allowed keeps running in the game. That is the case when
+			// nothing could be changed, but also when an agent was found: an agent is already
+			// part of the running process and cannot be taken out of it. The game must not go
+			// on - the player could simply close this screen and play with it. A restart would
+			// only lead to the same violation again, because the command line of the game still
+			// names the agent, so the game is stopped instead.
 			SecureClientAdditions.LOGGER.error(
 					"The violations could not be removed - the game is stopped, because a not allowed "
 							+ "file would keep running");
 			client.execute(() -> client.gui.setScreen(new ScResetScreen(result.violations(), true)));
+
+			if (!removal.pending().isEmpty()) {
+				// The files that are locked by the running game are removed after the game
+				// has stopped. The game is not started again - the player starts it once
+				// more, without the agent in the command line.
+				startCleanupHelper(removal.pending(), "", false);
+			}
+
 			client.stop();
 			return;
 		}
@@ -312,6 +323,18 @@ public final class ScResetter {
 	 * @return whether the helper could be started
 	 */
 	private static boolean startCleanupHelper(List<Path> pending, String commandLine) {
+		return startCleanupHelper(pending, commandLine, true);
+	}
+
+	/**
+	 * Starts the helper that deletes the locked files after the game has stopped.
+	 *
+	 * @param pending the files that are deleted
+	 * @param commandLine the command line of the new instance of the game
+	 * @param restart whether the game is started again after the deletion
+	 * @return whether the helper could be started
+	 */
+	private static boolean startCleanupHelper(List<Path> pending, String commandLine, boolean restart) {
 		try {
 			Path own = InstalledArtefacts.modJar(SecureClientAdditions.MOD_ID);
 
@@ -334,6 +357,10 @@ public final class ScResetter {
 			for (Path file : pending) {
 				command.add("--file");
 				command.add(file.toString());
+			}
+
+			if (!restart) {
+				command.add("--no-restart");
 			}
 
 			command.add("--");

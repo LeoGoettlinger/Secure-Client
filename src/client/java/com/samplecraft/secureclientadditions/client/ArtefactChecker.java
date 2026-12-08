@@ -264,7 +264,7 @@ public final class ArtefactChecker {
 		}
 
 		try {
-			java.nio.file.Path mods = FabricLoader.getInstance().getGameDir().resolve("mods").toAbsolutePath().normalize();
+			java.nio.file.Path mods = InstalledArtefacts.modsDirectory();
 			return file.toAbsolutePath().normalize().startsWith(mods);
 		} catch (Exception e) {
 			return false;
@@ -346,14 +346,21 @@ public final class ArtefactChecker {
 					break;
 				}
 
-				if (artefact.kind() == InstalledArtefacts.Kind.AGENT && !liesInGameDirectory(artefact.file())) {
-					// The agent lies outside of the game - it belongs to the installation, for
-					// example to the launcher. Deleting it would break the installation, so
-					// the file stays and the game is stopped instead. The mod pack can name
-					// the agent in its allow list, then it is allowed.
-					SecureClientAdditions.LOGGER.warn("The not allowed agent {} lies outside of the game "
-							+ "directory and is not deleted - the game is stopped instead", artefact.file());
-					blocked.add(violation);
+				if (artefact.kind() == InstalledArtefacts.Kind.AGENT) {
+					// An agent is already loaded into the running game. Deleting its file does
+					// not take it out of the process, so the game has to stop in any case.
+					if (!liesInGameDirectory(artefact.file())) {
+						// The agent lies outside of the game - it belongs to the installation,
+						// for example to the launcher. Deleting it would break the
+						// installation, so the file stays and the game is stopped instead. The
+						// mod pack can name the agent in its allow list, then it is allowed.
+						SecureClientAdditions.LOGGER.warn("The not allowed agent {} lies outside of the game "
+								+ "directory and is not deleted - the game is stopped instead", artefact.file());
+						blocked.add(violation);
+						break;
+					}
+
+					removeAgent(artefact, violation, removed, pending, blocked);
 					break;
 				}
 
@@ -382,5 +389,31 @@ public final class ArtefactChecker {
 		}
 
 		return new Removal(List.copyOf(removed), List.copyOf(pending), List.copyOf(blocked));
+	}
+
+	/**
+	 * Removes the file of an agent that lies in the game directory.
+	 *
+	 * <p>The agent itself is already part of the running game and cannot be removed from the
+	 * process. The file is deleted so that the next start of the game is clean, and the game
+	 * is stopped in any case - the command line of the game still names the agent.</p>
+	 */
+	private static void removeAgent(InstalledArtefacts.Artefact artefact, Violation violation,
+			List<Path> removed, List<Path> pending, List<Violation> blocked) {
+		try {
+			if (FileRemoval.remove(artefact.file()) == FileRemoval.Outcome.REMOVED) {
+				removed.add(artefact.file());
+				SecureClientAdditions.LOGGER.warn("Removed not allowed {}: {}", violation.kind().label(),
+						artefact.file());
+			} else {
+				SecureClientAdditions.LOGGER.warn("The not allowed {} is locked and is removed "
+						+ "after the game has stopped: {}", violation.kind().label(), artefact.file());
+				pending.add(artefact.file());
+			}
+		} catch (Exception e) {
+			SecureClientAdditions.LOGGER.error("Could not remove {}", artefact.file(), e);
+		}
+
+		blocked.add(violation);
 	}
 }

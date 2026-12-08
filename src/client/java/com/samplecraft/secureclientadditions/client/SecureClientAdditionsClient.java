@@ -3,6 +3,7 @@ package com.samplecraft.secureclientadditions.client;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.samplecraft.secureclientadditions.JvmInjection;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.ModPackRepository;
 import com.samplecraft.secureclientadditions.config.NoRiskConfigWriter;
@@ -53,6 +54,8 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
+		blockAttachMechanism();
+
 		refreshConfiguration();
 
 		registerReceivers();
@@ -61,6 +64,40 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(client -> onTick(client));
 
 		SecureClientAdditions.LOGGER.info("Secure Client Additions client initialised");
+	}
+
+	/**
+	 * Closes the socket that the attach mechanism of the virtual machine uses.
+	 *
+	 * <p>With the attach mechanism an agent can be loaded into a running process from the
+	 * outside - that is the way a ghost client gets into a game that does not load it as a
+	 * mod. The socket is removed, so the handshake fails and the agent cannot be loaded
+	 * any more. The tools that use the attach mechanism as well - {@code jcmd} and
+	 * {@code jstack} - do not work on the game any more.</p>
+	 */
+	private static void blockAttachMechanism() {
+		try {
+			boolean disabled = java.lang.management.ManagementFactory.getRuntimeMXBean()
+					.getInputArguments()
+					.stream()
+					.anyMatch(argument -> argument.equalsIgnoreCase("-XX:+DisableAttachMechanism"));
+
+			if (disabled) {
+				SecureClientAdditions.LOGGER.info("The attach mechanism of the virtual machine is "
+						+ "switched off by the launcher - no agent can be loaded into the game");
+				return;
+			}
+
+			if (JvmInjection.blockRuntimeAttach()) {
+				SecureClientAdditions.LOGGER.warn("The attach mechanism of the virtual machine was closed - "
+						+ "no agent can be loaded into the running game from the outside");
+			} else {
+				SecureClientAdditions.LOGGER.info("The attach mechanism of the virtual machine could not "
+						+ "be closed - only injections that are named on the command line are found");
+			}
+		} catch (Throwable t) {
+			SecureClientAdditions.LOGGER.warn("The attach mechanism could not be closed: {}", t.toString());
+		}
 	}
 
 	/** Fetches the configuration of the mod pack and applies it. */
