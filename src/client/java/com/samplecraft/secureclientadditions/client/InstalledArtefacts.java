@@ -252,18 +252,15 @@ public final class InstalledArtefacts {
 
 			Path path = paths.get(0);
 
+			// Only a real file may be removed. A mod that was loaded from a directory - a
+			// development environment or the java runtime of the loader - has no file that
+			// belongs to it. Searching upwards in the directory tree would find a file that
+			// has nothing to do with the mod, and that file would then be deleted.
 			if (Files.isRegularFile(path)) {
 				return path.toAbsolutePath();
 			}
 
-			// The mod lives inside a jar - use the jar itself.
-			Path parent = path;
-
-			while (parent != null && !Files.isRegularFile(parent)) {
-				parent = parent.getParent();
-			}
-
-			return parent;
+			return null;
 		} catch (Exception e) {
 			return null;
 		}

@@ -595,8 +595,10 @@ jobs:
 
           # Die Annotationen sind ohne Download des Logs lesbar.
           echo "::error title=Mods-Ordner::$(ls run/mods 2>&1 | tr '\n' ' ' | cut -c1-200)"
-          grep "secureclientadditions" client.log | tail -30 | sed 's/^/::error title=Mod::/' || true
-          echo "::error title=Ende des Logs::$(tail -6 client.log | tr '\n' ' | ' | cut -c1-900)"
+          echo "::error title=Entfernung::$(grep -E 'Removed not allowed|is locked|could not be removed|reset to the allowed state|A reset is already' client.log | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Ende des Logs::$(tail -3 client.log | tr '\n' ' | ' | cut -c1-600)"
+          echo "::error title=Fehler::$(grep -iE 'exception|error' client.log | head -3 | tr '\n' ' | ' | cut -c1-500)"
 
       - name: Upload the client log
         if: always()

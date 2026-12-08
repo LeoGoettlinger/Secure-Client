@@ -245,12 +245,12 @@ public final class ArtefactChecker {
 			return true;
 		}
 
-		// The game itself and the libraries of the loader are mods too, but they are not in
-		// the mods folder - the game jar lies in the libraries of the launcher. They must
-		// never be removed, that would destroy the installation. A file that lies in the
-		// mods folder is a mod of the player and is checked, even if it is called
-		// "minecraft".
-		if (id.equals("minecraft") || id.equals("mixinextras")) {
+		// The game itself, the java runtime and the libraries of the loader are mods too,
+		// but they are not in the mods folder - the game jar lies in the libraries of the
+		// launcher. They must never be removed, that would destroy the installation. A file
+		// that lies in the mods folder is a mod of the player and is checked, even if it is
+		// called "minecraft".
+		if (id.equals("minecraft") || id.equals("mixinextras") || id.equals("java")) {
 			return !liesInModsDirectory(artefact.file());
 		}
 
