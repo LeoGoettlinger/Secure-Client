@@ -273,33 +273,71 @@ public final class JvmInjection {
 	}
 
 	/**
-	 * Closes the socket that the attach mechanism of the virtual machine uses.
+	 * Blocks the socket that the attach mechanism of the virtual machine uses.
 	 *
 	 * <p>With the attach mechanism an agent can be loaded into a running process from the
-	 * outside. The socket is removed, so the handshake fails and the agent cannot be loaded
-	 * any more. On Linux and macOS this is the only way to do it from inside the process. The
-	 * tools that use the attach mechanism as well - {@code jcmd} and {@code jstack} - do not
-	 * work on the game any more, that is the price of it.</p>
+	 * outside - that is the way a ghost client gets into a game that does not load it as a
+	 * mod. On Linux and macOS the socket of the mechanism is a file in the temporary directory.
+	 * The file is <em>not</em> simply removed: the virtual machine starts its listener again
+	 * as soon as the file is missing. Instead a directory takes the place of the socket. The
+	 * virtual machine cannot start its listener then, and the tool that wants to attach itself
+	 * to the game rejects the file because it is no socket. The tools that use the attach
+	 * mechanism as well - {@code jcmd} and {@code jstack} - do not work on the game any more,
+	 * that is the price of it.</p>
 	 *
-	 * @return whether the socket was removed
+	 * <p>On Windows the mechanism uses a named pipe instead of a file. There is nothing that can
+	 * be done about it from inside the game.</p>
+	 *
+	 * @return whether the socket was blocked
 	 */
 	public static boolean blockRuntimeAttach() {
-		return blockAttachSocket(attachSocket());
-	}
+		List<Path> sockets = attachSockets();
+		boolean blocked = false;
 
-	/** The socket that the attach mechanism of the running process uses. */
-	static Path attachSocket() {
-		String directory = System.getProperty("java.io.tmpdir", "/tmp");
-		long pid = ProcessHandle.current().pid();
+		for (Path socket : sockets) {
+			if (blockAttachSocket(socket)) {
+				blocked = true;
+			}
+		}
 
-		return Path.of(directory, ".java_pid" + pid);
+		if (blocked) {
+			removeOnExit(sockets);
+		}
+
+		return blocked;
 	}
 
 	/**
-	 * Removes the socket of the attach mechanism.
+	 * The paths at which the socket of the attach mechanism can appear.
 	 *
-	 * @param socket the socket that is removed
-	 * @return whether the socket was removed
+	 * <p>Linux uses the temporary directory of the system, macOS the private one of the user.
+	 * Both are used, so that the mechanism is blocked no matter which one the virtual machine
+	 * chooses.</p>
+	 *
+	 * @return the paths of the socket
+	 */
+	static List<Path> attachSockets() {
+		List<Path> sockets = new ArrayList<>();
+		String name = ".java_pid" + ProcessHandle.current().pid();
+
+		addSocket(sockets, Path.of("/tmp", name));
+		addSocket(sockets, Path.of(System.getProperty("java.io.tmpdir", "/tmp"), name));
+
+		return sockets;
+	}
+
+	/** Adds a path to the list, if it is not in it already. */
+	private static void addSocket(List<Path> sockets, Path socket) {
+		if (!sockets.contains(socket)) {
+			sockets.add(socket);
+		}
+	}
+
+	/**
+	 * Blocks the socket of the attach mechanism.
+	 *
+	 * @param socket the path of the socket
+	 * @return whether the socket was blocked
 	 */
 	static boolean blockAttachSocket(Path socket) {
 		if (socket == null) {
@@ -307,13 +345,43 @@ public final class JvmInjection {
 		}
 
 		try {
-			if (!Files.exists(socket, LinkOption.NOFOLLOW_LINKS)) {
-				return false;
+			if (Files.isDirectory(socket, LinkOption.NOFOLLOW_LINKS)) {
+				// The place is already taken by a directory - the mechanism is blocked.
+				return true;
 			}
 
-			return Files.deleteIfExists(socket);
-		} catch (IOException e) {
+			if (Files.exists(socket, LinkOption.NOFOLLOW_LINKS)) {
+				// A socket that is already there is removed, the directory takes its place.
+				Files.deleteIfExists(socket);
+			}
+
+			Files.createDirectories(socket);
+
+			return true;
+		} catch (IOException | SecurityException e) {
 			return false;
+		}
+	}
+
+	/**
+	 * Removes the directories that block the socket when the game ends.
+	 *
+	 * <p>They are named after the process, so a new game gets its own place. A game that is
+	 * killed leaves the directory behind - it is empty and in the temporary directory.</p>
+	 */
+	private static void removeOnExit(List<Path> sockets) {
+		try {
+			Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+				for (Path socket : sockets) {
+					try {
+						Files.deleteIfExists(socket);
+					} catch (IOException e) {
+						// The directory stays behind - it is empty and harmless.
+					}
+				}
+			}));
+		} catch (IllegalStateException e) {
+			// The game is already shutting down.
 		}
 	}
 }

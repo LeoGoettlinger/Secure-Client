@@ -157,29 +157,57 @@ class JvmInjectionTest {
 	}
 
 	@Test
-	void theSocketOfTheAttachMechanismIsRemoved() throws IOException {
+	void theSocketOfTheAttachMechanismIsBlocked() throws IOException {
 		Path directory = Files.createTempDirectory("secure-client");
 		Path socket = directory.resolve(".java_pid1234");
 		Files.write(socket, new byte[0]);
 
 		assertTrue(JvmInjection.blockAttachSocket(socket));
-		assertFalse(Files.exists(socket));
+
+		// The place is taken by a directory. The virtual machine cannot start its
+		// listener then, and the tool that wants to attach itself rejects the file
+		// because it is no socket.
+		assertTrue(Files.isDirectory(socket, java.nio.file.LinkOption.NOFOLLOW_LINKS));
 	}
 
 	@Test
-	void aSocketThatIsNotThereIsNoError() {
-		assertFalse(JvmInjection.blockAttachSocket(Path.of("/tmp/.java_pid-does-not-exist")));
+	void aSocketThatIsNotThereIsBlockedAsWell() throws IOException {
+		Path directory = Files.createTempDirectory("secure-client");
+		Path socket = directory.resolve(".java_pid1234");
+
+		assertFalse(Files.exists(socket));
+		assertTrue(JvmInjection.blockAttachSocket(socket));
+		assertTrue(Files.isDirectory(socket, java.nio.file.LinkOption.NOFOLLOW_LINKS));
+	}
+
+	@Test
+	void aPlaceThatIsAlreadyBlockedStaysBlocked() throws IOException {
+		Path directory = Files.createTempDirectory("secure-client");
+		Path socket = directory.resolve(".java_pid1234");
+		Files.createDirectories(socket);
+
+		assertTrue(JvmInjection.blockAttachSocket(socket));
+		assertTrue(Files.isDirectory(socket, java.nio.file.LinkOption.NOFOLLOW_LINKS));
+	}
+
+	@Test
+	void nothingIsNoError() {
 		assertFalse(JvmInjection.blockAttachSocket(null));
 	}
 
 	@Test
 	void theSocketOfTheRunningProcessIsNamed() {
-		Path socket = JvmInjection.attachSocket();
+		List<Path> sockets = JvmInjection.attachSockets();
 
-		assertNotNull(socket);
-		assertTrue(socket.getFileName().toString().startsWith(".java_pid"));
-		assertEquals(String.valueOf(ProcessHandle.current().pid()),
-				socket.getFileName().toString().substring(".java_pid".length()));
+		assertFalse(sockets.isEmpty());
+
+		String pid = String.valueOf(ProcessHandle.current().pid());
+
+		for (Path socket : sockets) {
+			assertTrue(socket.getFileName().toString().startsWith(".java_pid"));
+			assertEquals(pid, socket.getFileName().toString().substring(".java_pid".length()));
+		}
+
 		assertNull(JvmInjection.fromArgument(null));
 	}
 }

@@ -89,11 +89,11 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 			}
 
 			if (JvmInjection.blockRuntimeAttach()) {
-				SecureClientAdditions.LOGGER.warn("The attach mechanism of the virtual machine was closed - "
+				SecureClientAdditions.LOGGER.warn("The attach mechanism of the virtual machine was blocked - "
 						+ "no agent can be loaded into the running game from the outside");
 			} else {
-				SecureClientAdditions.LOGGER.info("The attach mechanism of the virtual machine could not "
-						+ "be closed - only injections that are named on the command line are found");
+				SecureClientAdditions.LOGGER.warn("The attach mechanism of the virtual machine could not "
+						+ "be blocked - only injections that are named on the command line are found");
 			}
 		} catch (Throwable t) {
 			SecureClientAdditions.LOGGER.warn("The attach mechanism could not be closed: {}", t.toString());

@@ -177,10 +177,79 @@ Sie betreffen, was die Allowlist auslösen kann:
    Launcher einen Agenten mitbringt, ist das der Fall, in dem die `agents`-Liste gebraucht
    wird.
 
-**Punkt 4 ist für dich wichtig:** Wenn der offizielle NoRisk-Launcher das Spiel mit einem
-Java-Agent startet, dann ist das aktuell eine Verletzung und das Spiel wird gestoppt. Prüfe
-das und trage den Agenten in `agents` ein (mit Name und SHA-256) — sonst startet das Spiel
-mit dem offiziellen Launcher nicht.
+**Punkt 4 ist für dich wichtig:** Wenn ein Launcher das Spiel mit einem Java-Agent startet,
+dann ist das eine Verletzung und das Spiel wird gestoppt. Der Agent wird **nicht** gelöscht,
+wenn er außerhalb des Spielverzeichnisses liegt — er gehört dann der Installation.
+
+---
+
+## 4a. Der offizielle NoRisk-Launcher: was geprüft wurde
+
+Der Launcher ist `NoRiskClient/noriskclient-launcher` (Tauri, Rust). Sein Quellcode wurde
+gelesen. Das Ergebnis:
+
+**1. Der Launcher legt die Mods nicht in `<gameDir>/mods`.** Er übergibt dem Loader
+
+```
+-Dfabric.modsFolder=<Instanz>/mods/nrc-<Minecraft-Version>-fabric
+```
+
+Der Loader nimmt seine Mods also aus einem **eigenen Ordner je Profil und Version**. Das ist
+im Client jetzt berücksichtigt: er sucht die JAR im Ordner, den der Loader wirklich benutzt
+(`fabric.modsFolder`), und zusätzlich in den Mods aus `fabric.addMods`. Vor dieser Änderung
+wäre bei NoRisk **keine** Mod-Datei zu finden gewesen — jede nicht erlaubte Mod hätte zur
+Meldung geführt, aber nicht zur Entfernung.
+
+**2. Der Launcher bringt von sich aus keinen Java-Agent mit.** Im ganzen Quellcode gibt es
+`-javaagent` nur in den Tests. Für die Regeln, die der Server an den Launcher liefert, gibt
+es sogar eine eigene Whitelist (`is_allowed_jvm_flag`), die ausdrücklich ablehnt:
+
+```
+-javaagent:…   -agentpath:…   -Xbootclasspath/a:…   -XX:OnError=…
+-XX:OnOutOfMemoryError=…   -XX:HeapDumpPath=…   -Djava.system.class.loader=…
+-Djava.security.manager=…   -Dlog4j2.configurationFile=…   -Dfabric.addMods=…
+```
+
+Ein manipulierter „Pack" kann dem Spiel also keinen Agenten unterjubeln.
+
+**3. Der Launcher kann eigene JVM-Argumente bekommen** (Einstellung „zusätzliche JVM-Argumente"
+und die Profileinstellungen). Wenn dort ein `-javaagent` steht, ist das eine Verletzung und das
+Spiel wird gestoppt — das ist gewollt und kein Fehler.
+
+**Was daraus für dich folgt:**
+
+* Die Liste `agents` im Allowlist **darf leer bleiben**, solange der offizielle Launcher
+  keinen Agenten mitbringt. Füge nur etwas ein, wenn du an einer echten Installation einen
+  Agenten gefunden hast, der vom Launcher selbst kommt.
+* Wenn du einen Agenten einträgst, brauchst du seinen **echten SHA-256**. Ein Agent ohne
+  Hash wird nicht heruntergeladen und nicht geprüft — er wird nur nach seinem Namen erkannt.
+* Prüfe an einer echten Installation, ob das Spiel mit dem offiziellen Launcher startet. Die
+  25 Mods des `norisk-prod`-Packs haben keinen Hash; sie werden deshalb **nach dem Namen**
+  akzeptiert. Das Spiel darf an ihnen nicht scheitern.
+
+**Was du zusätzlich prüfen kannst** (nur wenn du eine echte Installation hast): ob der
+Launcher den Agenten in einem Laufwerk ohne Schreibzugriff ablegt — dann kann der Client die
+Datei nicht löschen, und genau das ist der Fall, in dem das Spiel stoppt.
+
+---
+
+## 4b. Neue Prüfungen im Client (für dich relevant)
+
+Der Client prüft jetzt mehr als nur die Mod-Ordner. Neu sind:
+
+* **JVM-Injektionen**: ein Agent, ein Klassenpfad (`-Xbootclasspath`), ein ersetzter
+  Klassenlader (`-Djava.system.class.loader`), ein Programm beim Absturz (`-XX:OnError`) und
+  Optionen aus `JDK_JAVA_OPTIONS`, `JAVA_TOOL_OPTIONS` oder `_JAVA_OPTIONS`.
+* **Der Attach-Mechanismus** der JVM wird beim Start geschlossen. Ein Agent kann damit nicht
+  mehr von außen in das laufende Spiel geladen werden. Nachteil: `jcmd` und `jstack` funktionieren
+  auf dem Spiel danach nicht mehr.
+* **Ein Agent stoppt das Spiel immer.** Ein Agent läuft bereits im Prozess; eine gelöschte
+  Datei nimmt ihn nicht heraus. Deshalb wird das Spiel gestoppt und **nicht** neu gestartet —
+  die Kommandozeile enthält den Agenten ja weiterhin, ein Neustart würde scheitern.
+
+Wenn du eine Allowlist pflegst: **`agents` ist die einzige Stelle, an der ein Agent erlaubt
+werden kann.** Ein leeres `agents` bedeutet: kein Agent ist erlaubt, und ein Agent führt zum
+Stopp des Spiels.
 
 ---
 
