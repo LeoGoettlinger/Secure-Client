@@ -240,8 +240,35 @@ public final class ArtefactChecker {
 		String id = artefact.id() == null ? "" : artefact.id().toLowerCase(java.util.Locale.ROOT);
 
 		// The mod pack always contains the mod itself and Fabric API.
-		return id.equals("secureclientadditions") || id.equals("fabric-api") || id.equals("fabricloader")
-				|| id.startsWith("fabric-");
+		if (id.equals("secureclientadditions") || id.equals("fabric-api") || id.equals("fabricloader")
+				|| id.startsWith("fabric-")) {
+			return true;
+		}
+
+		// The game itself and the libraries of the loader are mods too, but they are not in
+		// the mods folder - the game jar lies in the libraries of the launcher. They must
+		// never be removed, that would destroy the installation. A file that lies in the
+		// mods folder is a mod of the player and is checked, even if it is called
+		// "minecraft".
+		if (id.equals("minecraft") || id.equals("mixinextras")) {
+			return !liesInModsDirectory(artefact.file());
+		}
+
+		return false;
+	}
+
+	/** Whether a file lies in the mods folder of the game. */
+	private static boolean liesInModsDirectory(java.nio.file.Path file) {
+		if (file == null) {
+			return false;
+		}
+
+		try {
+			java.nio.file.Path mods = FabricLoader.getInstance().getGameDir().resolve("mods").toAbsolutePath().normalize();
+			return file.toAbsolutePath().normalize().startsWith(mods);
+		} catch (Exception e) {
+			return false;
+		}
 	}
 
 	/** Whether a file lies inside the directory of the game. */

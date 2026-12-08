@@ -595,9 +595,8 @@ jobs:
 
           # Die Annotationen sind ohne Download des Logs lesbar.
           echo "::error title=Mods-Ordner::$(ls run/mods 2>&1 | tr '\n' ' ' | cut -c1-200)"
-          echo "::error title=Gefunden::doomsday $(grep -c doomsday client.log) mal im Log, $(grep -ci 'loading .* mods' client.log) Zeilen mit geladenen Mods"
-          grep -E "Not allowed|Removed not allowed|Secure Client Additions|Configuration loaded|doomsday|Loading [0-9]+ mods|Exception|ERROR" client.log \
-            | head -25 | sed 's/^/::error title=Client log::/' || true
+          grep "secureclientadditions" client.log | tail -30 | sed 's/^/::error title=Mod::/' || true
+          echo "::error title=Ende des Logs::$(tail -6 client.log | tr '\n' ' | ' | cut -c1-900)"
 
       - name: Upload the client log
         if: always()
