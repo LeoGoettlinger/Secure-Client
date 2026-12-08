@@ -573,6 +573,32 @@ jobs:
 
           echo "The hack client was found and removed"
 
+      - name: Show what the client did
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          {
+            echo "### Der mods-Ordner"
+            echo
+            echo '```'
+            ls -la run/mods 2>&1 || true
+            echo '```'
+            echo
+            echo "### Ausschnitt aus dem Client-Log"
+            echo
+            echo '```'
+            grep -E "Not allowed|Removed not allowed|Secure Client|Configuration|Mod pack|Exception|ERROR|doomsday" client.log | head -40
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # Die Annotationen sind ohne Download des Logs lesbar.
+          echo "::error title=Mods-Ordner::$(ls run/mods 2>&1 | tr '\n' ' ' | cut -c1-200)"
+          echo "::error title=Gefunden::doomsday $(grep -c doomsday client.log) mal im Log, $(grep -ci 'loading .* mods' client.log) Zeilen mit geladenen Mods"
+          grep -E "Not allowed|Removed not allowed|Secure Client Additions|Configuration loaded|doomsday|Loading [0-9]+ mods|Exception|ERROR" client.log \
+            | head -25 | sed 's/^/::error title=Client log::/' || true
+
       - name: Upload the client log
         if: always()
         uses: actions/upload-artifact@v4
