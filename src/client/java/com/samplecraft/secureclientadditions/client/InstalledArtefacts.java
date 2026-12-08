@@ -11,9 +11,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.jar.JarFile;
-import java.util.zip.ZipEntry;
 
+import com.samplecraft.secureclientadditions.ModInfo;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 
 import net.fabricmc.loader.api.FabricLoader;
@@ -241,29 +240,79 @@ public final class InstalledArtefacts {
 		}
 	}
 
-	/** Returns the jar file a mod was loaded from. */
+	/**
+	 * Returns the jar file a mod was loaded from.
+	 *
+	 * <p>The loader hands out the paths <em>inside</em> the jar - a virtual file system that
+	 * has nothing to do with the file system of the operating system. The jar itself is
+	 * therefore looked up in the mods folder, by the id of the mod. A mod that was loaded
+	 * from a directory - a development environment or the java runtime of the loader - has
+	 * no file that belongs to it, and {@code null} is returned.</p>
+	 */
 	public static Path modFile(ModContainer container) {
 		try {
-			List<Path> paths = container.getRootPaths();
-
-			if (paths.isEmpty()) {
-				return null;
+			for (Path path : container.getRootPaths()) {
+				if (Files.isRegularFile(path)) {
+					return path.toAbsolutePath();
+				}
 			}
-
-			Path path = paths.get(0);
-
-			// Only a real file may be removed. A mod that was loaded from a directory - a
-			// development environment or the java runtime of the loader - has no file that
-			// belongs to it. Searching upwards in the directory tree would find a file that
-			// has nothing to do with the mod, and that file would then be deleted.
-			if (Files.isRegularFile(path)) {
-				return path.toAbsolutePath();
-			}
-
-			return null;
 		} catch (Exception e) {
 			return null;
 		}
+
+		String id = null;
+
+		try {
+			id = container.getMetadata().getId();
+		} catch (Exception e) {
+			return null;
+		}
+
+		return modJarInModsFolder(id);
+	}
+
+	/**
+	 * Looks for the jar of a mod in the mods folder of the game.
+	 *
+	 * @param modId the id of the mod
+	 * @return the jar of the mod or {@code null} if it is not in the mods folder
+	 */
+	public static Path modJarInModsFolder(String modId) {
+		if (modId == null || modId.isBlank()) {
+			return null;
+		}
+
+		Path mods = FabricLoader.getInstance().getGameDir().resolve("mods");
+
+		if (!Files.isDirectory(mods)) {
+			return null;
+		}
+
+		try (var stream = Files.list(mods)) {
+			for (Path file : stream.toList()) {
+				if (!Files.isRegularFile(file)) {
+					continue;
+				}
+
+				if (!file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar")) {
+					continue;
+				}
+
+				Optional<String> metadata = readModMetadata(file);
+
+				if (metadata.isEmpty()) {
+					continue;
+				}
+
+				if (modId.equals(ModInfo.idOf(metadata.get()))) {
+					return file.toAbsolutePath();
+				}
+			}
+		} catch (Exception e) {
+			return null;
+		}
+
+		return null;
 	}
 
 	/** Calculates the SHA-256 hash of a file. */
@@ -293,22 +342,6 @@ public final class InstalledArtefacts {
 
 	/** Reads the {@code fabric.mod.json} of a mod jar. */
 	public static Optional<String> readModMetadata(Path jar) {
-		if (jar == null || !Files.isRegularFile(jar)) {
-			return Optional.empty();
-		}
-
-		try (JarFile jarFile = new JarFile(jar.toFile())) {
-			ZipEntry entry = jarFile.getEntry("fabric.mod.json");
-
-			if (entry == null) {
-				return Optional.empty();
-			}
-
-			try (InputStream stream = jarFile.getInputStream(entry)) {
-				return Optional.of(new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
-			}
-		} catch (IOException e) {
-			return Optional.empty();
-		}
+		return ModInfo.read(jar);
 	}
 }
