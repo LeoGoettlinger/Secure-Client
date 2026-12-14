@@ -31,9 +31,6 @@ import net.minecraft.server.packs.repository.PackRepository;
  * the file it was loaded from.
  */
 public final class InstalledArtefacts {
-	/** Id prefix of resource packs that live in the resource pack folder. */
-	private static final String FILE_PREFIX = "file/";
-
 	/** Id prefix of resource packs that were downloaded by the game. */
 	private static final String DOWNLOADED_PREFIX = "downloaded/";
 
@@ -96,16 +93,45 @@ public final class InstalledArtefacts {
 	}
 
 	/**
-	 * Returns every resource pack that is currently enabled.
+	 * Returns every resource pack that is installed.
 	 *
-	 * <p>Only the packs that the player actually selected are reported - a pack that lies in the
-	 * resource pack folder but is switched off is harmless. Packs that are provided by a mod are
-	 * not reported either, they are part of the mod itself and are checked with the mods.</p>
+	 * <p>Every pack in the resource pack folder of the player is reported - not only the ones
+	 * that are switched on. A pack that is merely in the folder can be switched on at any
+	 * time, and then it would be in the game without the server knowing anything about it.
+	 * The packs that the game downloaded itself are reported as well, if they are switched
+	 * on. Packs that are provided by a mod are not reported - they are part of the mod itself
+	 * and are checked with the mods.</p>
 	 */
 	public static List<Artefact> resourcePacks() {
 		List<Artefact> artefacts = new ArrayList<>();
 		Path directory = FabricLoader.getInstance().getGameDir().resolve("resourcepacks");
 
+		// Every pack in the folder of the player. The name of the file is used, so that the
+		// allow list names the file and not the title of the pack.
+		if (Files.isDirectory(directory)) {
+			try (var stream = Files.list(directory)) {
+				for (Path file : stream.toList()) {
+					if (!Files.isRegularFile(file)) {
+						continue;
+					}
+
+					String name = file.getFileName().toString();
+
+					if (!name.toLowerCase(Locale.ROOT).endsWith(".zip")) {
+						continue;
+					}
+
+					artefacts.add(new Artefact(Kind.RESOURCE_PACK, name, name, "", hash(file),
+							file.toAbsolutePath().normalize()));
+				}
+			} catch (IOException e) {
+				SecureClientAdditions.LOGGER.warn("Could not read the resource pack folder: {}",
+						e.toString());
+			}
+		}
+
+		// The packs that the game downloaded itself. They are only reported when they are
+		// switched on - the game takes them out of the list otherwise.
 		PackRepository repository;
 
 		try {
@@ -122,34 +148,26 @@ public final class InstalledArtefacts {
 		for (Pack pack : repository.getSelectedPacks()) {
 			String id = pack.getId();
 
-			if (id == null || !isUserResourcePack(id)) {
+			if (id == null || !id.startsWith(DOWNLOADED_PREFIX)) {
 				continue;
 			}
 
-			String title = pack.getTitle() == null ? id : pack.getTitle().getString();
 			Path file = null;
+			Path candidate = FabricLoader.getInstance().getGameDir()
+					.resolve("downloads")
+					.resolve(id.substring(DOWNLOADED_PREFIX.length()));
 
-			if (id.startsWith(FILE_PREFIX)) {
-				Path candidate = directory.resolve(id.substring(FILE_PREFIX.length()));
-
-				if (Files.isRegularFile(candidate)) {
-					file = candidate.toAbsolutePath();
-				}
+			if (Files.isRegularFile(candidate)) {
+				file = candidate.toAbsolutePath().normalize();
 			}
 
-			artefacts.add(new Artefact(Kind.RESOURCE_PACK, title, id, "", file == null ? "" : hash(file), file));
+			String name = id.substring(DOWNLOADED_PREFIX.length());
+
+			artefacts.add(new Artefact(Kind.RESOURCE_PACK, name, id, "",
+					file == null ? "" : hash(file), file));
 		}
 
 		return artefacts;
-	}
-
-	/**
-	 * Whether the pack comes from the resource pack folder of the player. Packs that are built
-	 * into the game or that are provided by a mod cannot be removed by the mod and are therefore
-	 * not part of the check.
-	 */
-	private static boolean isUserResourcePack(String id) {
-		return id.startsWith(FILE_PREFIX) || id.startsWith(DOWNLOADED_PREFIX);
 	}
 
 	/** Returns every shader pack that is installed. */

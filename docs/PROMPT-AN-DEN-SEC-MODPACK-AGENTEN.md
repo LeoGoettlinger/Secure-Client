@@ -77,6 +77,15 @@ Allowlist setzt.
 
 ### Aufgabe B — Shader und Resource Packs: entscheiden
 
+**Wichtig für die Entscheidung:** Der Client prüft inzwischen **jede** Datei im Ordner
+`shaderpacks/` und **jede** ZIP-Datei im Ordner `resourcepacks/` - auch die, die gar nicht
+ausgewählt ist. Begründung: ein Pack, das nur im Ordner liegt, kann jederzeit eingeschaltet
+werden und wäre dann im Spiel, ohne dass der Server etwas davon weiß. Der Eintrag in der
+Allowlist muss deshalb der **Dateiname** sein (`Complementary.zip`), nicht der Titel.
+
+Die Listen sind im Moment **leer** - das heißt, es wird nichts entfernt. Die Aufgabe B
+entscheidet, ob sie gefüllt werden sollen.
+
 Hier ist eine Unklarheit, die du entscheiden musst.
 
 Im Code gilt:
