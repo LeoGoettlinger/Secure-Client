@@ -1,5 +1,6 @@
 package com.samplecraft.secureclientadditions.config;
 
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -88,14 +89,24 @@ public final class ScConfig {
 			return (url != null && !url.isBlank()) || (file != null && !file.isBlank());
 		}
 
-		/** The name of the file in the game directory. */
+		/**
+		 * The name of the file in the game directory.
+		 *
+		 * <p>The target comes from the mod pack. It must be a plain file name - a path with
+		 * a {@code ..} in it or an absolute path would write the file outside of the mods
+		 * folder, and a mod pack that names such a target is not used.</p>
+		 */
 		public String targetName() {
 			if (target != null && !target.isBlank()) {
-				return target;
+				return ConfigPaths.plainFileName(target);
 			}
 
 			if (file != null && !file.isBlank()) {
-				return Path.of(file).getFileName().toString();
+				try {
+					return Path.of(file).getFileName().toString();
+				} catch (InvalidPathException e) {
+					return "";
+				}
 			}
 
 			return "";

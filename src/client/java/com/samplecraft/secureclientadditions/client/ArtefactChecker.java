@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.samplecraft.secureclientadditions.ArtefactRules;
 import com.samplecraft.secureclientadditions.FileRemoval;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.ScConfig;
@@ -18,9 +19,14 @@ import net.fabricmc.loader.api.FabricLoader;
  * one - by version. Artefacts that are not on the allow list are reported as a violation.</p>
  */
 public final class ArtefactChecker {
-	/** A single violation of the allow list. */
+	/**
+	 * A single violation of the allow list.
+	 *
+	 * @param file the file of the artefact - it points to exactly one file, while the name
+	 *     alone does not: two mods can have the same name and belong to different files
+	 */
 	public record Violation(InstalledArtefacts.Kind kind, String name, String id, String version,
-			String expectedHash, String actualHash, String reason) {
+			String expectedHash, String actualHash, String reason, Path file) {
 		@Override
 		public String toString() {
 			return kind.label() + " '" + name + "'" + (reason.isEmpty() ? "" : " (" + reason + ")");
@@ -94,7 +100,8 @@ public final class ArtefactChecker {
 
 			if (isBlocked(config, artefact)) {
 				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
-						artefact.version(), "", artefact.sha256(), "Name ist auf der Blockliste"));
+						artefact.version(), "", artefact.sha256(), "Name ist auf der Blockliste",
+						artefact.file()));
 				continue;
 			}
 
@@ -108,19 +115,22 @@ public final class ArtefactChecker {
 				}
 
 				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
-						artefact.version(), "", artefact.sha256(), "nicht auf der Allowlist"));
+						artefact.version(), "", artefact.sha256(), "nicht auf der Allowlist",
+						artefact.file()));
 				continue;
 			}
 
 			if (!entry.matchesHash(artefact.sha256())) {
 				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
-						artefact.version(), entry.sha256(), artefact.sha256(), "SHA-256 weicht ab"));
+						artefact.version(), entry.sha256(), artefact.sha256(), "SHA-256 weicht ab",
+						artefact.file()));
 				continue;
 			}
 
 			if (!entry.matchesVersion(artefact.version())) {
 				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
-						artefact.version(), entry.version(), artefact.version(), "Version weicht ab"));
+						artefact.version(), entry.version(), artefact.version(), "Version weicht ab",
+						artefact.file()));
 				continue;
 			}
 
@@ -138,7 +148,8 @@ public final class ArtefactChecker {
 		for (InstalledArtefacts.Artefact artefact : artefacts) {
 			if (isBlocked(config, artefact)) {
 				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
-						artefact.version(), "", artefact.sha256(), "Name ist auf der Blockliste"));
+						artefact.version(), "", artefact.sha256(), "Name ist auf der Blockliste",
+						artefact.file()));
 				continue;
 			}
 
@@ -146,19 +157,22 @@ public final class ArtefactChecker {
 
 			if (entry == null) {
 				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
-						artefact.version(), "", artefact.sha256(), "nicht auf der Allowlist"));
+						artefact.version(), "", artefact.sha256(), "nicht auf der Allowlist",
+						artefact.file()));
 				continue;
 			}
 
 			if (!entry.matchesHash(artefact.sha256())) {
 				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
-						artefact.version(), entry.sha256(), artefact.sha256(), "SHA-256 weicht ab"));
+						artefact.version(), entry.sha256(), artefact.sha256(), "SHA-256 weicht ab",
+						artefact.file()));
 				continue;
 			}
 
 			if (!entry.matchesVersion(artefact.version())) {
 				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
-						artefact.version(), entry.version(), artefact.version(), "Version weicht ab"));
+						artefact.version(), entry.version(), artefact.version(), "Version weicht ab",
+						artefact.file()));
 				continue;
 			}
 
@@ -169,30 +183,8 @@ public final class ArtefactChecker {
 	/** Finds the allow list entry that belongs to an artefact. */
 	public static ScConfig.AllowedEntry findEntry(List<ScConfig.AllowedEntry> allowList,
 			InstalledArtefacts.Artefact artefact) {
-		for (ScConfig.AllowedEntry entry : allowList) {
-			if (entry.matchesName(artefact.name()) || entry.matchesName(artefact.id())) {
-				return entry;
-			}
-
-			// A file name may carry an extension and a version suffix, for example
-			// "sodium-0.6.0.jar".
-			if (entry.matchesName(stripFileName(artefact.name()))
-					|| entry.matchesName(stripVersion(stripFileName(artefact.name())))) {
-				return entry;
-			}
-
-			// The name of the file the artefact was loaded from is used as well, because the
-			// display name of a mod does not always match its file name.
-			String fileName = artefact.fileName();
-
-			if (!fileName.isEmpty() && (entry.matchesName(fileName)
-					|| entry.matchesName(stripFileName(fileName))
-					|| entry.matchesName(stripVersion(stripFileName(fileName))))) {
-				return entry;
-			}
-		}
-
-		return null;
+		return ArtefactRules.findEntry(allowList, artefact.id(), artefact.name(),
+				artefact.fileName());
 	}
 
 	/**
@@ -200,36 +192,7 @@ public final class ArtefactChecker {
 	 * violation, even when they are on the allow list.
 	 */
 	private static boolean isBlocked(ScConfig.Data config, InstalledArtefacts.Artefact artefact) {
-		String id = artefact.id() == null ? "" : artefact.id().toLowerCase(java.util.Locale.ROOT);
-		String name = artefact.name() == null ? "" : artefact.name().toLowerCase(java.util.Locale.ROOT);
-		String normalizedId = ScConfig.normalize(id);
-		String normalizedName = ScConfig.normalize(name);
-
-		for (String keyword : config.blockedKeywords()) {
-			if (keyword == null || keyword.isBlank()) {
-				continue;
-			}
-
-			String needle = keyword.toLowerCase(java.util.Locale.ROOT);
-
-			if (needle.isEmpty()) {
-				continue;
-			}
-
-			if (id.contains(needle) || name.contains(needle)) {
-				return true;
-			}
-
-			// "Kill Aura" has to block a mod that is called "KillAura" as well.
-			String normalizedNeedle = ScConfig.normalize(needle);
-
-			if (!normalizedNeedle.isEmpty()
-					&& (normalizedId.contains(normalizedNeedle) || normalizedName.contains(normalizedNeedle))) {
-				return true;
-			}
-		}
-
-		return false;
+		return ArtefactRules.isBlocked(config.blockedKeywords(), artefact.id(), artefact.name());
 	}
 
 	/**
@@ -240,8 +203,7 @@ public final class ArtefactChecker {
 		String id = artefact.id() == null ? "" : artefact.id().toLowerCase(java.util.Locale.ROOT);
 
 		// The mod pack always contains the mod itself and Fabric API.
-		if (id.equals("secureclientadditions") || id.equals("fabric-api") || id.equals("fabricloader")
-				|| id.startsWith("fabric-")) {
+		if (ArtefactRules.isAlwaysAllowed(id)) {
 			return true;
 		}
 
@@ -250,7 +212,7 @@ public final class ArtefactChecker {
 		// launcher. They must never be removed, that would destroy the installation. A file
 		// that lies in the mods folder is a mod of the player and is checked, even if it is
 		// called "minecraft".
-		if (id.equals("minecraft") || id.equals("mixinextras") || id.equals("java")) {
+		if (ArtefactRules.isOwnedByTheInstallation(id)) {
 			return !liesInModsDirectory(artefact.file());
 		}
 
@@ -283,14 +245,7 @@ public final class ArtefactChecker {
 
 	/** Removes the file extension from a file name. */
 	public static String stripFileName(String name) {
-		String result = name;
-		int dot = result.lastIndexOf('.');
-
-		if (dot > 0) {
-			result = result.substring(0, dot);
-		}
-
-		return result;
+		return ArtefactRules.stripFileName(name);
 	}
 
 	/**
@@ -298,28 +253,7 @@ public final class ArtefactChecker {
 	 * {@code sodium}.
 	 */
 	public static String stripVersion(String name) {
-		int dash = name.lastIndexOf('-');
-
-		if (dash <= 0 || dash == name.length() - 1) {
-			return name;
-		}
-
-		String suffix = name.substring(dash + 1);
-
-		// A version starts with a digit and consists of digits, dots and dashes.
-		if (!Character.isDigit(suffix.charAt(0))) {
-			return name;
-		}
-
-		for (int i = 0; i < suffix.length(); i++) {
-			char c = suffix.charAt(i);
-
-			if (!Character.isDigit(c) && c != '.' && c != '-' && c != '+' && c != '_') {
-				return name;
-			}
-		}
-
-		return name.substring(0, dash);
+		return ArtefactRules.stripVersion(name);
 	}
 
 	/** Deletes every file that is not allowed. Returns the paths that were removed. */
@@ -332,7 +266,7 @@ public final class ArtefactChecker {
 			boolean handled = false;
 
 			for (InstalledArtefacts.Artefact artefact : artefacts) {
-				if (artefact.kind() != violation.kind() || !artefact.name().equals(violation.name())) {
+				if (!belongsTo(violation, artefact)) {
 					continue;
 				}
 
@@ -389,6 +323,50 @@ public final class ArtefactChecker {
 		}
 
 		return new Removal(List.copyOf(removed), List.copyOf(pending), List.copyOf(blocked));
+	}
+
+	/**
+	 * Whether the artefact is the one the violation is about.
+	 *
+	 * <p>The name alone is not enough: two mods can have the same name and belong to
+	 * different files. The wrong file would be deleted then - for example the file of a
+	 * mod that is allowed.</p>
+	 *
+	 * @param violation the violation
+	 * @param artefact the artefact of the installed files
+	 * @return whether the artefact is the one the violation is about
+	 */
+	private static boolean belongsTo(Violation violation, InstalledArtefacts.Artefact artefact) {
+		if (artefact.kind() != violation.kind()) {
+			return false;
+		}
+
+		if (!artefact.name().equals(violation.name())) {
+			return false;
+		}
+
+		// The file points to exactly one file.
+		if (violation.file() != null && artefact.file() != null) {
+			return sameFile(violation.file(), artefact.file());
+		}
+
+		// Without a file the id has to match. An empty id is no sign - not every
+		// artefact has one.
+		if (isSet(violation.id()) && isSet(artefact.id())) {
+			return violation.id().equals(artefact.id());
+		}
+
+		return true;
+	}
+
+	/** Whether two paths point to the same file. */
+	private static boolean sameFile(Path first, Path second) {
+		return first.toAbsolutePath().normalize().equals(second.toAbsolutePath().normalize());
+	}
+
+	/** Whether a value is there. */
+	private static boolean isSet(String value) {
+		return value != null && !value.isEmpty();
 	}
 
 	/**

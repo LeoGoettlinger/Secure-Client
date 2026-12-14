@@ -351,6 +351,38 @@ class ScModPackTest {
 		}
 	}
 
+	/**
+	 * The path of a file of the mod pack must not be able to leave the cache.
+	 *
+	 * <p>The path comes from the mod pack. A path with a {@code ..} in it would write a
+	 * file anywhere on the computer of the player.</p>
+	 */
+	@Test
+	void theCacheCannotBeLeft() throws IOException {
+		ModPackRepository repository = new ModPackRepository();
+
+		Path outside = gameDirectory.getParent().resolve("outside-the-cache.txt");
+
+		repository.cache("../outside-the-cache.txt", "secret".getBytes(StandardCharsets.UTF_8));
+
+		assertFalse(Files.exists(outside), "A file was written outside of the cache");
+		assertTrue(repository.cached("../outside-the-cache.txt").isEmpty(),
+				"A file was read from outside of the cache");
+	}
+
+	/** A file of the mod pack is written into the cache and nowhere else. */
+	@Test
+	void aFileOfTheModPackIsWrittenIntoTheCache() throws IOException {
+		ModPackRepository repository = new ModPackRepository();
+
+		repository.cache("files/mods/test.jar", "content".getBytes(StandardCharsets.UTF_8));
+
+		Path expected = repository.cacheDir().resolve("files").resolve("mods").resolve("test.jar");
+
+		assertTrue(Files.isRegularFile(expected), "The file is not in the cache: " + expected);
+		assertEquals("content", Files.readString(expected));
+	}
+
 	private ScConfig.Data readConfig() {
 		ModPackRepository repository = new ModPackRepository();
 

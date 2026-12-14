@@ -75,6 +75,7 @@ src/client/java/com/samplecraft/secureclientadditions/client/ScSelfUpdate.java"
 
 if ! compile "$OUT" "$STUBS/out" \
 	$(find src/main/java/com/samplecraft/secureclientadditions/config -name '*.java') \
+	src/main/java/com/samplecraft/secureclientadditions/ArtefactRules.java \
 	src/main/java/com/samplecraft/secureclientadditions/CleanupHelper.java \
 	src/main/java/com/samplecraft/secureclientadditions/FileRemoval.java \
 	src/main/java/com/samplecraft/secureclientadditions/ModInfo.java \
@@ -89,6 +90,8 @@ echo "Uebersetze die Tests ..."
 
 if ! compile "$TOUT" "$STUBS/out:$OUT" \
 	$(find src/test/java/com/samplecraft/secureclientadditions/config -name '*.java') \
+	$(find src/test/java/com/samplecraft/secureclientadditions/client -name '*.java') \
+	src/test/java/com/samplecraft/secureclientadditions/ArtefactRulesTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/FileRemovalTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/CleanupHelperTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/ModInfoTest.java \
@@ -98,14 +101,19 @@ if ! compile "$TOUT" "$STUBS/out:$OUT" \
 	exit 1
 fi
 
-compile "$ROUT" "$STUBS/out" scripts/localtest/Runner.java >/dev/null
+compile "$ROUT" "$STUBS/out" scripts/localtest/Runner.java
 
 echo "Fuehre die Tests aus ..."
 
-"$JAVA" -cp "$ROUT:$STUBS/out:$TOUT:$OUT" Runner \
+"$JAVA" -cp "$ROUT:$STUBS/out:$TOUT:$OUT:src/test/resources" Runner \
 	com.samplecraft.secureclientadditions.config.ScConfigTest \
 	com.samplecraft.secureclientadditions.config.SelfUpdateTest \
+	com.samplecraft.secureclientadditions.config.SelfUpdateReplaceTest \
 	com.samplecraft.secureclientadditions.config.NoRiskModulesTest \
+	com.samplecraft.secureclientadditions.config.ScModPackTest \
+	com.samplecraft.secureclientadditions.config.ConfigPathsTest \
+	com.samplecraft.secureclientadditions.client.ArtefactCheckerTest \
+	com.samplecraft.secureclientadditions.ArtefactRulesTest \
 	com.samplecraft.secureclientadditions.FileRemovalTest \
 	com.samplecraft.secureclientadditions.CleanupHelperTest \
 	com.samplecraft.secureclientadditions.ModInfoTest \

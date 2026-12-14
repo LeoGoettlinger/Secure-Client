@@ -208,6 +208,10 @@ public final class ModPackRepository {
 	public Optional<byte[]> cached(String relativePath) {
 		Path cacheFile = cacheFile(relativePath);
 
+		if (cacheFile == null) {
+			return Optional.empty();
+		}
+
 		try {
 			if (Files.isRegularFile(cacheFile)) {
 				return Optional.of(Files.readAllBytes(cacheFile));
@@ -222,6 +226,12 @@ public final class ModPackRepository {
 	/** Stores a copy of a repository file locally so that the client keeps working while offline. */
 	public void cache(String relativePath, byte[] data) {
 		Path cacheFile = cacheFile(relativePath);
+
+		if (cacheFile == null) {
+			SecureClientAdditions.LOGGER.warn("The path {} lies outside of the cache - it is not cached",
+					relativePath);
+			return;
+		}
 
 		try {
 			Files.createDirectories(cacheFile.getParent());
@@ -241,14 +251,17 @@ public final class ModPackRepository {
 		return baseUrl.endsWith("/") ? baseUrl + cleaned : baseUrl + "/" + cleaned;
 	}
 
+	/**
+	 * The place of a file of the repository in the local cache.
+	 *
+	 * <p>The path comes from the mod pack. It must stay inside the cache folder - otherwise
+	 * a mod pack could write and read files anywhere on the computer of the player.</p>
+	 *
+	 * @param relativePath the path of the file in the repository
+	 * @return the place in the cache, or {@code null} when the path leaves the cache
+	 */
 	private Path cacheFile(String relativePath) {
-		String cleaned = relativePath.replace('\\', '/');
-
-		while (cleaned.startsWith("/")) {
-			cleaned = cleaned.substring(1);
-		}
-
-		return cacheDir.resolve(cleaned).normalize();
+		return ConfigPaths.inside(cacheDir, relativePath);
 	}
 
 	/** Copies a file that was downloaded into the cache into its final destination. */
@@ -256,7 +269,7 @@ public final class ModPackRepository {
 		try {
 			Path cacheFile = cacheFile(relativePath);
 
-			if (!Files.isRegularFile(cacheFile)) {
+			if (cacheFile == null || !Files.isRegularFile(cacheFile)) {
 				return;
 			}
 

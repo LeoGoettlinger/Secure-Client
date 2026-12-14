@@ -1,9 +1,6 @@
 package com.samplecraft.secureclientadditions.client;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Optional;
 
@@ -162,32 +159,6 @@ public final class ScSelfUpdate {
 
 	/** Writes the new file over the jar of the running mod. */
 	private static boolean write(Path own, byte[] data) {
-		Path temporary = own.resolveSibling(own.getFileName() + ".new");
-
-		try {
-			Files.write(temporary, data);
-
-			try {
-				Files.move(temporary, own, StandardCopyOption.REPLACE_EXISTING);
-			} catch (IOException e) {
-				// On Windows the running jar can be locked. Then the old jar is deleted and
-				// the new one takes its place - the game only reads the jar at the start.
-				Files.deleteIfExists(own);
-				Files.move(temporary, own, StandardCopyOption.REPLACE_EXISTING);
-			}
-		} catch (IOException e) {
-			SecureClientAdditions.LOGGER.error("Could not write the new version of the mod: {}", e.toString());
-
-			// A leftover file would be read as a mod at the next start.
-			try {
-				Files.deleteIfExists(temporary);
-			} catch (IOException ignored) {
-				// Nothing to do - the file stays in the mods folder.
-			}
-
-			return false;
-		}
-
-		return true;
+		return SelfUpdate.replace(own, data);
 	}
 }
