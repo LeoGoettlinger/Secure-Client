@@ -3,8 +3,9 @@
 **An:** den Agenten, der auf dem Rechner des Benutzers läuft (Claude Code, Cursor, o. ä.).
 **Von:** dem Agenten, der [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client) pflegt.
 **Stand:** 2026-12-14 — Secure-Client `main` = `1775394`, Release `v1.1.5` veröffentlicht.
-Die Änderungen aus PR #17 (`owner`-Feld, Leerlisten-Regel, Server-Packs) sind **noch nicht**
-veröffentlicht (v1.1.6).
+Die Änderungen aus PR #17 (`owner`-Feld, Leerlisten-Regel, Server-Packs, Besitz der Mods des
+Administrators) sind **noch nicht** veröffentlicht (v1.1.6). Der Generator setzt den
+Besitzer inzwischen **selbst** — siehe Abschnitt 5.2.
 
 Dieser Text ist die vollständige Aufgabe. Kopiere ihn dem lokalen Agenten **im Ganzen** — er
 enthält den Kontext, den der Agent für die Prüfung braucht, und die Regeln, an die er sich
@@ -289,6 +290,26 @@ Die Blockliste greift über den **Namen** einer Mod. `doomsday` ist bereits drin
 Namen, die **eindeutig** nach einem Client benannt sind — eine zu allgemeine Zeichenkette
 trifft normale Mods mit.
 
+### 3.5 Was der Client meldet, wenn eine Datei des Launchers fehlt
+
+Der Client installiert eine Datei mit `owner: "launcher"` **nicht** — der Launcher muss sie
+liefern. Fehlt sie, kann der Client das nicht reparieren. Deshalb schreibt er **einmal pro
+Sitzung** in sein Log:
+
+```
+The mod <Name> belongs to the launcher, but it is not installed - the launcher has to
+deliver it, the client does not install it
+```
+
+Gemeldet werden **nur** die Einträge, die eine `version` **oder** einen `sha256` nennen —
+also die Mods des Administrators aus der `.noriskpack`. Die Mods des offiziellen Packs
+werden **nicht** gemeldet: der Launcher installiert sie je nach Loader und Minecraft-Version
+auch nicht alle (`optifine` gibt es nur für Forge).
+
+**Das ist der wichtigste Hinweis für den Spieler:** Fehlt eine Mod des Administrators im Log,
+muss die `.noriskpack` neu importiert werden. Der Client prüft dann Name, Version und
+SHA-256 der Datei.
+
 ---
 
 ## 4. Die Dateien des ModPacks
@@ -398,8 +419,25 @@ python3 scripts/generate_allowlist.py "<Instanz>" --print-modules
 **Wichtig:** `generate_allowlist.py` **behält** die Einträge `secureclientadditions`,
 `nrc-mini` und `nrc-standalone` **aus der bisherigen Allowlist** — sie stehen nicht im
 offiziellen Pack und würden sonst bei jedem Lauf verschwinden. **Prüfe das nach dem Lauf:**
-alle drei müssen noch da sein. Für Einträge, die **neu** sind, trägt das Skript den Besitzer
-**nicht** selbst ein — den `owner` setzt du von Hand.
+alle drei müssen noch da sein.
+
+**Der Besitzer trägt sich selbst ein — seit dem Stand vom 2026-12-14:**
+
+| Was der Generator findet | `owner` | `file` | `version`/`sha256` |
+|---|---|---|---|
+| Mods des offiziellen Packs (Weg 1) | `launcher` | nein | nein |
+| Mods aus `<Instanz>/mods/` (Weg 2, also die Mods des Administrators) | `launcher` | **nein** | **ja, beide** |
+| Resource Packs und Shader (Weg 2) | `modpack` | ja | `sha256` |
+
+**Ein Eintrag mit `owner: "launcher"` darf kein `file` nennen** — der Checker meldet das
+als Fehler. Die Mods des Administrators liegen in der `.noriskpack`, nicht im ModPack-Repo;
+der Generator legt sie deshalb **nicht** unter `files/mods/` ab.
+
+**Prüfe nach dem Lauf trotzdem jeden Eintrag.** Der Generator kennt die Herkunft einer Datei
+nicht — er sieht nur, dass sie in `<Instanz>/mods/` liegt. Eine Mod, die der **Spieler** selbst
+hingelegt hat, landet damit auch als `launcher` in der Allowlist. Überlege bei jeder Mod,
+ob der Administrator sie geliefert hat: **gehört sie dem Spieler, darf sie nicht auf der
+Allowlist stehen** — sie wird dann als Verletzung gemeldet und entfernt. Das ist gewollt.
 
 ### 5.3 Prüfen
 
@@ -520,6 +558,8 @@ die Mod fehlt ohne erkennbare Ursache.
 | Wie viele Mods hat das offizielle Pack (Fabric 26.3)? | **25** — in allen fünf Packs dieselben. |
 | Was ist `nrc-mini` / `nrc-standalone`? | Nightly-Packs des Launchers — **nicht** im offiziellen Pack, aber in der Allowlist. |
 | Was ist `.noriskpack`? | Ein ZIP mit `profile.json` + `overrides/…`; der Import legt die Dateien in den Instanzordner. |
+| Wer setzt den `owner`? | **Der Generator.** Mods aus `<Instanz>/mods/` → `launcher` **mit** Version und SHA-256, ohne `file`. Offizielle Mods → `launcher`, nur Name. Resource Packs und Shader → `modpack`. |
+| Was passiert, wenn eine Datei des Launchers fehlt? | Der Client **meldet es einmal im Log** und installiert sie nicht — der Launcher muss sie liefern. |
 | Was bedeutet ein leeres `agents`? | **Kein** Agent erlaubt — jeder `-javaagent` stoppt das Spiel. |
 | Was bedeutet ein leeres `shaders`? | **Kein** Shader erlaubt — Positivliste. |
 | Was bedeutet ein leeres `mods`? | **Nichts** wird geprüft — die Mods des Spielers bleiben. |

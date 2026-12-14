@@ -1,5 +1,5 @@
 diff --git a/Prompt.md b/Prompt.md
-index c44526c..98a4df8 100644
+index c44526c..3209d05 100644
 --- a/Prompt.md
 +++ b/Prompt.md
 @@ -144,7 +144,8 @@ Alle Pfade sind **relativ** zu `secure-client/`.
@@ -22,7 +22,30 @@ index c44526c..98a4df8 100644
      }
    ],
  
-@@ -252,10 +254,10 @@ Adresse aus der Allowlist:
+@@ -228,6 +230,13 @@ sie unter `secure-client/files/` ab und die Allowlist verweist mit `file` darauf
+ bekommen ihre ID, ihren Namen und ihre Version aus dem `fabric.mod.json` der JAR und ihren
+ SHA-256 aus der Datei.
+ 
++Die Mods aus `mods/` der Instanz sind die Mods des Administrators - sie kommen aus der
++`.noriskpack` und der Launcher legt sie dorthin. Sie bekommen deshalb `owner: "launcher"`
++und **kein** `file`: der Client darf sie nicht ein zweites Mal installieren, das Spiel
++startet mit zwei Kopien derselben Mod nicht. Festgenagelt sind sie ueber `version` und
++`sha256`. Resource Packs und Shader bekommen `owner: "modpack"` - die liefert der Client
++aus dem Repo nach.
++
+ Beide Wege kann man mischen: die Mods des offiziellen Packs behalten ihre Adresse, eigene
+ Resource Packs und Shader kommen aus der Instanz dazu.
+ 
+@@ -238,6 +247,8 @@ Resource Packs und Shader kommen aus der Instanz dazu.
+   in das Feld `version`.
+ * Jeder Eintrag mit `file` verweist auf eine Datei, die wirklich im ModPack liegt. Fehlt sie,
+   meldet der Checker einen Fehler.
++* Ein Eintrag mit `owner: "launcher"` darf **kein** `file` nennen - der Client installiert
++  eine Datei des Launchers nicht.
+ * Die Mods in der Allowlist muessen genau den Mods entsprechen, die in der Tabelle
+   *Die Mods des offiziellen Produktionspacks* stehen. **Eigene Mods** muessen dort also
+   eingetragen werden. **Resource Packs und Shader** sind davon nicht betroffen - die kann
+@@ -252,10 +263,10 @@ Adresse aus der Allowlist:
  {
    "id": "secureclientadditions",
    "name": "Secure Client Additions",
@@ -37,7 +60,7 @@ index c44526c..98a4df8 100644
  }
  ```
  
-@@ -334,7 +336,22 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
+@@ -334,7 +345,37 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
  * **`file`** - der Pfad der Datei im ModPack, relativ zu `secure-client/`. Wird benutzt, wenn
    kein `url` dasteht.
  * **`target`** - der Dateiname im Spielverzeichnis. Ohne `target` wird der Dateiname aus
@@ -58,10 +81,25 @@ index c44526c..98a4df8 100644
 +    solche Datei **nicht** - das Spiel startet mit zwei Kopien derselben Mod nicht. Er prueft
 +    sie aber weiterhin: nach dem Namen, und nach `version` und `sha256`, wenn der Eintrag sie
 +    nennt. Eine ausgetauschte Datei faellt damit auf.
++
++  **Ein Eintrag mit `owner: "launcher"` nennt keine `file`.** Die Datei liegt in der
++  `.noriskpack` des Administrators, nicht im ModPack-Repo. Ein `file` wuerde sie dort
++  ablegen, ohne dass der Client sie je benutzt - der Checker weist das als Fehler aus.
++
++  **Die Mods des Administrators werden festgenagelt.** Sie bekommen `owner: "launcher"`
++  **und** `version` **und** `sha256`. Nur so faellt eine ausgetauschte Datei auf, und nur so
++  kann der Client sagen, dass die Datei fehlt: der Client installiert sie nicht, der
++  Launcher muss sie liefern. Fehlt sie, schreibt der Client das in sein Log - der Spieler
++  muss die `.noriskpack` neu importieren.
++
++  **Die Mods des offiziellen Packs bleiben namens-only.** Sie bekommen `owner: "launcher"`
++  ohne `version` und ohne `sha256`: der Launcher pinnt die Versionen selbst, je nach
++  Minecraft-Version und Loader, und darf sie frei aktualisieren. Sie werden auch nicht als
++  fehlend gemeldet - ein paar davon installiert der Launcher je nach Loader gar nicht.
  * **Nicht gelistete Mods sind verboten.** Jede Mod, die nicht auf der Allowlist steht, wird als
    Verletzung behandelt, entfernt und das Spiel wird neu gestartet.
    Ausgenommen sind nur `secureclientadditions` (die Mod selbst) und `fabric-api` / `fabricloader`.
-@@ -385,12 +402,25 @@ des Packs ist egal.
+@@ -385,12 +426,25 @@ des Packs ist egal.
  * **Resource Packs**: geprueft wird **jede** ZIP-Datei im Ordner `resourcepacks/` des
    Spielverzeichnisses - **auch wenn sie gar nicht ausgewaehlt ist**. Ein Pack, das nur im
    Ordner liegt, kann jederzeit eingeschaltet werden und waere dann im Spiel, ohne dass der
@@ -93,7 +131,7 @@ index c44526c..98a4df8 100644
  
  ### Der mods-Ordner
  
-@@ -403,6 +433,35 @@ Das ist nur eine Information fuer das Verstaendnis: die Allowlist nennt Mods ueb
+@@ -403,39 +457,87 @@ Das ist nur eine Information fuer das Verstaendnis: die Allowlist nennt Mods ueb
  Namen und ihre ID, nicht ueber ihren Pfad. Wer eine Mod in einem anderen Ordner installiert,
  falsch herum - sie wird trotzdem erkannt.
  
@@ -129,7 +167,29 @@ index c44526c..98a4df8 100644
  ### Mods ohne `sha256`
  
  Ein Eintrag **ohne** `sha256` erlaubt die Mod, prueft aber nur den Namen. Das ist praktisch,
-@@ -412,30 +471,29 @@ wenn sich der Hash bei jedem Update aendert - dann aber muss `version` stimmen.
+ wenn sich der Hash bei jedem Update aendert - dann aber muss `version` stimmen.
+ 
++### Fehlende Dateien des Launchers
++
++Der Client installiert eine Datei mit `owner: "launcher"` **nicht** - der Launcher muss sie
++liefern. Fehlt sie, kann der Client das nicht reparieren, und fuer den Spieler sieht es
++aus, als waere die Mod nie installiert worden. Deshalb schreibt der Client es **einmal pro
++Sitzung** in sein Log:
++
++```
++The mod <Name> belongs to the launcher, but it is not installed - the launcher has to deliver
++it, the client does not install it
++```
++
++Gemeldet werden nur die Eintraege, die eine `version` **oder** einen `sha256` nennen. Das
++sind die Mods des Administrators aus der `.noriskpack`: sie sind festgenagelt, und ihr
++Fehlen bedeutet, dass die `.noriskpack` neu importiert werden muss.
++
++Die Mods des **offiziellen** Packs werden **nicht** als fehlend gemeldet. Sie nennen weder
++Version noch Hash, und der Launcher installiert sie je nach Loader und Minecraft-Version
++auch nicht alle - `optifine` zum Beispiel gibt es nur fuer Forge.
++
+ ### Die Mods des offiziellen Produktionspacks
  
  Die Allowlist des Produktionspacks (`norisk-prod` aus
  <https://github.com/NoRiskClient/nrc-configs>) besteht fuer **Minecraft 26.3 mit Fabric**
@@ -174,7 +234,7 @@ index c44526c..98a4df8 100644
  | `simple-voice-chat` | Simple Voice Chat | modrinth | `OLnMVWXy` |
  | `modmenu` | Mod Menu | modrinth | `kyy7dbrZ` |
  | `3dskinlayers` | 3D Skin Layers | modrinth | `gjM2TO0L` |
-@@ -446,15 +504,6 @@ aus genau diesen 23 Mods (dazu kommen die Mod selbst und zwei Nightly-Mods). Das
+@@ -446,15 +548,6 @@ aus genau diesen 23 Mods (dazu kommen die Mod selbst und zwei Nightly-Mods). Das
  Die Mods `nrc-mixin-bootstrap` und `optifine` gehoeren zwar zum Pack, gibt es aber nur fuer
  Minecraft 1.7.10 bis 1.12.2 - fuer 26.3 sind sie nicht relevant.
  
@@ -190,7 +250,7 @@ index c44526c..98a4df8 100644
  Die IDs und Anzeigenamen sind die aus dem offiziellen Pack. Die Spalte `Build` ist die
  Version, die der offizielle Launcher fuer diese Minecraft-Version benutzt. Bei den Mods von
  Modrinth ist das die Modrinth-Version-ID.
-@@ -628,7 +677,7 @@ Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
+@@ -628,7 +721,7 @@ Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
  |---|---|
  | `url` | Die Datei wird von dieser Adresse geladen. Sie hat Vorrang vor `file`. |
  | `file` | Die Datei liegt in diesem Repo, unter `secure-client/`. Relativer Pfad. |
@@ -328,7 +388,7 @@ index b948844..4523924 100755
      table = re.search(r"## 6\..*?\n\| Enum \| Modul \|\n\| --- \| --- \|\n((?:\| `.*\n)+)",
                        prompt, re.S)
 diff --git a/scripts/generate_allowlist.py b/scripts/generate_allowlist.py
-index 55b97af..8e03fdd 100755
+index 55b97af..e1939d6 100755
 --- a/scripts/generate_allowlist.py
 +++ b/scripts/generate_allowlist.py
 @@ -98,6 +98,74 @@ USER_AGENT = "SecureClientAdditions-allowlist/1.0 (+https://github.com/LeoGoettl
@@ -532,17 +592,36 @@ index 55b97af..8e03fdd 100755
      # Der Name der Datei im Spiel folgt der Version. Ein alter Name wuerde die
      # neue Version unter dem Namen der alten speichern - dann laege sie als
      # zweite Kopie im mods-Ordner.
-@@ -598,6 +625,9 @@ def scan_mods(folder: Path) -> list[dict]:
+@@ -596,8 +623,17 @@ def scan_mods(folder: Path) -> list[dict]:
+                 "name": name,
+                 "version": version,
                  "sha256": sha256_of(jar),
-                 "file": f"files/mods/{jar.name}",
+-                "file": f"files/mods/{jar.name}",
                  "target": jar.name,
-+                # Die Mods einer eigenen Instanz gehoeren dem ModPack: der Client
-+                # laedt sie aus dem ModPack-Repo.
-+                "owner": OWNER_MODPACK,
++                # Die Mods einer eigenen Instanz gehoeren dem Launcher des
++                # Spielers: sie kommen aus der .noriskpack des Administrators
++                # und liegen in <Instanz>/mods. Der Client darf sie nicht
++                # installieren - zwei Kopien derselben Mod lassen das Spiel
++                # nicht starten. Deshalb nennt der Eintrag auch keine Datei im
++                # ModPack: sie wuerde dort liegen, ohne dass der Client sie je
++                # benutzt. Geprueft wird die Datei trotzdem - nach dem Namen
++                # und, weil der Eintrag sie festnimmt, nach der Version und dem
++                # SHA-256. Eine ausgetauschte Datei faellt damit auf.
++                "owner": OWNER_LAUNCHER,
                  # Die Version stammt aus dem fabric.mod.json des JARs. Das wird
                  # vermerkt, damit der Checker sieht, dass sie nicht aus dem
                  # offiziellen Pack uebernommen wurde.
-@@ -695,7 +725,9 @@ def scan_pack(args: argparse.Namespace) -> tuple[list[dict], dict[str, Path]]:
+@@ -628,6 +664,9 @@ def scan_folder(folder: Path | None, kind: str) -> list[dict]:
+                 "sha256": sha256_of(item),
+                 "file": f"files/{kind}/{item.name}",
+                 "target": item.name,
++                # Resource Packs und Shader gehoeren dem ModPack: der Client
++                # liefert sie aus dem ModPack-Repo nach.
++                "owner": OWNER_MODPACK,
+             }
+         )
+ 
+@@ -695,7 +734,9 @@ def scan_pack(args: argparse.Namespace) -> tuple[list[dict], dict[str, Path]]:
                  entries.append(entry_without_jar(item))
                  continue
  
@@ -553,7 +632,20 @@ index 55b97af..8e03fdd 100755
          sources[filename] = jar
  
      return entries, sources
-@@ -803,6 +835,29 @@ def main() -> int:
+@@ -708,6 +749,12 @@ def copy_files(entries: list[dict], sources: dict[str, Path], files_root: Path,
+     target.mkdir(parents=True, exist_ok=True)
+ 
+     for entry in entries:
++        if (entry.get("owner") or OWNER_MODPACK) == OWNER_LAUNCHER:
++            # Der Client installiert eine Datei des Launchers nicht - sie darf
++            # deshalb auch nicht im ModPack liegen. Sie kommt aus der
++            # .noriskpack des Administrators.
++            continue
++
+         source = sources.get(entry.get("target", ""))
+ 
+         if source is None:
+@@ -803,6 +850,29 @@ def main() -> int:
      allowlist.setdefault("_comment", [
          "Allowlist des Secure Client Additions.",
          "Erzeugt mit scripts/generate_allowlist.py.",
@@ -583,7 +675,7 @@ index 55b97af..8e03fdd 100755
      ])
  
      blocked = list(allowlist.get("blockedKeywords") or DEFAULT_BLOCKED)
-@@ -814,8 +869,8 @@ def main() -> int:
+@@ -814,8 +884,8 @@ def main() -> int:
              if keyword and keyword not in blocked:
                  blocked.append(keyword)
  

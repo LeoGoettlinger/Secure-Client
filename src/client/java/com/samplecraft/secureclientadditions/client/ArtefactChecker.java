@@ -153,6 +153,58 @@ public final class ArtefactChecker {
 		return SelfUpdate.namesThisMod(artefact.id(), artefact.name());
 	}
 
+	/**
+	 * The entries of the launcher whose file is not installed.
+	 *
+	 * <p>The client never installs a file of the launcher - the launcher has to deliver
+	 * it. If such a file is missing, the client cannot fix that: the player has to import
+	 * the mod pack again, or the launcher has to install the mod. The client says so in
+	 * its log, because a missing file of the launcher is otherwise invisible.</p>
+	 *
+	 * <p>Only the entries that name a version or a hash are reported. The entries of the
+	 * official pack name neither: the launcher installs them depending on the loader and
+	 * the Minecraft version, so a missing one is normal and not worth a warning.</p>
+	 *
+	 * @param allowList the allow list of the mod pack
+	 * @param artefacts the installed artefacts
+	 * @return the entries of the launcher whose file is not installed
+	 */
+	public static List<ScConfig.AllowedEntry> missingLauncherFiles(List<ScConfig.AllowedEntry> allowList,
+			List<InstalledArtefacts.Artefact> artefacts) {
+		List<ScConfig.AllowedEntry> missing = new ArrayList<>();
+
+		if (allowList == null || artefacts == null) {
+			return List.of();
+		}
+
+		for (ScConfig.AllowedEntry entry : allowList) {
+			if (!entry.isLauncherOwned() || !isPinned(entry)) {
+				continue;
+			}
+
+			boolean found = false;
+
+			for (InstalledArtefacts.Artefact artefact : artefacts) {
+				if (entry.matchesName(artefact.id()) || entry.matchesName(artefact.name())
+						|| entry.matchesName(artefact.fileName())) {
+					found = true;
+					break;
+				}
+			}
+
+			if (!found) {
+				missing.add(entry);
+			}
+		}
+
+		return List.copyOf(missing);
+	}
+
+	/** Whether the entry names a version or a hash - only then is a file of the launcher expected. */
+	private static boolean isPinned(ScConfig.AllowedEntry entry) {
+		return entry.hasHash() || (entry.version() != null && !entry.version().isBlank());
+	}
+
 	private static void checkArtefacts(ScConfig.Data config, List<ScConfig.AllowedEntry> allowList,
 			List<InstalledArtefacts.Artefact> artefacts, List<Violation> violations, List<String> allowed) {
 		for (InstalledArtefacts.Artefact artefact : artefacts) {

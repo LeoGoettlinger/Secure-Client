@@ -42,6 +42,7 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 
 	private static volatile boolean checksDone;
 	private static volatile boolean artefactsChecked;
+	private static volatile boolean missingReported;
 	private static volatile boolean restartRequested;
 	private static volatile boolean filesSynced;
 	private static volatile String lastViolation;
@@ -349,6 +350,8 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 	private void runChecks(Minecraft client, ScConfig.Data config) {
 		ArtefactChecker.Result result = ArtefactChecker.check(config);
 
+		reportMissingLauncherFiles(config);
+
 		if (result.isClean()) {
 			SecureClientAdditions.LOGGER.info("All installed artefacts are allowed ({} checked)", result.allowed().size());
 			return;
@@ -360,6 +363,30 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 
 		lastViolation = result.violations().get(0).toString();
 		ScResetter.reset(client, config, result);
+	}
+
+	/**
+	 * Says which files of the launcher are missing.
+	 *
+	 * <p>The client does not install a file of the launcher - the launcher has to deliver
+	 * it. A missing one is therefore invisible for the player, and the mod pack cannot be
+	 * fixed by the client either. The report is written once per session: the check runs
+	 * again and again, and the same line would be in the log over and over again.</p>
+	 */
+	private static void reportMissingLauncherFiles(ScConfig.Data config) {
+		if (missingReported) {
+			return;
+		}
+
+		missingReported = true;
+
+		List<ScConfig.AllowedEntry> missing = ArtefactChecker.missingLauncherFiles(config.allowedMods(),
+				InstalledArtefacts.mods());
+
+		for (ScConfig.AllowedEntry entry : missing) {
+			SecureClientAdditions.LOGGER.warn("The mod {} belongs to the launcher, but it is not installed - "
+					+ "the launcher has to deliver it, the client does not install it", entry.name());
+		}
 	}
 
 	/** The last violation that was detected, used by the reset screen. */

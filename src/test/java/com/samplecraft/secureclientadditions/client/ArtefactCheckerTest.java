@@ -10,6 +10,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.samplecraft.secureclientadditions.config.ScConfig;
+
 import org.junit.jupiter.api.Test;
 
 /**
@@ -216,5 +218,73 @@ class ArtefactCheckerTest {
 			String id, Path file) {
 		return new ArtefactChecker.Violation(kind, name, id, "1.0.0", "", "", "nicht auf der Allowlist",
 				file);
+	}
+
+	/**
+	 * A mod of the launcher that is not installed is reported.
+	 *
+	 * <p>The client never installs a file of the launcher - the launcher has to deliver
+	 * it. If the file is missing, nobody notices: the mod is simply not there. The client
+	 * says so, because it cannot repair that itself.</p>
+	 */
+	@Test
+	void aMissingModOfTheLauncherIsReported() {
+		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("My Mod", "mymod", null,
+				"6d2a6421c05848d27b69edff3223d86df2e41d474fecb6510567c85eb906558a", "1.0.0", null,
+				"mymod-1.0.0.jar", null, "launcher");
+
+		List<ScConfig.AllowedEntry> missing = ArtefactChecker.missingLauncherFiles(List.of(entry),
+				List.of());
+
+		assertEquals(1, missing.size(), "The missing mod of the launcher is reported");
+		assertEquals("mymod", missing.get(0).id());
+	}
+
+	/** A mod of the launcher that is installed is not reported. */
+	@Test
+	void anInstalledModOfTheLauncherIsNotReported() throws IOException {
+		Path directory = Files.createTempDirectory("secure-client");
+		Path file = directory.resolve("mymod-1.0.0.jar");
+		Files.write(file, "mod".getBytes(StandardCharsets.UTF_8));
+
+		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("My Mod", "mymod", null,
+				"6d2a6421c05848d27b69edff3223d86df2e41d474fecb6510567c85eb906558a", "1.0.0", null,
+				"mymod-1.0.0.jar", null, "launcher");
+
+		List<ScConfig.AllowedEntry> missing = ArtefactChecker.missingLauncherFiles(List.of(entry),
+				List.of(artefact(InstalledArtefacts.Kind.MOD, "My Mod", "mymod", file)));
+
+		assertTrue(missing.isEmpty(), "An installed mod of the launcher is not reported");
+	}
+
+	/**
+	 * The mods of the official pack are named without a version and without a hash.
+	 *
+	 * <p>The launcher installs them depending on the loader and the Minecraft version, so
+	 * a missing one is normal. It must not be reported - otherwise every player would see
+	 * a warning about a mod that was never supposed to be there.</p>
+	 */
+	@Test
+	void aModOfTheOfficialPackIsNotReportedWhenItIsMissing() {
+		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("Sodium", "sodium", null, "", "",
+				null, "sodium.jar", null, "launcher");
+
+		List<ScConfig.AllowedEntry> missing = ArtefactChecker.missingLauncherFiles(List.of(entry),
+				List.of());
+
+		assertTrue(missing.isEmpty(), "A mod of the official pack is not reported");
+	}
+
+	/** A mod of the mod pack is installed by the client - a missing one is no problem. */
+	@Test
+	void aMissingModOfTheModPackIsNotReported() {
+		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("My Mod", "mymod", null,
+				"6d2a6421c05848d27b69edff3223d86df2e41d474fecb6510567c85eb906558a", "1.0.0",
+				"files/mods/mymod-1.0.0.jar", "mymod-1.0.0.jar", null, "modpack");
+
+		List<ScConfig.AllowedEntry> missing = ArtefactChecker.missingLauncherFiles(List.of(entry),
+				List.of());
+
+		assertTrue(missing.isEmpty(), "A mod of the mod pack is not reported");
 	}
 }

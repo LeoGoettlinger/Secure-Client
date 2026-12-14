@@ -623,11 +623,17 @@ def scan_mods(folder: Path) -> list[dict]:
                 "name": name,
                 "version": version,
                 "sha256": sha256_of(jar),
-                "file": f"files/mods/{jar.name}",
                 "target": jar.name,
-                # Die Mods einer eigenen Instanz gehoeren dem ModPack: der Client
-                # laedt sie aus dem ModPack-Repo.
-                "owner": OWNER_MODPACK,
+                # Die Mods einer eigenen Instanz gehoeren dem Launcher des
+                # Spielers: sie kommen aus der .noriskpack des Administrators
+                # und liegen in <Instanz>/mods. Der Client darf sie nicht
+                # installieren - zwei Kopien derselben Mod lassen das Spiel
+                # nicht starten. Deshalb nennt der Eintrag auch keine Datei im
+                # ModPack: sie wuerde dort liegen, ohne dass der Client sie je
+                # benutzt. Geprueft wird die Datei trotzdem - nach dem Namen
+                # und, weil der Eintrag sie festnimmt, nach der Version und dem
+                # SHA-256. Eine ausgetauschte Datei faellt damit auf.
+                "owner": OWNER_LAUNCHER,
                 # Die Version stammt aus dem fabric.mod.json des JARs. Das wird
                 # vermerkt, damit der Checker sieht, dass sie nicht aus dem
                 # offiziellen Pack uebernommen wurde.
@@ -658,6 +664,9 @@ def scan_folder(folder: Path | None, kind: str) -> list[dict]:
                 "sha256": sha256_of(item),
                 "file": f"files/{kind}/{item.name}",
                 "target": item.name,
+                # Resource Packs und Shader gehoeren dem ModPack: der Client
+                # liefert sie aus dem ModPack-Repo nach.
+                "owner": OWNER_MODPACK,
             }
         )
 
@@ -740,6 +749,12 @@ def copy_files(entries: list[dict], sources: dict[str, Path], files_root: Path, 
     target.mkdir(parents=True, exist_ok=True)
 
     for entry in entries:
+        if (entry.get("owner") or OWNER_MODPACK) == OWNER_LAUNCHER:
+            # Der Client installiert eine Datei des Launchers nicht - sie darf
+            # deshalb auch nicht im ModPack liegen. Sie kommt aus der
+            # .noriskpack des Administrators.
+            continue
+
         source = sources.get(entry.get("target", ""))
 
         if source is None:
