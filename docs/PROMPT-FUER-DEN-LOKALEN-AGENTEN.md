@@ -406,7 +406,7 @@ Optionen: `--dry-run` (nur zeigen), `--message "…"`, `--resourcepacks PFAD`,
 ### 5.2 Nur die Allowlist erzeugen
 
 ```bash
-# aus der installierten Instanz (JARs werden nach files/ kopiert, 'file' als Quelle)
+# aus der installierten Instanz (Resource Packs und Shader werden nach files/ kopiert)
 python3 scripts/generate_allowlist.py "<Instanz>"
 
 # nur die offiziellen URLs aufloesen, nichts herunterladen (keine Hashes!)
