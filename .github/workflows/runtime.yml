@@ -394,7 +394,9 @@ jobs:
           echo "::notice title=Client log::$(grep -E 'Secure Client|Mod pack|Configuration|attach|Exception|ERROR' client.log | tr '\n' '|' | cut -c1-2000 | sed 's/%/%25/g')"
 
           if [ "$READY" -ne 1 ]; then
-            echo "The client did not initialise the mod in time"
+            echo "::error title=Client::The client did not initialise the mod in time"
+            echo "::error title=Client-Log::$(tail -c 3000 client.log 2>/dev/null | tr '\n' ' ' | cut -c1-900)"
+            echo "::error title=Client-Log-Anfang::$(head -c 2000 client.log 2>/dev/null | tr '\n' ' ' | cut -c1-900)"
             tail -150 client.log
             exit 1
           fi
@@ -1135,10 +1137,10 @@ jobs:
           cp src/test/resources/sc-modpack-packs/allowed-shader.zip run/shaderpacks/
           cp src/test/resources/sc-modpack-packs/evil-shader.zip run/shaderpacks/
 
-          # Beide Resource Packs sind ausgewaehlt - nur so werden sie geprueft.
-          cat > run/options.txt <<'EOF'
-          resourcePacks:["file/allowed-pack.zip","file/evil-pack.zip"]
-          EOF
+          # Das Pack wird auch geprueft, wenn es gar nicht ausgewaehlt ist: es liegt im
+          # Ordner des Spielers und koennte jederzeit eingeschaltet werden. Eine
+          # options.txt wird deshalb nicht gebraucht - Minecraft verwirft sie ohne die
+          # passende Versionsangabe ohnehin.
 
           ls -la run/resourcepacks run/shaderpacks
 
@@ -1341,7 +1343,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$READY" -ne 1 ]; then
-            echo "The client did not initialise the mod in time"
+            echo "::error title=Client::The client did not initialise the mod in time"
+            echo "::error title=Client-Log::$(tail -c 3000 client.log 2>/dev/null | tr '\n' ' ' | cut -c1-900)"
+            echo "::error title=Client-Log-Anfang::$(head -c 2000 client.log 2>/dev/null | tr '\n' ' ' | cut -c1-900)"
             tail -150 client.log
             exit 1
           fi

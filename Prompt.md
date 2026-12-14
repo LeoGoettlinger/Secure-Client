@@ -375,6 +375,23 @@ Zusaetzlich schliesst der Client beim Start den Sockel des Attach-Mechanismus de
 kann von aussen kein Agent mehr in das laufende Spiel geladen werden. Preis: `jcmd` und
 `jstack` funktionieren auf dem Spiel danach nicht mehr.
 
+### Resource Packs und Shader
+
+Die Liste `resourcePacks` und die Liste `shaders` werden **nach dem Dateinamen** geprueft:
+der Eintrag `name` muss der Name der Datei sein, zum Beispiel `Complementary.zip`. Der Titel
+des Packs ist egal.
+
+* **Shader**: geprueft wird **jede** Datei im Ordner `shaderpacks/` des Spielverzeichnisses.
+* **Resource Packs**: geprueft wird **jede** ZIP-Datei im Ordner `resourcepacks/` des
+  Spielverzeichnisses - **auch wenn sie gar nicht ausgewaehlt ist**. Ein Pack, das nur im
+  Ordner liegt, kann jederzeit eingeschaltet werden und waere dann im Spiel, ohne dass der
+  Server etwas davon weiss. Ausserdem werden die Packs geprueft, die das Spiel selbst
+  heruntergeladen hat (`downloaded/`), wenn sie ausgewaehlt sind.
+
+Ist eine der beiden Listen **leer**, wird diese Kategorie gar nicht geprueft und es wird
+nichts entfernt. Das ist der Normalfall: die Listen sind leer, bis eine installierte
+Instanz Resource Packs und Shader hat.
+
 ### Der mods-Ordner
 
 Der Client sucht die Mods **nicht** in `<Spielverzeichnis>/mods`, sondern in dem Ordner, den
