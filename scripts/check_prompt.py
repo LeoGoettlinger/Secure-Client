@@ -41,6 +41,39 @@ errors: list[str] = []
 warnings: list[str] = []
 
 
+def is_plain_file_name(name: str) -> bool:
+    """Whether a name is a plain file name - no path, no "..", no drive letter."""
+    if not name:
+        return False
+
+    if "/" in name or "\\" in name:
+        return False
+
+    if name in (".", ".."):
+        return False
+
+    if len(name) >= 2 and name[1] == ":" and name[0].isalpha():
+        return False
+
+    return True
+
+
+def stays_in_the_game_directory(path: str) -> bool:
+    """Whether a path of the mod pack stays inside the game directory."""
+    if not path:
+        return False
+
+    normalised = path.replace("\\", "/")
+
+    if normalised.startswith("/"):
+        return False
+
+    if len(normalised) >= 2 and normalised[1] == ":" and normalised[0].isalpha():
+        return False
+
+    return ".." not in normalised.split("/")
+
+
 def check(condition: bool, message: str) -> None:
     if condition:
         print("OK   ", message)
@@ -175,6 +208,13 @@ def main() -> int:
         check((modpack / forced["path"]).is_file(),
               "erzwungene Config-Datei vorhanden: " + forced["path"])
 
+        # Das Ziel liegt im Spielverzeichnis oder in einem Unterordner davon. Ein
+        # Ziel, das herausfuehrt, wird vom Client nicht geschrieben.
+        target = forced.get("target") or forced.get("path") or ""
+
+        check(stays_in_the_game_directory(target),
+              f"erzwungene Config-Datei bleibt im Spielverzeichnis: {target}")
+
     for entry in allowlist.get("mods", []):
         if entry.get("file"):
             check((modpack / entry["file"]).is_file(),
@@ -219,6 +259,15 @@ def main() -> int:
             if entry.get("file"):
                 check((modpack / entry["file"]).is_file(),
                       f"Allowlist-Datei vorhanden: {entry['file']}")
+
+            # Das Ziel muss ein einfacher Dateiname sein. Ein Pfad, ein ".." oder
+            # eine absolute Angabe wuerde die Datei ausserhalb des Zielordners
+            # schreiben - der Client benutzt ein solches Ziel nicht.
+            target = entry.get("target") or ""
+
+            if target:
+                check(is_plain_file_name(target),
+                      f"Allowlist-Ziel ist ein einfacher Dateiname: {kind}/{name} ({target})")
 
             # Die Version wird mit der Version der installierten Mod verglichen.
             # Der Client liest sie aus dem fabric.mod.json des JARs. Eine Build-ID
