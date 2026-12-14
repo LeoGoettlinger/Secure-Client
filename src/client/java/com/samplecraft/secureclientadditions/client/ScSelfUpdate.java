@@ -140,8 +140,21 @@ public final class ScSelfUpdate {
 				return null;
 			}
 
-			Path own = roots.get(0);
-			Path mods = FabricLoader.getInstance().getGameDir().resolve("mods");
+			// Die Datei, aus der die Mod wirklich geladen wurde. Das ist die gleiche
+			// Bestimmung, die auch fuer die Pruefung der Artefakte benutzt wird.
+			Path own = InstalledArtefacts.modFile(container.get());
+
+			if (own == null) {
+				SecureClientAdditions.LOGGER.warn("The file of the mod is unknown - it is not updated");
+				return null;
+			}
+
+			// Der Ordner, aus dem der Loader seine Mods wirklich liest. Das ist nicht
+			// immer <Spielverzeichnis>/mods: ein Launcher kann dem Loader mit
+			// -Dfabric.modsFolder einen eigenen Ordner geben. Der offizielle
+			// NoRisk-Launcher macht das. Wuerde hier der Ordner des Spiels geprueft,
+			// wuerde sich die Mod in einem NoRisk-Profil nie selbst aktualisieren.
+			Path mods = InstalledArtefacts.modsDirectory();
 
 			if (!ModsFolder.liesIn(own, mods)) {
 				SecureClientAdditions.LOGGER.info("The mod does not lie in the mods folder {} - "

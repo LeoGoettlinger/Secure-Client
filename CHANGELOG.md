@@ -8,7 +8,7 @@ Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
 Dieses Release ist der zweite Sicherheitsdurchgang. Die Regeln, die entscheiden, was mit
 einer installierten Datei geschieht, liegen jetzt in eigenen Klassen und werden ohne Spiel
-geprueft. Dabei sind fuenf Fehler gefunden worden, die das Verhalten des Clients aendern.
+geprueft. Dabei sind sechs Fehler gefunden worden, die das Verhalten des Clients aendern.
 
 ### Behoben
 
@@ -27,6 +27,12 @@ geprueft. Dabei sind fuenf Fehler gefunden worden, die das Verhalten des Clients
   gesperrt, wird es erst geloescht und dann durch das neue ersetzt. Schlug das Verschieben
   danach fehl, war die Mod weg - das Spiel startete ohne sie und ohne Schutz. Jetzt wird
   vorher eine Kopie aufbewahrt, die zurueckgelegt wird, falls das Ersetzen nicht gelingt.
+* **Das Selbst-Update hat sich in einem NoRisk-Profil nie aktualisiert.** Die Mod darf sich
+  nur ersetzen, wenn ihre eigene Datei in dem Ordner liegt, aus dem der Loader seine Mods
+  wirklich liest. Geprueft wurde aber der feste Ordner `<Spielverzeichnis>/mods` - bei einem
+  offiziellen NoRisk-Profil stimmt der nicht, also hat sich die Mod nie aktualisiert. Jetzt
+  wird derselbe Ordner benutzt wie bei der Pruefung der Artefakte, und die Datei, aus der
+  die Mod geladen wurde, wird genauso bestimmt wie bei allen anderen Artefakten.
 * **Das Intervall aus der Mod-Pack-Konfiguration hatte keine Wirkung.** `checkIntervalSeconds`
   ist in `Prompt.md` als Intervall fuer erneute Pruefungen beschrieben - die Mod hat aber
   immer alle fuenf Minuten geprueft, egal was der Administrator eingestellt hat. Jetzt gilt

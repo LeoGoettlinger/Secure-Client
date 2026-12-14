@@ -1073,6 +1073,16 @@ jobs:
             exit 1
           fi
 
+          # Das Selbst-Update muss denselben Ordner benutzen. Sonst wuerde sich die
+          # Mod in einem NoRisk-Profil nie selbst aktualisieren: sie darf sich nur
+          # ersetzen, wenn ihre eigene Datei in dem Ordner liegt, aus dem der Loader
+          # seine Mods liest.
+          if grep -q "does not lie in the mods folder .*/run/mods" client.log; then
+            echo "::error title=NoRisk-Layout::Das Selbst-Update benutzt den Ordner des Spiels statt den des Launchers"
+            grep -E "does not lie in the mods folder|not updated" client.log | head -5
+            exit 1
+          fi
+
           echo "Das Layout des NoRisk-Launchers funktioniert"
 
       - name: Show what the client did
