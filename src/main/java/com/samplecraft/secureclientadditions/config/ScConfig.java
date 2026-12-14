@@ -412,7 +412,9 @@ public final class ScConfig {
 			if (element.isJsonArray()) {
 				for (JsonElement entry : element.getAsJsonArray()) {
 					if (entry != null && entry.isJsonPrimitive()) {
-						values.add(entry.getAsString());
+						// Ein Name aus der Datei wird von beiden Seiten her beschnitten -
+						// sonst wuerde ein Name mit einem Leerzeichen am Ende nicht passen.
+						values.add(entry.getAsString().trim());
 					}
 				}
 			} else if (element.isJsonObject()) {
@@ -424,7 +426,7 @@ public final class ScConfig {
 				if (array != null) {
 					for (JsonElement entry : array) {
 						if (entry != null && entry.isJsonPrimitive()) {
-							values.add(entry.getAsString());
+							values.add(entry.getAsString().trim());
 						}
 					}
 				}

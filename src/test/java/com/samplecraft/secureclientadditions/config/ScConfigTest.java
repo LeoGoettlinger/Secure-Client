@@ -330,6 +330,15 @@ class ScConfigTest {
 				null, null, null, null);
 	}
 
+	/** A name with a space at the end must still work. */
+	@Test
+	void theNamesAreTrimmed() {
+		ScConfig.Data config = ScConfig.merge(null, null, "[\"Sample_Craft  \"]", null, null);
+
+		assertEquals(List.of("Sample_Craft"), config.allowedUsernames());
+		assertTrue(config.isAllowedUsername("Sample_Craft"));
+	}
+
 	@Test
 	void theDeactivationCanBeSetInTheDeactivationObject() {
 		ScConfig.Data nested = ScConfig.merge("{ \"deactivation\": { \"deactivated\": true } }",
