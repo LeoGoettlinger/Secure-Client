@@ -7,6 +7,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Optional;
 
+import com.samplecraft.secureclientadditions.ModsFolder;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.ModPackRepository;
 import com.samplecraft.secureclientadditions.config.ScConfig;
@@ -146,9 +147,9 @@ public final class ScSelfUpdate {
 			Path own = roots.get(0);
 			Path mods = FabricLoader.getInstance().getGameDir().resolve("mods");
 
-			if (!own.startsWith(mods)) {
-				SecureClientAdditions.LOGGER.info("The mod does not lie in the mods folder - "
-						+ "it is not updated");
+			if (!ModsFolder.liesIn(own, mods)) {
+				SecureClientAdditions.LOGGER.info("The mod does not lie in the mods folder {} - "
+						+ "it is not updated", mods);
 				return null;
 			}
 

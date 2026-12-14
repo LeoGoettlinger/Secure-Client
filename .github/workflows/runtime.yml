@@ -885,8 +885,15 @@ jobs:
           # So legt der offizielle NoRisk-Launcher seine Mods ab: in einem eigenen Ordner
           # je Profil und Version - nicht in <Spielverzeichnis>/mods. Der Loader bekommt
           # diesen Ordner mit -Dfabric.modsFolder.
-          MODS="run/nrc-instance/mods/nrc-26.3-fabric"
-          mkdir -p "$MODS" "run/nrc-instance/extra" build-mods
+          #
+          # Das Layout entspricht dem echten Launcher:
+          #   <Spielverzeichnis>/profiles/<Profil>/mods/nrc-<Version>-fabric
+          # Der echte Launcher legt die Instanz unter
+          # %APPDATA%\norisk\NoRiskClientV3\data\profiles\<Profil> an, der Mods-Ordner
+          # heisst "mods" und darunter liegt der Ordner je Version. Der Name des Profils
+          # hat ein Leerzeichen ("Fabric 26.3") - genau wie beim echten Launcher.
+          MODS="run/nrc-instance/profiles/Fabric 26.3/mods/nrc-26.3-fabric"
+          mkdir -p "$MODS" "run/nrc-instance/profiles/Fabric 26.3/extra" build-mods
 
           make_mod() {
             local id="$1"
@@ -929,9 +936,9 @@ jobs:
           # 4. Ein zweiter Hack Client, den der Launcher ueber fabric.addMods laedt. Er
           #    liegt ausserhalb des mods-Ordners - er wird trotzdem geprueft.
           make_mod "doomsday-add" "Doomsday Add" "1.0.0" \
-            "run/nrc-instance/extra/doomsday-add.jar"
+            "run/nrc-instance/profiles/Fabric 26.3/extra/doomsday-add.jar"
 
-          printf '%s\n' "$PWD/run/nrc-instance/extra/doomsday-add.jar" > run/addmods.txt
+          printf '%s\n' "$PWD/run/nrc-instance/profiles/Fabric 26.3/extra/doomsday-add.jar" > run/addmods.txt
 
           ls -la "$MODS"
 
@@ -947,7 +954,11 @@ jobs:
 
           # So startet der offizielle NoRisk-Launcher das Spiel: der Loader bekommt den
           # Ordner mit den Mods des Profils und eine Liste von weiteren Mods.
-          export JAVA_TOOL_OPTIONS="-Dfabric.modsFolder=$PWD/run/nrc-instance/mods/nrc-26.3-fabric -Dfabric.addMods=@$PWD/run/addmods.txt"
+          # Der Name des Profils hat ein Leerzeichen. JAVA_TOOL_OPTIONS trennt seine
+          # Optionen an Leerzeichen - der Pfad muss deshalb in Anfuehrungszeichen stehen,
+          # sonst kommt nur der erste Teil des Pfades bei der JVM an. Der echte
+          # Launcher gibt den Pfad als einzelnes Argument an die JVM.
+          export JAVA_TOOL_OPTIONS="-Dfabric.modsFolder=\"$PWD/run/nrc-instance/profiles/Fabric 26.3/mods/nrc-26.3-fabric\" -Dfabric.addMods=@$PWD/run/addmods.txt"
 
           xvfb-run -a ./gradlew --no-daemon runClient 2>&1 | tee client.log &
           RUN_PID=$!
@@ -955,8 +966,8 @@ jobs:
           FOUND=0
 
           for _ in $(seq 1 60); do
-            if [ ! -e "run/nrc-instance/mods/nrc-26.3-fabric/doomsday-client-1.0.0.jar" ] \
-               && [ ! -e "run/nrc-instance/extra/doomsday-add.jar" ]; then
+            if [ ! -e "run/nrc-instance/profiles/Fabric 26.3/mods/nrc-26.3-fabric/doomsday-client-1.0.0.jar" ] \
+               && [ ! -e "run/nrc-instance/profiles/Fabric 26.3/extra/doomsday-add.jar" ]; then
               FOUND=1
               break
             fi
@@ -993,7 +1004,7 @@ jobs:
         run: |
           set -uo pipefail
 
-          MODS="run/nrc-instance/mods/nrc-26.3-fabric"
+          MODS="run/nrc-instance/profiles/Fabric 26.3/mods/nrc-26.3-fabric"
 
           # Die Mods des NoRisk-Packs stehen auf der Allowlist und muessen bleiben.
           if [ ! -e "$MODS/nrc-client-26.4.4987138-working+fabric.26.3.jar" ]; then
@@ -1038,8 +1049,27 @@ jobs:
             exit 1
           fi
 
-          if [ -e "$MODS/doomsday-client-1.0.0.jar" ] || [ -e "run/nrc-instance/extra/doomsday-add.jar" ]; then
+          if [ -e "$MODS/doomsday-client-1.0.0.jar" ] || [ -e "run/nrc-instance/profiles/Fabric 26.3/extra/doomsday-add.jar" ]; then
             echo "::error title=NoRisk-Layout::Ein Hack Client ist noch da"
+            exit 1
+          fi
+
+          # Die Mod muss den Ordner benutzen, den der Loader ihr gegeben hat - nicht
+          # <Spielverzeichnis>/mods. Das ist der Ordner des Launchers. Ohne diese
+          # Eigenschaft wuerde die Mod einen Hack Client im Ordner des Launchers
+          # uebersehen und sich beim Selbst-Update selbst aussperren.
+          #
+          # Bewiesen wird das an der Ordner-Angabe im Log: dort steht der Ordner, in dem
+          # die Mod ihre Mods sucht.
+          if ! grep -q "The mods of the game are in .*profiles/Fabric 26.3/mods/nrc-26.3-fabric" client.log; then
+            echo "::error title=NoRisk-Layout::Die Mod prueft nicht den Ordner des Launchers"
+            grep -E "The mods of the game are in" client.log | head -5
+            exit 1
+          fi
+
+          # Und sie darf nicht auf den Ordner des Spiels zurueckfallen.
+          if grep -q "The mods of the game are in .*/run/mods" client.log; then
+            echo "::error title=NoRisk-Layout::Die Mod prueft den Ordner des Spiels statt den des Launchers"
             exit 1
           fi
 
@@ -1055,13 +1085,13 @@ jobs:
             echo "### Der Ordner des Launchers"
             echo
             echo '```'
-            ls -la run/nrc-instance/mods/nrc-26.3-fabric 2>&1 || true
+            ls -la run/nrc-instance/profiles/Fabric 26.3/mods/nrc-26.3-fabric 2>&1 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
           echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log 2>/dev/null | tr '\n' ' | ' | cut -c1-700)"
           echo "::error title=Entfernung::$(grep -E 'Removed not allowed' client.log 2>/dev/null | tr '\n' ' | ' | cut -c1-700)"
-          echo "::error title=Ordner::$(ls run/nrc-instance/mods/nrc-26.3-fabric 2>&1 | tr '\n' ' ' | cut -c1-300)"
+          echo "::error title=Ordner::$(ls run/nrc-instance/profiles/Fabric 26.3/mods/nrc-26.3-fabric 2>&1 | tr '\n' ' ' | cut -c1-300)"
           echo "::error title=Log-Ende::$(tail -c 3000 client.log 2>/dev/null | tr '\n' ' ' | cut -c1-900)"
           echo "::error title=Log-Anfang::$(head -c 2000 client.log 2>/dev/null | tr '\n' ' ' | cut -c1-900)"
           echo "::error title=Eigene Optionen::$(grep -a 'Picked up' client.log 2>/dev/null | head -2 | tr '\n' ' ' | cut -c1-400)"

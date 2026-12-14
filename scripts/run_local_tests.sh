@@ -78,6 +78,7 @@ if ! compile "$OUT" "$STUBS/out" \
 	src/main/java/com/samplecraft/secureclientadditions/CleanupHelper.java \
 	src/main/java/com/samplecraft/secureclientadditions/FileRemoval.java \
 	src/main/java/com/samplecraft/secureclientadditions/ModInfo.java \
+	src/main/java/com/samplecraft/secureclientadditions/ModsFolder.java \
 	src/main/java/com/samplecraft/secureclientadditions/JvmInjection.java \
 	$CLIENT_SRC; then
 	echo "Uebersetzen fehlgeschlagen."
@@ -91,6 +92,7 @@ if ! compile "$TOUT" "$STUBS/out:$OUT" \
 	src/test/java/com/samplecraft/secureclientadditions/FileRemovalTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/CleanupHelperTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/ModInfoTest.java \
+	src/test/java/com/samplecraft/secureclientadditions/ModsFolderTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/JvmInjectionTest.java; then
 	echo "Uebersetzen fehlgeschlagen."
 	exit 1
@@ -107,4 +109,5 @@ echo "Fuehre die Tests aus ..."
 	com.samplecraft.secureclientadditions.FileRemovalTest \
 	com.samplecraft.secureclientadditions.CleanupHelperTest \
 	com.samplecraft.secureclientadditions.ModInfoTest \
+	com.samplecraft.secureclientadditions.ModsFolderTest \
 	com.samplecraft.secureclientadditions.JvmInjectionTest

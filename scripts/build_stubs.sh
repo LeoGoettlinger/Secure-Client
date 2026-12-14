@@ -289,9 +289,41 @@ EOF
 cat > "$SRC"/org/slf4j/LoggerFactory.java <<'EOF'
 package org.slf4j;
 
+/**
+ * A logger that writes to the console.
+ *
+ * <p>The stub must not return {@code null}: a program that writes a message would then
+ * stop with an error instead of continuing. The messages are printed, so the local test
+ * run shows what the code has done.</p>
+ */
 public class LoggerFactory {
-	public static Logger getLogger(String name) { return null; }
-	public static Logger getLogger(Class<?> c) { return null; }
+	public static Logger getLogger(String name) { return new ConsoleLogger(name); }
+	public static Logger getLogger(Class<?> c) { return new ConsoleLogger(c.getName()); }
+
+	private static final class ConsoleLogger implements Logger {
+		private final String name;
+
+		ConsoleLogger(String name) { this.name = name; }
+
+		private void write(String level, String msg, Object... args) {
+			String text = msg;
+
+			if (args != null && args.length > 0) {
+				text = msg;
+
+				for (int i = 0; i < args.length; i++) {
+					text = text.replace("{}", String.valueOf(args[i]));
+				}
+			}
+
+			System.out.println("[" + level + "] " + name + " - " + text);
+		}
+
+		public void info(String msg, Object... args) { write("INFO", msg, args); }
+		public void warn(String msg, Object... args) { write("WARN", msg, args); }
+		public void error(String msg, Object... args) { write("ERROR", msg, args); }
+		public void debug(String msg, Object... args) { write("DEBUG", msg, args); }
+	}
 }
 EOF
 
