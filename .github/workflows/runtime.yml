@@ -892,7 +892,11 @@ jobs:
             local version="$3"
             local file="$4"
 
-            mkdir -p "build-mods/$id"
+            # Der Pfad muss absolut sein: die Mod wird aus einem anderen Ordner
+            # gebaut, dort waere der relative Pfad nicht zu finden.
+            local target="$PWD/$file"
+
+            mkdir -p "build-mods/$id" "$(dirname "$target")"
 
             cat > "build-mods/$id/fabric.mod.json" <<EOF
           {
@@ -904,7 +908,7 @@ jobs:
           }
           EOF
 
-            (cd "build-mods/$id" && jar cf "$file" fabric.mod.json)
+            (cd "build-mods/$id" && jar cf "$target" fabric.mod.json)
           }
 
           # 1. Eine NoRisk-Mod. Sie steht auf der Allowlist und darf nicht entfernt werden.
@@ -1053,9 +1057,12 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log | tr '\n' ' | ' | cut -c1-700)"
-          echo "::error title=Entfernung::$(grep -E 'Removed not allowed' client.log | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log 2>/dev/null | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Entfernung::$(grep -E 'Removed not allowed' client.log 2>/dev/null | tr '\n' ' | ' | cut -c1-700)"
           echo "::error title=Ordner::$(ls run/nrc-instance/mods/nrc-26.3-fabric 2>&1 | tr '\n' ' ' | cut -c1-300)"
+          echo "::error title=Log-Ende::$(tail -c 3000 client.log 2>/dev/null | tr '\n' ' ' | cut -c1-900)"
+          echo "::error title=Log-Anfang::$(head -c 2000 client.log 2>/dev/null | tr '\n' ' ' | cut -c1-900)"
+          echo "::error title=Eigene Optionen::$(grep -a 'Picked up' client.log 2>/dev/null | head -2 | tr '\n' ' ' | cut -c1-400)"
 
   packs-test:
     name: Fabric 26.3 client resource pack and shader test
@@ -1224,8 +1231,11 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log | tr '\n' ' | ' | cut -c1-700)"
-          echo "::error title=Entfernung::$(grep -E 'Removed not allowed' client.log | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log 2>/dev/null | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Entfernung::$(grep -E 'Removed not allowed' client.log 2>/dev/null | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Resource Packs im Log::$(grep -a -i -E 'resource pack|pack.mcmeta|pack_format|incompatible' client.log 2>/dev/null | head -6 | tr '\n' ' ' | cut -c1-900)"
+          echo "::error title=Optionen::$(cat run/options.txt 2>/dev/null | tr '\n' ' ' | cut -c1-400)"
+          echo "::error title=Log-Ende::$(tail -c 3000 client.log 2>/dev/null | tr '\n' ' ' | cut -c1-900)"
 
   download-test:
     name: Fabric 26.3 client download test
