@@ -65,18 +65,37 @@ public final class ArtefactChecker {
 
 		// An empty allow list means "nothing is configured yet". Nothing is removed in that
 		// case, otherwise a temporarily unreachable repository would delete every mod.
-		if (config.modCheckEnabled() && !config.allowedMods().isEmpty()) {
+		//
+		// For the mods this rule stays in force: an empty list would otherwise take every
+		// mod of the player away, including the mods of the mod pack itself. The player
+		// would not be able to play at all - and the check would not have found a cheat,
+		// it would have broken the game.
+		if (ArtefactRules.checksMods(config)) {
 			checkMods(config, violations, allowed);
 		} else if (config.modCheckEnabled()) {
 			SecureClientAdditions.LOGGER.warn("The mod allow list is empty - no mod is checked");
 		}
 
-		if (config.resourcePackCheckEnabled() && !config.allowedResourcePacks().isEmpty()) {
-			checkArtefacts(config, config.allowedResourcePacks(), InstalledArtefacts.resourcePacks(), violations, allowed);
+		// The resource packs and the shaders are the other way round: here the list is a
+		// positive list. If the administrator does not name a shader, then no shader is
+		// allowed - otherwise a player could simply add one that the administrator never
+		// saw. That is only true when the allow list was really read: a repository that
+		// cannot be reached must not take the shader of the player away.
+		if (config.resourcePackCheckEnabled()) {
+			if (ArtefactRules.checksResourcePacks(config)) {
+				checkArtefacts(config, config.allowedResourcePacks(), InstalledArtefacts.resourcePacks(),
+						violations, allowed);
+			} else {
+				SecureClientAdditions.LOGGER.warn("The allow list was not read - no resource pack is checked");
+			}
 		}
 
-		if (config.shaderCheckEnabled() && !config.allowedShaders().isEmpty()) {
-			checkArtefacts(config, config.allowedShaders(), InstalledArtefacts.shaders(), violations, allowed);
+		if (config.shaderCheckEnabled()) {
+			if (ArtefactRules.checksShaders(config)) {
+				checkArtefacts(config, config.allowedShaders(), InstalledArtefacts.shaders(), violations, allowed);
+			} else {
+				SecureClientAdditions.LOGGER.warn("The allow list was not read - no shader is checked");
+			}
 		}
 
 		// Injections are always checked. An empty agent list means that no injection is allowed
@@ -186,25 +205,15 @@ public final class ArtefactChecker {
 		// launcher. They must never be removed, that would destroy the installation. A file
 		// that lies in the mods folder is a mod of the player and is checked, even if it is
 		// called "minecraft".
+		//
+		// Bei einem NoRisk-Profil ist das der Mods-Ordner des Spiels: der offizielle
+		// Launcher legt die Mods eines ModPacks dort ab, auch wenn der Loader seinen
+		// eigenen Ordner hat.
 		if (ArtefactRules.isOwnedByTheInstallation(id)) {
-			return !liesInModsDirectory(artefact.file());
+			return !InstalledArtefacts.isPlayerModFile(artefact.file());
 		}
 
 		return false;
-	}
-
-	/** Whether a file lies in the mods folder of the game. */
-	private static boolean liesInModsDirectory(java.nio.file.Path file) {
-		if (file == null) {
-			return false;
-		}
-
-		try {
-			java.nio.file.Path mods = InstalledArtefacts.modsDirectory();
-			return file.toAbsolutePath().normalize().startsWith(mods);
-		} catch (Exception e) {
-			return false;
-		}
 	}
 
 	/** Whether a file lies inside the directory of the game. */

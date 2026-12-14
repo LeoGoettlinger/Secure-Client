@@ -352,4 +352,79 @@ class ScConfigTest {
 		assertTrue(flat.deactivated());
 		assertTrue(flat.globalDeactivated());
 	}
+
+	/**
+	 * The allow list says who is in charge of a file.
+	 *
+	 * <p>The official NoRisk launcher keeps the mods of the official packs in its own mod
+	 * cache and puts the mods of a mod pack into the mods folder of the instance. Such a
+	 * file must not be installed by the client a second time - the game refuses to start
+	 * with two copies of the same mod.</p>
+	 */
+	@Test
+	void theOwnerIsReadFromTheAllowList() {
+		ScConfig.Data config = ScConfig.merge(null, """
+				{
+				  "mods": [
+				    { "id": "sodium", "name": "Sodium", "owner": "launcher" },
+				    { "id": "waypoints", "name": "Waypoints" }
+				  ]
+				}
+				""", null, null, null);
+
+		ScConfig.AllowedEntry launcher = config.allowedMods().get(0);
+		ScConfig.AllowedEntry modpack = config.allowedMods().get(1);
+
+		assertTrue(launcher.isLauncherOwned());
+		assertFalse(modpack.isLauncherOwned());
+
+		// Ohne einen Besitzer gehoert die Datei dem ModPack - das ist die Regel,
+		// die vor den Besitzern galt.
+		assertEquals(ScConfig.OWNER_MODPACK, modpack.owner());
+	}
+
+	/**
+	 * A file that the launcher owns is never installed by the client.
+	 *
+	 * <p>Der Hash allein macht die Datei nicht installierbar: der Besitzer entscheidet
+	 * darueber, wer die Datei in das Spiel legt.</p>
+	 */
+	@Test
+	void aLauncherOwnedFileIsNeverInstalled() {
+		ScConfig.AllowedEntry launcher = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				"abc", "0.6.0", "files/mods/sodium.jar", "sodium.jar", null, ScConfig.OWNER_LAUNCHER);
+
+		assertTrue(launcher.hasHash());
+		assertFalse(launcher.isDownloadable(), "The client must not install a file of the launcher");
+
+		ScConfig.AllowedEntry modpack = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				"abc", "0.6.0", "files/mods/sodium.jar", "sodium.jar", null, ScConfig.OWNER_MODPACK);
+
+		assertTrue(modpack.isDownloadable());
+	}
+
+	/**
+	 * The allow list is only read when it is really there.
+	 *
+	 * <p>Eine leere Liste heisst bei den Shadern und den Resource Packs "nichts ist
+	 * erlaubt". Das darf nur gelten, wenn die Allowlist auch gelesen wurde - sonst
+	 * wuerde ein Repository, das gerade nicht erreichbar ist, alle Dateien des
+	 * Spielers loeschen.</p>
+	 */
+	@Test
+	void theAllowListIsOnlyReadWhenItIsThere() {
+		assertFalse(ScConfig.merge(null, null, null, null, null).allowlistLoaded(),
+				"Ohne Allowlist ist nichts gelesen");
+
+		assertFalse(ScConfig.merge(null, "   ", null, null, null).allowlistLoaded(),
+				"Leere Allowlist ist nichts gelesen");
+
+		assertFalse(ScConfig.merge(null, "[", null, null, null).allowlistLoaded(),
+				"Eine kaputte Allowlist ist nichts gelesen");
+
+		assertTrue(ScConfig.merge(null, "{}", null, null, null).allowlistLoaded(),
+				"Eine leere, aber gelesene Allowlist ist gelesen");
+
+		assertTrue(ScConfig.merge(null, "{ \"mods\": [] }", null, null, null).allowlistLoaded());
+	}
 }

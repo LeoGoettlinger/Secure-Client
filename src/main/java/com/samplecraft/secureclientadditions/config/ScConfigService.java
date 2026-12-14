@@ -84,6 +84,15 @@ public final class ScConfigService {
 						+ "only the injections are checked");
 			}
 
+			if (loaded && !merged.allowlistLoaded()) {
+				// Die Hauptdatei war da, die Allowlist nicht. Dann sind die Listen der
+				// Shader und der Resource Packs leer - und eine leere Liste heisst
+				// hier "nichts erlaubt". Das darf nicht passieren, solange die Allowlist
+				// nicht gelesen wurde.
+				SecureClientAdditions.LOGGER.warn("The allow list could not be read - the "
+						+ "resource packs and the shaders are not checked");
+			}
+
 			return merged;
 		} catch (Exception e) {
 			SecureClientAdditions.LOGGER.error("Could not read the mod pack configuration", e);
@@ -103,6 +112,9 @@ public final class ScConfigService {
 		if (!loaded) {
 			SecureClientAdditions.LOGGER.warn("The mod pack configuration was not read - the "
 					+ "allowed lists are empty, so no mod, no resource pack and no shader is checked");
+		} else if (!data.allowlistLoaded()) {
+			SecureClientAdditions.LOGGER.warn("The allow list was not read - the resource packs "
+					+ "and the shaders are not checked");
 		}
 	}
 }

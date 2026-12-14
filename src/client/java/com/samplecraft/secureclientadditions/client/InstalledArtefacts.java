@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
+import com.samplecraft.secureclientadditions.ArtefactRules;
 import com.samplecraft.secureclientadditions.JvmInjection;
 import com.samplecraft.secureclientadditions.ModInfo;
 import com.samplecraft.secureclientadditions.ModsFolder;
@@ -22,9 +23,6 @@ import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.metadata.ModMetadata;
 import net.fabricmc.loader.api.metadata.ModOrigin;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.server.packs.repository.Pack;
-import net.minecraft.server.packs.repository.PackRepository;
 
 /**
  * Collects every artefact that is installed in the client: mods, resource packs, shaders and
@@ -32,9 +30,6 @@ import net.minecraft.server.packs.repository.PackRepository;
  * the file it was loaded from.
  */
 public final class InstalledArtefacts {
-	/** Id prefix of resource packs that were downloaded by the game. */
-	private static final String DOWNLOADED_PREFIX = "downloaded/";
-
 	/** Whether the folder with the mods was already written into the log. */
 	private static boolean reported;
 
@@ -102,13 +97,27 @@ public final class InstalledArtefacts {
 	 * <p>Every pack in the resource pack folder of the player is reported - not only the ones
 	 * that are switched on. A pack that is merely in the folder can be switched on at any
 	 * time, and then it would be in the game without the server knowing anything about it.
-	 * The packs that the game downloaded itself are reported as well, if they are switched
-	 * on. Packs that are provided by a mod are not reported - they are part of the mod itself
+	 * Packs that are provided by a mod are not reported - they are part of the mod itself
 	 * and are checked with the mods.</p>
+	 *
+	 * <p>The packs that the server sent are not reported. They lie in the download folder of
+	 * the game and belong to the server, not to the player: a server that sends a pack must
+	 * not be broken by the check of a client. A player who wants such a pack for good copies
+	 * it into the resource pack folder - and then it is a file of the player and it is
+	 * checked like every other one.</p>
 	 */
 	public static List<Artefact> resourcePacks() {
+		return resourcePacksIn(FabricLoader.getInstance().getGameDir().resolve("resourcepacks"));
+	}
+
+	/**
+	 * Every resource pack in the given folder.
+	 *
+	 * @param directory the folder of the player
+	 * @return the packs of the folder
+	 */
+	static List<Artefact> resourcePacksIn(Path directory) {
 		List<Artefact> artefacts = new ArrayList<>();
-		Path directory = FabricLoader.getInstance().getGameDir().resolve("resourcepacks");
 
 		// Every pack in the folder of the player. The name of the file is used, so that the
 		// allow list names the file and not the title of the pack.
@@ -134,50 +143,22 @@ public final class InstalledArtefacts {
 			}
 		}
 
-		// The packs that the game downloaded itself. They are only reported when they are
-		// switched on - the game takes them out of the list otherwise.
-		PackRepository repository;
-
-		try {
-			repository = Minecraft.getInstance().getResourcePackRepository();
-		} catch (Exception e) {
-			SecureClientAdditions.LOGGER.warn("Could not read the selected resource packs: {}", e.toString());
-			return artefacts;
-		}
-
-		if (repository == null) {
-			return artefacts;
-		}
-
-		for (Pack pack : repository.getSelectedPacks()) {
-			String id = pack.getId();
-
-			if (id == null || !id.startsWith(DOWNLOADED_PREFIX)) {
-				continue;
-			}
-
-			Path file = null;
-			Path candidate = FabricLoader.getInstance().getGameDir()
-					.resolve("downloads")
-					.resolve(id.substring(DOWNLOADED_PREFIX.length()));
-
-			if (Files.isRegularFile(candidate)) {
-				file = candidate.toAbsolutePath().normalize();
-			}
-
-			String name = id.substring(DOWNLOADED_PREFIX.length());
-
-			artefacts.add(new Artefact(Kind.RESOURCE_PACK, name, id, "",
-					file == null ? "" : hash(file), file));
-		}
-
 		return artefacts;
 	}
 
 	/** Returns every shader pack that is installed. */
 	public static List<Artefact> shaders() {
+		return shadersIn(FabricLoader.getInstance().getGameDir().resolve("shaderpacks"));
+	}
+
+	/**
+	 * Every shader pack in the given folder.
+	 *
+	 * @param directory the folder of the player
+	 * @return the shaders of the folder
+	 */
+	static List<Artefact> shadersIn(Path directory) {
 		List<Artefact> artefacts = new ArrayList<>();
-		Path directory = FabricLoader.getInstance().getGameDir().resolve("shaderpacks");
 
 		if (!Files.isDirectory(directory)) {
 			return artefacts;
@@ -450,6 +431,61 @@ public final class InstalledArtefacts {
 		}
 
 		return jars;
+	}
+
+	/**
+	 * Whether the player could have put that file there.
+	 *
+	 * <p>That is the folder the loader takes its mods from and the mods folder of the game.
+	 * Both are needed: the official NoRisk launcher gives the loader a folder of its own with
+	 * {@code fabric.modsFolder}, but it puts the mods of a mod pack into the mods folder of
+	 * the game. A file in one of them belongs to the player - even if it calls itself
+	 * "minecraft".</p>
+	 *
+	 * @param file the file in question
+	 * @return whether the player could have put the file there
+	 */
+	public static boolean isPlayerModFile(Path file) {
+		if (file == null) {
+			return false;
+		}
+
+		try {
+			Path game = FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
+
+			return ArtefactRules.isPlayerModFile(file, modsDirectory(), game.resolve("mods"));
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
+	/**
+	 * Whether the loader takes its mods from that file.
+	 *
+	 * <p>That is the case for the files in the mods folder and for the files that the
+	 * loader was told to load with the system property {@code fabric.addMods}. The
+	 * official NoRisk launcher uses that property: it keeps the mods of a profile in
+	 * its own mod cache and hands them to the loader with a list file, and it puts the
+	 * mods of a mod pack into the mods folder of the instance. A mod that was loaded
+	 * that way is in the game, although it does not lie in the folder of the mods.</p>
+	 *
+	 * @param file the file in question
+	 * @return whether the loader takes a mod from that file
+	 */
+	public static boolean isLoadedFrom(Path file) {
+		if (file == null) {
+			return false;
+		}
+
+		Path wanted = file.toAbsolutePath().normalize();
+
+		for (Path jar : candidateJars()) {
+			if (jar.toAbsolutePath().normalize().equals(wanted)) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/** Whether a file is a jar. */

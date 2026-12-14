@@ -142,6 +142,22 @@ public final class ScResetter {
 				continue;
 			}
 
+			if (entry.isLauncherOwned()) {
+				// The launcher of the player is in charge of the file. The official
+				// NoRisk launcher keeps the mods of the official packs in its own mod
+				// cache and puts the mods of a mod pack into the mods folder of the
+				// instance. The client must not install such a file as well: the game
+				// refuses to start with two copies of the same mod, and the player would
+				// not be able to play at all.
+				//
+				// The file is still checked - the name, and the hash and the version when
+				// the allow list names them. A player who replaces the file with a cheat
+				// is caught that way.
+				SecureClientAdditions.LOGGER.info("The entry for {} belongs to the launcher - "
+						+ "the file is not installed by the client", entry.name());
+				continue;
+			}
+
 			String targetName = entry.targetName();
 
 			if (targetName.isBlank()) {

@@ -144,7 +144,8 @@ Alle Pfade sind **relativ** zu `secure-client/`.
       "version": "0.6.0",
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "url": "https://api.modrinth.com/maven/maven/modrinth/sodium/bAZQdGpg/sodium-bAZQdGpg.jar",
-      "target": "sodium-bAZQdGpg.jar"
+      "target": "sodium-bAZQdGpg.jar",
+      "owner": "launcher"
     }
   ],
 
@@ -154,7 +155,8 @@ Alle Pfade sind **relativ** zu `secure-client/`.
       "version": "",
       "sha256": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
       "file": "files/resourcepacks/MyPack.zip",
-      "target": "MyPack.zip"
+      "target": "MyPack.zip",
+      "owner": "modpack"
     }
   ],
 
@@ -252,10 +254,10 @@ Adresse aus der Allowlist:
 {
   "id": "secureclientadditions",
   "name": "Secure Client Additions",
-  "version": "1.1.4",
-  "sha256": "5e82321a1082fd8137e74b84159fedcc606e9868b6948f835ebfe4da0fc2d832",
-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.4/secure-client-additions-1.1.4.jar",
-  "target": "secure-client-additions-1.1.4.jar"
+  "version": "1.1.5",
+  "sha256": "2249cd8b7ba60ca1d53e8545b070e0de55d73080719858dcc3978a22b8e81e54",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.5/secure-client-additions-1.1.5.jar",
+  "target": "secure-client-additions-1.1.5.jar"
 }
 ```
 
@@ -340,6 +342,16 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
   Log. Das gilt fuer die erzwungenen Konfigurationsdateien (`forcedConfigFiles[].target`) genauso:
   dort darf der Pfad in einen Unterordner des Spielverzeichnisses zeigen, aber nicht aus dem
   Spielverzeichnis heraus.
+* **`owner`** - wer die Datei verwaltet. Zwei Werte:
+  * `modpack` (Vorgabe): das ModPack besitzt die Datei. Der Client laedt sie aus
+    `files/` bzw. von `url`, aktualisiert sie und ersetzt sie, wenn sie fehlt oder nicht mehr
+    zum erlaubten Zustand passt.
+  * `launcher`: der **Launcher des Spielers** besitzt die Datei. Der offizielle
+    NoRisk-Launcher haelt die Mods des offiziellen Packs in einem eigenen Mod-Cache und legt
+    die Mods eines ModPacks in den Mods-Ordner der Instanz. Der Client installiert eine
+    solche Datei **nicht** - das Spiel startet mit zwei Kopien derselben Mod nicht. Er prueft
+    sie aber weiterhin: nach dem Namen, und nach `version` und `sha256`, wenn der Eintrag sie
+    nennt. Eine ausgetauschte Datei faellt damit auf.
 * **Nicht gelistete Mods sind verboten.** Jede Mod, die nicht auf der Allowlist steht, wird als
   Verletzung behandelt, entfernt und das Spiel wird neu gestartet.
   Ausgenommen sind nur `secureclientadditions` (die Mod selbst) und `fabric-api` / `fabricloader`.
@@ -390,12 +402,25 @@ des Packs ist egal.
 * **Resource Packs**: geprueft wird **jede** ZIP-Datei im Ordner `resourcepacks/` des
   Spielverzeichnisses - **auch wenn sie gar nicht ausgewaehlt ist**. Ein Pack, das nur im
   Ordner liegt, kann jederzeit eingeschaltet werden und waere dann im Spiel, ohne dass der
-  Server etwas davon weiss. Ausserdem werden die Packs geprueft, die das Spiel selbst
-  heruntergeladen hat (`downloaded/`), wenn sie ausgewaehlt sind.
+  Server etwas davon weiss.
 
-Ist eine der beiden Listen **leer**, wird diese Kategorie gar nicht geprueft und es wird
-nichts entfernt. Das ist der Normalfall: die Listen sind leer, bis eine installierte
-Instanz Resource Packs und Shader hat.
+**Die Packs, die der Server schickt, werden nicht geprueft.** Sie liegen im Ordner
+`downloads/` des Spiels und gehoeren dem Server, nicht dem Spieler: ein Server, der ein
+Pack schickt, darf nicht durch die Pruefung eines Clients kaputtgemacht werden. Kopiert ein
+Spieler ein Server-Pack in den Ordner `resourcepacks/`, ist es eine Datei des Spielers - und
+dann wird sie geprueft wie jede andere.
+
+**Die beiden Listen sind Positivlisten.** Steht ein Shader nicht in der Liste, ist er nicht
+erlaubt und wird entfernt. Eine **leere** Liste heisst deshalb: in dieser Kategorie ist
+**nichts erlaubt**. Das gilt nur, wenn die Allowlist wirklich gelesen wurde - ist das
+Repository nicht erreichbar, wird nichts geprueft und nichts entfernt. Der Unterschied
+zwischen "leer" und "nicht gelesen" ist wichtig: eine leer gelesene Allowlist darf keine
+Datei des Spielers loeschen.
+
+Die Liste der **Mods** ist die Ausnahme: dort heisst eine leere Liste "es wird nichts
+geprueft". Waere sie auch dort eine Positivliste, wuerde eine leere Allowlist alle Mods des
+Spielers loeschen - auch die Mods des ModPacks selbst. Das Spiel waere dann nicht mehr
+spielbar, und die Pruefung haette keinen Cheat gefunden, sondern die Installation zerstoert.
 
 ### Der mods-Ordner
 
@@ -407,6 +432,35 @@ auf einen anderen Ordner zeigen - der offizielle NoRisk-Launcher macht genau das
 Das ist nur eine Information fuer das Verstaendnis: die Allowlist nennt Mods ueber ihren
 Namen und ihre ID, nicht ueber ihren Pfad. Wer eine Mod in einem anderen Ordner installiert,
 falsch herum - sie wird trotzdem erkannt.
+
+**Woher die Mods im offiziellen Launcher kommen.** Der offizielle NoRisk-Launcher laedt
+jede Mod **einmal** in seinen eigenen Mod-Cache und laesst den Loader sie von dort lesen:
+
+| Mod | Ort | Wie der Loader sie bekommt |
+| --- | --- | --- |
+| Mods des offiziellen Packs | Mod-Cache des Launchers | `fabric.addMods` |
+| Mods des ModPacks (`.noriskpack`) | `<Instanz>/mods/*.jar` | `fabric.addMods` |
+| Mods, die der Spieler selbst hinlegt | `<Instanz>/mods/*.jar` | `fabric.addMods` |
+| der Ordner `nrc-<Version>-fabric` | `<Instanz>/mods/nrc-<Version>-fabric` | `fabric.modsFolder` |
+
+Der Launcher laedt die lose JARs aus `<Instanz>/mods` **ohne jede Pruefung** - sie sollen
+sich wie eine Mod verhalten, die der Spieler selbst hinzugefuegt hat. Der Client ist damit
+das einzige, was einen Cheat-Client in diesem Ordner aufspueren kann.
+
+**Zwei Kopien derselben Mod verhindern den Start des Spiels.** Deshalb installiert der
+Client eine Datei mit `owner: "launcher"` **nicht** selbst - der Launcher liefert sie
+schon. Ein Eintrag ohne `owner` gehoert dem ModPack und wird vom Client installiert.
+
+**Die Mod selbst aktualisiert sich auch dann**, wenn sie der Launcher aus dem Mods-Ordner
+der Instanz geliefert hat: der Client ersetzt die Datei, aus der er selbst geladen wurde,
+wenn sie der Loader auch liest. Ein Mod aus einer Entwicklungsumgebung wird nie angefasst.
+
+**Ein Ordner reicht nicht.** Die Mods des Spiels liegen beim offiziellen Launcher im
+Mods-Ordner der Instanz, die Mods des Loaders in einem eigenen Ordner darunter. Beide
+Ordner zaehlen als "hier kann der Spieler eine Mod hingelegt haben". Eine Datei, die sich
+`minecraft` oder `java` nennt, wird deshalb **geprueft**, wenn sie in einem dieser Ordner
+liegt - sie wird nur dann verschont, wenn sie zur Installation gehoert (das Spieljar liegt
+in den Bibliotheken des Launchers).
 
 ### Mods ohne `sha256`
 

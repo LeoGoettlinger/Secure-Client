@@ -160,6 +160,51 @@ class ArtefactCheckerTest {
 		assertTrue(removal.blocked().isEmpty());
 	}
 
+	/**
+	 * Only the packs of the player are reported.
+	 *
+	 * <p>Die Packs, die der Server schickt, liegen im Download-Ordner des Spiels und
+	 * gehoeren dem Server. Ein Server, der ein Pack schickt, darf nicht durch die
+	 * Pruefung eines Clients kaputtgemacht werden. Kopiert der Spieler ein solches
+	 * Pack in den Resource-Pack-Ordner, ist es eine Datei des Spielers - und dann
+	 * wird sie geprueft wie jede andere.</p>
+	 */
+	@Test
+	void onlyThePacksOfThePlayerAreReported() throws IOException {
+		Path directory = Files.createTempDirectory("secure-client");
+		Path pack = directory.resolve("complement.zip");
+		Files.write(pack, "pack".getBytes(StandardCharsets.UTF_8));
+
+		List<InstalledArtefacts.Artefact> artefacts = InstalledArtefacts.resourcePacksIn(directory);
+
+		assertEquals(1, artefacts.size());
+		assertEquals("complement.zip", artefacts.get(0).name());
+		assertEquals(pack.toAbsolutePath().normalize(), artefacts.get(0).file());
+	}
+
+	/** A file that is not a resource pack is not a resource pack. */
+	@Test
+	void aFileThatIsNoZipIsNoResourcePack() throws IOException {
+		Path directory = Files.createTempDirectory("secure-client");
+		Files.write(directory.resolve("notes.txt"), "text".getBytes(StandardCharsets.UTF_8));
+
+		assertTrue(InstalledArtefacts.resourcePacksIn(directory).isEmpty());
+	}
+
+	/** Every file in the shader folder is a shader - the name of the file is used. */
+	@Test
+	void everyFileInTheShaderFolderIsAShader() throws IOException {
+		Path directory = Files.createTempDirectory("secure-client");
+		Path shader = directory.resolve("complementary.zip");
+		Files.write(shader, "shader".getBytes(StandardCharsets.UTF_8));
+
+		List<InstalledArtefacts.Artefact> artefacts = InstalledArtefacts.shadersIn(directory);
+
+		assertEquals(1, artefacts.size());
+		assertEquals(InstalledArtefacts.Kind.SHADER, artefacts.get(0).kind());
+		assertEquals("complementary.zip", artefacts.get(0).name());
+	}
+
 	/** An installed artefact. */
 	private static InstalledArtefacts.Artefact artefact(InstalledArtefacts.Kind kind, String name,
 			String id, Path file) {

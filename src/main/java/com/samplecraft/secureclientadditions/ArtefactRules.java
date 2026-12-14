@@ -1,5 +1,6 @@
 package com.samplecraft.secureclientadditions;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 
@@ -31,6 +32,51 @@ public final class ArtefactRules {
 			List.of("minecraft", "mixinextras", "java");
 
 	private ArtefactRules() {
+	}
+
+	/**
+	 * Whether the mods are checked against the allow list.
+	 *
+	 * <p>The list of the mods is a positive list as well, but an empty list means
+	 * "nothing is checked" here and not "nothing is allowed": the mods of the mod pack
+	 * itself would be taken away as well, and the player could not play at all. A check
+	 * that breaks the game finds no cheat - it only destroys the installation.</p>
+	 *
+	 * @param config the configuration of the mod pack
+	 * @return whether the mods are checked
+	 */
+	public static boolean checksMods(ScConfig.Data config) {
+		return config.modCheckEnabled() && !config.allowedMods().isEmpty();
+	}
+
+	/**
+	 * Whether the resource packs are checked against the allow list.
+	 *
+	 * <p>Here an empty list means "no resource pack is allowed": the administrator
+	 * decides which packs the players get, and a pack that is not named is a pack the
+	 * player was not allowed to add. That is only true when the allow list was really
+	 * read - a repository that cannot be reached must not take the resource packs of
+	 * the player away.</p>
+	 *
+	 * @param config the configuration of the mod pack
+	 * @return whether the resource packs are checked
+	 */
+	public static boolean checksResourcePacks(ScConfig.Data config) {
+		return config.resourcePackCheckEnabled() && config.allowlistLoaded();
+	}
+
+	/**
+	 * Whether the shaders are checked against the allow list.
+	 *
+	 * <p>The rule is the same as the one for the resource packs: an allow list that was
+	 * read is a positive list, and an allow list that could not be read checks
+	 * nothing.</p>
+	 *
+	 * @param config the configuration of the mod pack
+	 * @return whether the shaders are checked
+	 */
+	public static boolean checksShaders(ScConfig.Data config) {
+		return config.shaderCheckEnabled() && config.allowlistLoaded();
 	}
 
 	/**
@@ -276,5 +322,51 @@ public final class ArtefactRules {
 		}
 
 		return OWNED_BY_THE_INSTALLATION.contains(id.toLowerCase(Locale.ROOT));
+	}
+
+	/**
+	 * Whether the file lies in a folder where the player could have put a mod.
+	 *
+	 * <p>Das ist der Ordner, den der Loader liest, und der Mods-Ordner des Spiels. Beide
+	 * muessen es sein: der offizielle NoRisk-Launcher gibt dem Loader mit
+	 * {@code fabric.modsFolder} einen eigenen Ordner, legt die Mods eines ModPacks aber in
+	 * den Mods-Ordner des Spiels. Eine Datei, die dort liegt, gehoert dem Spieler - auch
+	 * wenn sie sich {@code minecraft} nennt. Sonst wuerde eine so benannte Mod der
+	 * Installation zugerechnet und nicht geprueft.</p>
+	 *
+	 * <p>Die Dateien des Launchers (sein Mod-Cache) liegen nicht in diesen Ordnern. Sie
+	 * werden wie jede andere Datei geprueft - sie stehen in der Allowlist, wenn sie
+	 * erlaubt sind.</p>
+	 *
+	 * @param file the file in question
+	 * @param loaderFolder the folder the loader takes its mods from
+	 * @param gameFolder the mods folder of the game
+	 * @return whether the player could have put the file there
+	 */
+	public static boolean isPlayerModFile(Path file, Path loaderFolder, Path gameFolder) {
+		if (file == null) {
+			return false;
+		}
+
+		Path wanted = file.toAbsolutePath().normalize();
+
+		if (liesIn(wanted, loaderFolder) || liesIn(wanted, gameFolder)) {
+			return true;
+		}
+
+		return false;
+	}
+
+	/** Whether the file lies in the given folder. */
+	private static boolean liesIn(Path file, Path folder) {
+		if (folder == null) {
+			return false;
+		}
+
+		try {
+			return file.startsWith(folder.toAbsolutePath().normalize());
+		} catch (Exception e) {
+			return false;
+		}
 	}
 }

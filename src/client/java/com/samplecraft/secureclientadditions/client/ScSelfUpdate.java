@@ -156,9 +156,16 @@ public final class ScSelfUpdate {
 			// wuerde sich die Mod in einem NoRisk-Profil nie selbst aktualisieren.
 			Path mods = InstalledArtefacts.modsDirectory();
 
-			if (!ModsFolder.liesIn(own, mods)) {
-				SecureClientAdditions.LOGGER.info("The mod does not lie in the mods folder {} - "
-						+ "it is not updated", mods);
+			// Der zweite Weg, auf dem der Loader seine Mods bekommt, ist die
+			// Systemeigenschaft fabric.addMods. Der offizielle NoRisk-Launcher
+			// haendiert dem Loader damit eine Listendatei: die Mods des Profils aus
+			// seinem Mod-Cache und die Mods, die der Spieler in den Mods-Ordner der
+			// Instanz gelegt hat. Eine Mod, die von dort geladen wurde, ist im Spiel -
+			// auch wenn sie nicht im Ordner der Mods liegt. Sie darf sich deshalb
+			// selbst aktualisieren.
+			if (!ModsFolder.liesIn(own, mods) && !InstalledArtefacts.isLoadedFrom(own)) {
+				SecureClientAdditions.LOGGER.info("The mod is not a file that the loader reads - "
+						+ "it is not updated");
 				return null;
 			}
 

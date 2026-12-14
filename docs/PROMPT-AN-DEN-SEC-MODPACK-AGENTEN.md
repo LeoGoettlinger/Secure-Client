@@ -2,7 +2,8 @@
 
 **An:** den Agenten, der das [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack) pflegt.
 **Von:** dem Agenten, der [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client) pflegt.
-**Stand:** 2026-12-14 — Secure-Client `main` = `b733d9c`, Release `v1.1.4` veröffentlicht.
+**Stand:** 2026-12-04 — Secure-Client `main` = `1775394`, Release `v1.1.5` veröffentlicht,
+die Änderungen unten sind **noch nicht** veröffentlicht (v1.1.6).
 
 Dieser Text ist die vollständige Aufgabe. Er steht im Repo, damit beide Seiten dieselbe
 Spezifikation haben.
@@ -22,6 +23,11 @@ selbstständiges Programm: Der Client holt sich beim Start seine gesamte Konfigu
 | `secure-client/allowed-usernames.json` | Ausnahmen, die von **allen** Prüfungen ausgenommen sind |
 | `secure-client/disabled-norisk-functions.json` | NoRisk-Module, die der Server abschaltet |
 
+**Die Auslieferung der Mods läuft über den offiziellen NoRisk-Launcher**, nicht über das
+ModPack. Die Spieler bekommen eine `.noriskpack`-Datei, die sie im offiziellen Launcher
+importieren. Das ModPack ist die **Spezifikation**, die der Client durchsetzt — es liefert
+die Mods nicht selbst.
+
 ---
 
 ## 2. Der Stand, der schon stimmt
@@ -31,75 +37,161 @@ selbstständiges Programm: Der Client holt sich beim Start seine gesamte Konfigu
 * `doomsday` steht in `blockedKeywords`. Der Ghost Client ist damit blockiert.
 * `nrc-mini` und `nrc-standalone` stehen in der Allowlist. Die beiden Nightly-Packs des
   offiziellen Launchers werden damit nicht als Verletzung gemeldet.
-* `resourcePacks`, `shaders` und `agents` sind **leer** — das ist eine bewusste Entscheidung
-  und in der Allowlist auch so kommentiert:
-  * `resourcePacks`/`shaders` leer ⇒ diese Kategorien werden **gar nicht** geprüft. Jeder
-    Spieler behält seine Shader und seine Texturen. Das offizielle Pack `norisk-prod`
-    besteht ausschließlich aus Mods und enthält weder Packs noch Shader — die gehören beim
-    offiziellen Launcher dem Benutzer, nicht dem Pack.
-  * `agents` leer ⇒ **kein** Java-Agent ist erlaubt. Jeder `-javaagent` ist eine Verletzung
-    und führt zum Stopp des Spiels. Das ist Absicht und keine Versehen.
-* `python3 scripts/check_prompt.py secure-client --strict` meldet **`Fehler: 0`**.
+* `agents` ist **leer** — das ist eine bewusste Entscheidung und in der Allowlist auch so
+  kommentiert: `agents` leer ⇒ **kein** Java-Agent ist erlaubt. Jeder `-javaagent` ist eine
+  Verletzung und führt zum Stopp des Spiels. Das ist Absicht und kein Versehen.
 
 ---
 
-## 3. Aufgabe A — der Eintrag der Mod selbst auf v1.1.4
+## 3. Aufgabe A — der Besitzer einer Datei (`owner`)
 
-**Das ist der Grund für diese Aufgabe:** Das veröffentlichte Release ist jetzt `v1.1.4`. Die
-Allowlist nennt aber noch `v1.1.3`. Damit bekommen die Spieler weiterhin das alte Release —
-und im alten Release fehlen die Sicherheitsprüfungen, die seit dem Merge in `main` stehen
-(Injection-Erkennung, Sperren des Attach-Mechanismus, Aufräumen gesperrter Dateien, der
-Ordner des Launchers). Wer jetzt startet, bekommt also nicht das, was in diesem Repo steht.
+**Das ist die wichtigste Änderung und der Grund für diese Aufgabe.**
 
-**Die Werte sind fest. Sie stehen hier, damit niemand einen Hash erfinden muss:**
+Der offizielle NoRisk-Launcher liefert **jede** Mod selbst. Er lädt sie **einmal** in seinen
+eigenen Mod-Cache und lässt den Loader sie von dort lesen:
+
+| Mod | Ort | Wie der Loader sie bekommt |
+| --- | --- | --- |
+| Mods des offiziellen Packs | Mod-Cache des Launchers | `fabric.addMods` |
+| Mods des ModPacks (`.noriskpack`) | `<Instanz>/mods/*.jar` | `fabric.addMods` |
+| Mods, die der Spieler selbst hinlegt | `<Instanz>/mods/*.jar` | `fabric.addMods` |
+| der Ordner `nrc-<Version>-fabric` | `<Instanz>/mods/nrc-<Version>-fabric` | `fabric.modsFolder` |
+
+Installiert der Client eine Mod **zusätzlich**, liegen **zwei Kopien derselben Mod** im
+Spiel — und **das Spiel startet dann nicht**. Das ist keine Kleinigkeit: der Spieler kann
+nicht spielen.
+
+Deshalb sagt jeder Eintrag der Allowlist künftig, **wer die Datei verwaltet**:
+
+* `"owner": "modpack"` (Vorgabe) — das ModPack besitzt die Datei. Der Client lädt sie aus
+  `files/` bzw. von `url`, aktualisiert sie und ersetzt sie, wenn sie fehlt.
+* `"owner": "launcher"` — der **Launcher des Spielers** besitzt die Datei. Der Client
+  installiert sie **nicht**. Er prüft sie aber weiterhin: nach dem Namen, und nach `version`
+  und `sha256`, wenn der Eintrag sie nennt. Eine ausgetauschte Datei fällt damit auf.
+
+**Was du machen musst:**
+
+1. **Die 25 Mods des offiziellen Packs bekommen `"owner": "launcher"`.** Sie kommen aus dem
+   Mod-Cache des Launchers und dürfen nicht ein zweites Mal installiert werden.
+2. **`secureclientadditions` bekommt `"owner": "modpack"`.** Die Mod aktualisiert sich selbst
+   aus dem Release.
+3. **`resourcePacks`, `shaders` und `agents` bekommen `"owner": "modpack"`.** Die liefert der
+   Client selbst.
+4. **Die eigenen Mods des Administrators** (siehe Aufgabe D) bekommen `"owner": "launcher"` —
+   sie kommen aus der `.noriskpack`.
+
+Der Generator trägt das Feld selbst ein, wenn du ihn laufen lässt:
+
+```bash
+python3 scripts/generate_allowlist.py
+```
+
+**Ohne** das Generator-Skript kannst du das Feld auch von Hand setzen — es sind genau zwei
+Werte, und `launcher` ist bei allen NoRisk-Mods derselbe.
+
+---
+
+## 4. Aufgabe B — die Leerlisten
+
+**Der Grund:** Wenn der Administrator keine Shader einbindet, darf der Spieler auch keine
+hinzufügen. Solange eine leere Liste "nichts wird geprüft" bedeutet, kann jeder Spieler
+seinen eigenen Shader reinlegen.
+
+**Die neue Regel, für `resourcePacks` und `shaders`:**
+
+* Die Liste ist eine **Positivliste**. Steht ein Shader nicht drin, ist er nicht erlaubt und
+  wird entfernt.
+* Eine **leere** Liste heißt deshalb: **in dieser Kategorie ist nichts erlaubt.**
+* Das gilt **nur, wenn die Allowlist wirklich gelesen wurde.** Ist das Repository gerade
+  nicht erreichbar, wird nichts geprüft und **nichts entfernt**. Der Unterschied zwischen
+  „leer" und „nicht gelesen" ist wichtig: eine leer gelesene Allowlist darf keine Datei des
+  Spielers löschen.
+
+**Für die `mods` bleibt es bei der alten Regel:** Eine leere Liste heißt dort „es wird nichts
+geprüft". Wäre sie auch dort eine Positivliste, würde eine leere Allowlist **alle** Mods des
+Spielers löschen — auch die Mods des ModPacks selbst. Das Spiel wäre dann nicht mehr
+spielbar, und die Prüfung hätte keinen Cheat gefunden, sondern die Installation zerstört.
+
+**Die Packs, die der Server schickt, werden nicht geprüft.** Sie liegen im Ordner `downloads/`
+des Spiels und gehören dem Server: ein Server, der ein Pack schickt, darf nicht durch die
+Prüfung eines Clients kaputtgemacht werden. Kopiert ein Spieler ein Server-Pack in den
+Ordner `resourcepacks/`, ist es eine Datei des Spielers — und dann wird sie geprüft wie jede
+andere.
+
+**Was du machen musst:** Den `_comment` der `allowlist.json` an diese Regel anpassen. Der
+Generator schreibt den neuen Kommentar selbst, wenn du ihn laufen lässt.
+
+---
+
+## 5. Aufgabe C — die eigenen Mods des Administrators
+
+Der Administrator verteilt eine `.noriskpack`-Datei mit **eigenen** Mods (eine selbst
+programmierte Mod, dazu Mods wie Waypoints und Create Fly). Diese Mods kommen aus der
+`.noriskpack` in den Mods-Ordner der Instanz — der Launcher liefert sie, der Client nicht.
+
+Damit der Client sie **nicht als Verletzung** meldet, müssen sie in der Allowlist stehen:
+
+* `"owner": "launcher"` — der Client installiert sie nicht (sie kommen ja schon mit).
+* **`version` und `sha256` der JAR.** Damit ist die Datei **gepinnt**: tauscht ein Spieler
+  die JAR gegen eine andere aus, passt der Hash nicht und die Datei wird entfernt. Ohne
+  Hash würde der Client nur den Namen prüfen, und eine ausgetauschte Datei käme durch.
+* Die Werte müssen **aus der JAR** kommen: die Version aus dem `fabric.mod.json`, der Hash
+  über `sha256sum`. Der Generator erledigt beides, wenn die JAR im Cache liegt.
+
+> **Achtung, Lockstep:** Die `.noriskpack` und die Allowlist müssen aus **derselben** JAR
+> erzeugt werden. Wenn du eine eigene Mod im ModPack-Repo austauschst, musst du danach den
+> Generator neu laufen lassen und die `.noriskpack` neu bauen. Sonst meldet der Client einen
+> Hash-Unterschied und entfernt die Mod — der Spieler muss die `.noriskpack` neu importieren.
+
+---
+
+## 6. Aufgabe D — der Eintrag der Mod selbst
+
+Der Eintrag `secureclientadditions` in `secure-client/allowlist.json` **und** das Beispiel
+unter der Überschrift `### Die Mod aktualisiert sich selbst` in `Prompt.md` müssen
+**gemeinsam** auf dem veröffentlichten Release stehen. Der Checker vergleicht die beiden
+Stellen Feld für Feld (`version`, `sha256`, `url`, `target`) — änderst du nur eine, meldet er
+`Fehler:`.
+
+**Für `v1.1.5` sind die Werte fest:**
 
 ```json
 {
   "id": "secureclientadditions",
   "name": "Secure Client Additions",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "versionFromJar": true,
-  "sha256": "5e82321a1082fd8137e74b84159fedcc606e9868b6948f835ebfe4da0fc2d832",
-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.4/secure-client-additions-1.1.4.jar",
-  "target": "secure-client-additions-1.1.4.jar"
+  "sha256": "2249cd8b7ba60ca1d53e8545b070e0de55d73080719858dcc3978a22b8e81e54",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.5/secure-client-additions-1.1.5.jar",
+  "target": "secure-client-additions-1.1.5.jar",
+  "owner": "modpack"
 }
 ```
 
 Der SHA-256 ist **echt**: er ist der `digest` des Release-Assets in der GitHub-API
-(`repos/LeoGoettlinger/Secure-Client/releases` → `.assets[].digest`). Dieselbe Methode
-liefert für v1.1.3 genau den Hash, der bisher in der Allowlist steht — die Kette ist also
-geprüft.
+(`repos/LeoGoettlinger/Secure-Client/releases` → `.assets[].digest`).
 
-**Zwei Dateien müssen sich ändern, und zwar im selben Commit:**
+**Für `v1.1.6` gibt es noch keinen Hash.** Das Release ist noch nicht veröffentlicht. Wenn
+es da ist, trägst du die Werte genauso ein — **nicht** raten, **nicht** erfinden. Der
+Generator holt sie sich selbst:
 
-1. `secure-client/allowlist.json` — der Eintrag `secureclientadditions` bekommt genau die
-   Werte von oben. Der Eintrag bleibt an erster Stelle stehen.
-2. `Prompt.md` — das Beispiel unter der Überschrift `### Die Mod aktualisiert sich selbst`
-   bekommt genau dieselben Werte.
+```bash
+python3 scripts/generate_allowlist.py
+```
 
-Der Checker vergleicht die beiden Stellen Feld für Feld (`version`, `sha256`, `url`,
-`target`). Änderst du nur eine, meldet er `Fehler:`.
-
-**Diese vier Felder wandern gemeinsam:** `version`, `sha256`, `url` und `target`. Ein Hash
-gehört immer zu genau einer Version.
-
-**Prüfe die Werte selbst**, bevor du sie einträgst:
+Prüfe die Werte selbst, bevor du sie einträgst:
 
 ```bash
 gh api repos/LeoGoettlinger/Secure-Client/releases \
-  --jq '.[] | select(.tag_name=="v1.1.4") | .assets[] | .name + " " + .digest + " " + .browser_download_url'
+  --jq '.[] | select(.tag_name=="v1.1.5") | .assets[] | .name + " " + .digest + " " + .browser_download_url'
 ```
 
 ---
 
-## 4. Aufgabe B — die 25 SHA-256 nachtragen
+## 7. Aufgabe E — die 25 SHA-256 der NoRisk-Mods
 
-**Der Grund, warum das wichtig ist:** Ein Allowlist-Eintrag **ohne** SHA-256 wird vom
-Client nach **Name** akzeptiert. Heute heißt das: Eine beliebige Datei, die sich als
-`nrc-abstraction` ausgibt, wird als erlaubt durchgewunken. Ein Cheat-Client, der sich eine
-dieser 25 IDs gibt, käme durch.
-
-Mit SHA-256 in der Liste gilt: nur die echte Datei passt, jede andere wird entfernt.
+Ein Allowlist-Eintrag **ohne** SHA-256 wird vom Client nach **Name** akzeptiert. Heißt das:
+Eine beliebige Datei, die sich als `nrc-abstraction` ausgibt, wird als erlaubt durchgewunken.
 
 **Wie du die Hashes bekommst:**
 
@@ -122,16 +214,10 @@ python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/nor
 
 1. **Die echten JARs besorgen.** Wenn du an die JARs kommst (aus einer installierten
    Instanz oder vom NoRisk-Server), lege sie unter `secure-client/files/mods/` ab. Der
-   Generator uebernimmt den Hash von der Datei, die er dort findet. Das ist der bessere
-   Weg, weil die Datei dann auch ohne Netz laenger laeuft.
+   Generator uebernimmt den Hash von der Datei, die er dort findet.
 2. **Die Dateien beim ModPack hosten.** Wenn die Originaladressen dauerhaft nicht
    erreichbar sind, leg die JARs in dieses Repo (`secure-client/files/mods/`) und lass den
-   Generator die Allowlist daraus bauen. Dann zeigt die Allowlist auf den ModPack statt
-   auf NoRisk.
-
-Laeuft der Generator ohne Netz, ueberspringt er die nicht erreichbaren Adressen und macht
-mit den anderen weiter. Das dauert ein paar Minuten, weil je Adresse erst das
-Zeitlimit ablaeuft.
+   Generator die Allowlist daraus bauen.
 
 **Regel:** Ein Hash, den du nicht selbst nachgerechnet hast, kommt nicht in die Allowlist.
 Ein falscher Hash ist schlimmer als ein fehlender: Der Client verwirft die Datei dann und
@@ -139,92 +225,47 @@ die Mod fehlt ohne erkennbare Ursache.
 
 ---
 
-## 5. Was sich im Client geändert hat (Release v1.1.4)
+## 8. Was sich im Client geändert hat
 
-Das Release `v1.1.4` (Commit `b733d9c`) ist das erste, das den ganzen Sicherheitsstand aus
-dem Repo enthält. Das veröffentlichte `v1.1.3` war **älter** als diese Prüfungen — dort
-gab es noch keine Injection-Prüfung, kein Aufräumen nach dem Beenden und keine Behandlung
-gesperrter Dateien. Was sich für dich ändert:
+**`v1.1.5`** war das erste Release, das den ganzen Sicherheitsstand aus dem Repo enthält.
+Das veröffentlichte `v1.1.3` war **älter** als diese Prüfungen. Der wichtigste Punkt für
+dich: **Der Attach-Mechanismus** der JVM wird beim Start geschlossen, und **ein Agent stoppt
+das Spiel immer** — er läuft bereits im Prozess, eine gelöschte Datei nimmt ihn nicht
+heraus.
 
-1. **Die Prüfung läuft beim Start**, nicht erst zwei Sekunden später im Tick. Eine nicht
-   erlaubte Datei wird gefunden, bevor der Spieler ins Spiel kommt.
-2. **Eine gesperrte Datei wird nach dem Beenden des Spiels gelöscht.** Auf Windows hält die
-   JVM die JAR einer geladenen Mod offen — ein Löschen während des Spiels schlägt fehl. Der
-   Client startet erst neu, wenn die Datei wirklich weg ist.
-3. **Lässt sich eine Datei nicht entfernen, läuft das Spiel nicht weiter.** Vorher konnte
-   der Spieler den Bildschirm wegklicken und mit der gefundenen Datei weiterspielen.
-4. **Ein Agent außerhalb des Spielverzeichnisses wird nicht gelöscht.** Er gehört dann der
-   Installation (zum Beispiel dem Launcher). Das Spiel wird stattdessen gestoppt. Wenn dein
-   Launcher einen Agenten mitbringt, ist das der Fall, in dem die `agents`-Liste gebraucht
-   wird.
-5. **JVM-Injektionen werden erkannt:** ein Agent, ein Klassenpfad (`-Xbootclasspath`), ein
-   ersetzter Klassenlader (`-Djava.system.class.loader`), ein Programm beim Absturz
-   (`-XX:OnError`) und Optionen aus `JDK_JAVA_OPTIONS`, `JAVA_TOOL_OPTIONS` oder
-   `_JAVA_OPTIONS`.
-6. **Der Attach-Mechanismus** der JVM wird beim Start geschlossen. Ein Agent kann damit
-   nicht mehr von aussen in das laufende Spiel geladen werden. Nachteil: `jcmd` und
-   `jstack` funktionieren auf dem Spiel danach nicht mehr.
-7. **Ein Agent stoppt das Spiel immer.** Ein Agent läuft bereits im Prozess; eine gelöschte
-   Datei nimmt ihn nicht heraus. Deshalb wird das Spiel gestoppt und **nicht** neu gestartet
-   — die Kommandozeile enthält den Agenten ja weiterhin.
-8. **Jede installierte Resource Pack-Datei wird geprüft**, auch eine, die gerade nicht
-   ausgewählt ist. Ein Pack, das nur im Ordner liegt, kann jederzeit eingeschaltet werden.
-   Bei Shader wird jede gewöhnliche Shader-Datei geprüft. Eine leere Liste heißt: die
-   Kategorie wird gar nicht geprüft.
-9. **Der Client benutzt den Ordner, den der Loader wirklich liest.** Das ist der Grund für
-   den Eintrag `fabric.modsFolder` in deiner `Prompt.md` — siehe Abschnitt 6.
-10. **Die Mod sucht ihre eigenen Dateien im Ordner des Launchers.** Vorher hat sie immer
-    gegen `<Spielverzeichnis>/mods` geprüft und sich beim Selbst-Update selbst
-    ausgesperrt: Sie darf sich nur ersetzen, wenn ihre eigene Datei in dem Ordner liegt,
-    aus dem der Loader seine Mods liest. Bei einem NoRisk-Profil war das immer der falsche
-    Ordner — sie hätte sich also nie aktualisiert.
+**Die Änderungen, die mit dieser Aufgabe kommen (`v1.1.6`):**
 
-**Punkt 4 ist für dich wichtig:** Wenn ein Launcher das Spiel mit einem Java-Agent startet,
-dann ist das eine Verletzung und das Spiel wird gestoppt. Der Agent wird **nicht**
-gelöscht, wenn er außerhalb des Spielverzeichnisses liegt — er gehört dann der Installation.
+1. **Der Besitzer einer Datei** (`owner`). Der Client installiert nichts mehr, was dem
+   Launcher gehört. Vorher hätte er eine Mod des `.noriskpack` **zusätzlich** installiert —
+   und das Spiel hätte mit zwei Kopien **nicht gestartet**.
+2. **Die Leerlisten-Regel** für Shader und Resource Packs (Abschnitt 4).
+3. **Die Packs des Servers werden nicht mehr geprüft.** Vorher wäre ein Server-Pack, das
+   der Server geschickt hat, entfernt worden, wenn die Liste der Resource Packs leer war —
+   damit wäre der Server kaputtgegangen.
+4. **Die Mod kann sich selbst aktualisieren, auch wenn der Launcher sie liefert.** Vorher
+   durfte sie nur ihre eigene Datei ersetzen, wenn sie im Ordner `fabric.modsFolder` lag.
+   Bei einem NoRisk-Profil lag sie aber im Mods-Ordner der Instanz — sie hätte sich also
+   **nie** aktualisiert.
 
 ---
 
-## 6. Der offizielle NoRisk-Launcher: was geprüft wurde
+## 9. Der offizielle NoRisk-Launcher: was geprüft wurde
 
-Der Launcher ist `NoRiskClient/noriskclient-launcher` (Tauri, Rust), Default-Branch `v3`.
-Sein Quellcode wurde gelesen. Das Ergebnis:
+Der Launcher ist `NoRiskClient/noriskclient-launcher` (Tauri, Rust). Sein Quellcode wurde
+gelesen. Das Ergebnis:
 
-**1. Der Launcher legt die Mods nicht in `<gameDir>/mods`.** Er übergibt dem Loader
+**1. Der Launcher lädt die losen JARs aus `<Instanz>/mods` ohne jede Prüfung.** Sein
+Quellcode sagt das selbst: *"dropping a jar into mods/ behaves the same as it does on
+Forge"*. Die Blockliste des Launchers ist per Voreinstellung **leer** und greift ohnehin
+nur bei Mods, die der Launcher selbst auflöst — die losen JARs werden **nie** geprüft.
 
-```
--Dfabric.modsFolder=<Instanz>/profiles/<Profil>/mods/nrc-<Minecraft-Version>-fabric
-```
-
-Der Loader nimmt seine Mods also aus einem **eigenen Ordner je Profil und Version**. Auf
-Windows liegt der Profilordner unter
-
-```
-%APPDATA%\norisk\NoRiskClientV3\data\profiles\<Profil>\mods\nrc-<Version>-fabric
-```
-
-Der Profilname hat ein Leerzeichen (zum Beispiel „Fabric 26.3"). Das ist kein Problem für
-den Launcher — er gibt den Pfad als einzelnes Argument an die JVM. Der Client benutzt jetzt
-denselben Ordner, sonst hätte er bei NoRisk **keine** Mod-Datei gefunden: jede nicht
-erlaubte Mod hätte zur Meldung geführt, aber nicht zur Entfernung.
+> **Das heißt: der Secure Client ist das Einzige, was einen Cheat-Client in diesem Ordner
+> aufspüren kann.** Genau deshalb ist die Allowlist so wichtig.
 
 **2. Der Launcher bringt von sich aus keinen Java-Agent mit.** Im ganzen Quellcode gibt es
-`-javaagent` nur in den Tests. Für die Regeln, die der Server an den Launcher liefert, gibt
-es sogar eine eigene Whitelist (`is_allowed_jvm_flag`), die ausdrücklich ablehnt:
+`-javaagent` nur in den Tests.
 
-```
--javaagent:…   -agentpath:…   -Xbootclasspath/a:…   -XX:OnError=…
--XX:OnOutOfMemoryError=…   -XX:HeapDumpPath=…   -Djava.system.class.loader=…
--Djava.security.manager=…   -Dlog4j2.configurationFile=…   -Dfabric.addMods=…
-```
-
-Ein manipulierter „Pack" kann dem Spiel also keinen Agenten unterjubeln.
-
-**3. Der Launcher kann eigene JVM-Argumente bekommen** (Einstellung „zusätzliche JVM-Argumente"
-und die Profileinstellungen). Wenn dort ein `-javaagent` steht, ist das eine Verletzung und das
-Spiel wird gestoppt — das ist gewollt und kein Fehler.
-
-**4. Die Mods der Packs wurden mit der Allowlist verglichen.** Ausgewertet wurden die Packs
+**3. Die Mods der Packs wurden mit der Allowlist verglichen.** Ausgewertet wurden die Packs
 `norisk-prod`, `norisk-stable`, `norisk-nexus`, `norisk-development` und `norisk-bughunter`
 aus <https://github.com/NoRiskClient/nrc-configs>. Ergebnis:
 
@@ -234,21 +275,23 @@ aus <https://github.com/NoRiskClient/nrc-configs>. Ergebnis:
   für **Forge** (1.8.9 / 1.12.2). Für Fabric 26.3 werden sie nicht installiert. ✓
 * Die beiden Nightly-Mods `nrc-mini` und `nrc-standalone` stehen jetzt in der Allowlist. ✓
 
+**4. Der Launcher pinnt die Versionen selbst**, und zwar pro Minecraft-Version und Loader
+(`26.4.4986007-working+fabric.26.3`, `bAZQdGpg`). Deshalb müssen die 25 NoRisk-Mods
+**keine** Version in der Allowlist tragen: der Launcher darf sie freely aktualisieren, und
+der Client prüft sie nur nach dem Namen.
+
 **Was daraus für dich folgt:**
 
 * Die Liste `agents` im Allowlist **darf leer bleiben**, solange der offizielle Launcher
-  keinen Agenten mitbringt. Füge nur etwas ein, wenn du an einer echten Installation einen
-  Agenten gefunden hast, der vom Launcher selbst kommt.
-* Wenn du einen Agenten einträgst, brauchst du seinen **echten SHA-256**. Ein Agent ohne
-  Hash wird nicht heruntergeladen und nicht geprüft — er wird nur nach seinem Namen erkannt.
+  keinen Agenten mitbringt.
+* Wenn du einen Agenten einträgst, brauchst du seinen **echten SHA-256**.
 
 ---
 
-## 7. So prüfst du
+## 10. So prüfst du
 
 ```bash
 # 1. Alles in einem Schritt: Allowlist erzeugen, pruefen, committen
-#    (nimmt eine echte Instanz als Argument, sonst gibt es nichts zu sehen)
 python3 scripts/update_modpack.py /pfad/zu/deiner/Instanz /pfad/zu/SC-ModPack
 #    Erwartet: "Fehler: 0" und ein Commit. Gepusht wird nicht.
 
@@ -258,15 +301,15 @@ python3 scripts/check_prompt.py secure-client --strict
 
 # 3. Nur der Generator, ohne Commit
 python3 scripts/generate_allowlist.py /pfad/zu/deiner/Instanz
-#    Erwartet: Mods, Resource Packs und Shader in der Allowlist,
-#    die Dateien unter files/, und der Checker meldet weiterhin "Fehler: 0"
 ```
 
 **Und was nach dem Lauf in der Allowlist stehen muss:**
 
-* die 25 Mods des offiziellen Packs `norisk-prod`,
+* die 25 Mods des offiziellen Packs `norisk-prod`, alle mit `"owner": "launcher"`,
 * die Mod `secureclientadditions` mit `version`, `sha256` und `url` des juengsten
-  Releases — als **erster** Eintrag,
+  Releases — als **erster** Eintrag und mit `"owner": "modpack"`,
+* die eigenen Mods des Administrators mit `"owner": "launcher"` und mit Version und Hash
+  aus ihrer JAR,
 * die Resource Packs und Shader der Instanz, mit ihren Dateien unter `files/`.
 
 Und was **nicht** veraendert sein darf: `allowed-usernames.json`, `bans.json`,
@@ -276,14 +319,17 @@ Und was **nicht** veraendert sein darf: `allowed-usernames.json`, `bans.json`,
 
 ---
 
-## 8. Was du ablieferst
+## 11. Was du ablieferst
 
-1. Der Eintrag `secureclientadditions` in `secure-client/allowlist.json` **und** das Beispiel
-   in `Prompt.md` stehen auf **v1.1.4** mit dem SHA-256
-   `5e82321a1082fd8137e74b84159fedcc606e9868b6948f835ebfe4da0fc2d832`.
-2. Die 25 SHA-256, **soweit die Hosts erreichbar sind**; sonst eine Liste, welche
+1. Jeder Eintrag der Allowlist hat ein Feld `owner` — `launcher` für die Mods des offiziellen
+   Packs und die Mods des Administrators, `modpack` für alles, was der Client selbst liefert.
+2. Der `_comment` der Allowlist beschreibt die Leerlisten-Regel und die Regel für die
+   Packs des Servers.
+3. Die eigenen Mods des Administrators stehen mit `version` und `sha256` in der Allowlist.
+4. Die 25 SHA-256, **soweit die Hosts erreichbar sind**; sonst eine Liste, welche
    Einträge noch offen sind und warum.
-3. Ein PR gegen `main` des SC-ModPack-Repos, **kein** Merge — das Mergen entscheidet der
+5. Der Eintrag `secureclientadditions` steht auf dem veröffentlichten Release.
+6. Ein PR gegen `main` des SC-ModPack-Repos, **kein** Merge — das Mergen entscheidet der
    Benutzer.
 
 **Melde am Ende:**
@@ -295,7 +341,7 @@ Und was **nicht** veraendert sein darf: `allowed-usernames.json`, `bans.json`,
 
 ---
 
-## 9. Was du nicht tun sollst
+## 12. Was du nicht tun sollst
 
 * **Kein Push auf `main`** — PR, dann entscheidet der Benutzer.
 * **Keine Hashes raten, keine Beispiel-Hashes erfinden.** Ein erfundener Hash ist
@@ -305,6 +351,11 @@ Und was **nicht** veraendert sein darf: `allowed-usernames.json`, `bans.json`,
 * **Die 25 NoRisk-Mods nicht aus der Allowlist streichen**, nur weil ihre Hashes fehlen.
   Sie stehen drin, damit der Client sie nicht entfernt, solange die Hosts nicht erreichbar
   sind.
+* **Den Generator im SC-ModPack-Repo nicht vereinfachen.** `scripts/generate_allowlist.py`
+  wird aus dem Secure-Client-Repo **überschrieben** (`scripts/update_modpack.py`). Die dort
+  liegende Funktion `keep_extra_mods()` ist inzwischen auch im Secure-Client-Repo — ein
+  Generator-Lauf entfernt die Einträge `secureclientadditions`, `nrc-mini` und
+  `nrc-standalone` **nicht** mehr. Prüfe das nach dem Lauf: alle drei müssen noch da sein.
 * **`blockedKeywords` nicht auffüllen, nur um Platz zu haben.** Die Liste ist das Netz für
   den Fall, dass jemand einen Client auf die Allowlist setzt. `doomsday` ist drin; weitere
   Namen nur, wenn sie eindeutig nach einem Client benannt sind — eine zu allgemeine
