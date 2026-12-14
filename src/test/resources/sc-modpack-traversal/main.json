@@ -1,0 +1,29 @@
+{
+  "_comment": [
+    "Test-Konfiguration fuer den Test der Pfade.",
+    "Die Allowlist nennt ein Ziel, das aus dem Ordner der Mods herausfuehrt.",
+    "Die Datei darf nicht ausserhalb des Ordners geschrieben werden."
+  ],
+  "server": {
+    "address": "",
+    "port": 25565,
+    "label": "Server Spielen"
+  },
+  "features": {
+    "modCheck": true,
+    "resourcePackCheck": true,
+    "shaderCheck": true,
+    "injectionCheck": true,
+    "forceConfigFiles": false,
+    "noriskFunctions": false,
+    "requireModOnServer": false,
+    "kickTimeoutSeconds": 15,
+    "checkIntervalSeconds": 300
+  },
+  "deactivated": false,
+  "deactivation": {
+    "reason": "",
+    "duration": "permanent"
+  },
+  "forcedConfigFiles": []
+}

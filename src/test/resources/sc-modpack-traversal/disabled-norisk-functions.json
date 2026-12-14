@@ -1,0 +1,31 @@
+{
+  "_comment": [
+    "NoRisk Client Module, die deaktiviert werden sollen.",
+    "Der NoRisk Client ist ein Utility-Client (Kosmetik, Emotes, Animationen, Komfortmodule)",
+    "und KEIN Hack-Client. Es geht also um Module wie Zoom, FreeLook oder FullBright.",
+    "",
+    "Der Server schaltet die Module mit dem Payload der offiziellen NoRisk Server API ab.",
+    "Erlaubt sind die Namen aus der Enum 'gg.norisk.core.payloads.models.Modules':",
+    "",
+    "  FOV_CHANGER      FovChanger",
+    "  FULL_BRIGHT      FullBright",
+    "  ZOOM             Zoom",
+    "  FREE_LOOK        FreeLook",
+    "  NO_FOG           NoFog",
+    "  ARROW_TRAIL      ArrowTrail",
+    "  PACK_TWEAKS      PackTweaks",
+    "  ITEM_MODEL       ItemModel",
+    "  AUTO_TEXT        AutoText",
+    "  ITEM_HIGHLIGHTER ItemHighlighter",
+    "  TNT_TIMER        TntTimer",
+    "  WEATHER_CHANGER  WeatherChanger",
+    "  TIME_CHANGER     TimeChanger",
+    "",
+    "Der Name des Moduls (z. B. 'ZoomModule') oder der Name der Enum (z. B. 'ZOOM')",
+    "darf angegeben werden, Gross-/Kleinschreibung und Leerzeichen sind egal.",
+    "Die alten Namen der Enum (ZOOM_MODULE, FULL_BRIGHT_MODULE, FREE_LOOK_MODULE, NO_FOG_MODULE)",
+    "werden auch akzeptiert, aber auf die neuen Namen normalisiert.",
+    "Das Format kann auch ein reines JSON-Array sein: [\"ZoomModule\", \"FreeLookModule\"]"
+  ],
+  "functions": []
+}

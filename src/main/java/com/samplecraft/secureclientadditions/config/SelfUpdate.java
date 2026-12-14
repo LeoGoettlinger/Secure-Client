@@ -97,6 +97,75 @@ public final class SelfUpdate {
 	}
 
 	/**
+	 * What the client does with the version that the mod pack names.
+	 *
+	 * <p>The decision is made without the game, so that every step of it can be checked on
+	 * its own. The order of the steps matters: a mod pack that names a version without an
+	 * address is reported as that and not as a missing hash.</p>
+	 */
+	public enum Plan {
+		/** The mod pack names no other version - nothing is done. */
+		NOTHING,
+
+		/** The new version is downloaded, checked and written over the old jar. */
+		UPDATE,
+
+		/** The mod pack names the version but no address - the mod is not updated. */
+		NO_SOURCE,
+
+		/** The mod pack names the version but no SHA-256 - the file could not be checked. */
+		NO_HASH,
+
+		/** The downloads are switched off - the mod is not updated. */
+		DOWNLOADS_OFF,
+
+		/** The jar of the mod is unknown or lies outside of the mods folder. */
+		NO_JAR
+	}
+
+	/**
+	 * Decides what the client does with the version that the mod pack names.
+	 *
+	 * @param config the configuration of the mod pack
+	 * @param runningVersion the version that is running
+	 * @param downloadsDisabled whether the download of files is switched off
+	 * @param jarKnown whether the jar of the running mod was found
+	 * @return what the client does
+	 */
+	public static Plan plan(ScConfig.Data config, String runningVersion, boolean downloadsDisabled,
+			boolean jarKnown) {
+		Optional<ScConfig.AllowedEntry> found = entry(config);
+
+		if (found.isEmpty()) {
+			return Plan.NOTHING;
+		}
+
+		if (!needsUpdate(config, runningVersion)) {
+			return Plan.NOTHING;
+		}
+
+		ScConfig.AllowedEntry allowed = found.get();
+
+		if (!allowed.hasSource()) {
+			return Plan.NO_SOURCE;
+		}
+
+		if (!isUpdatable(allowed)) {
+			return Plan.NO_HASH;
+		}
+
+		if (downloadsDisabled) {
+			return Plan.DOWNLOADS_OFF;
+		}
+
+		if (!jarKnown) {
+			return Plan.NO_JAR;
+		}
+
+		return Plan.UPDATE;
+	}
+
+	/**
 	 * Writes the new file over the jar of the running mod.
 	 *
 	 * <p>The new file is first written next to the old one and then moved over it. On Windows

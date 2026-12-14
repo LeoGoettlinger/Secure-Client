@@ -52,6 +52,37 @@ public final class ScSelfUpdate {
 
 		tried = true;
 
+		Path own = ownJar();
+
+		// Die Entscheidung steht in SelfUpdate.plan - sie kann ohne das Spiel geprueft
+		// werden. Hier wird nur ausgefuehrt, was der Plan sagt.
+		SelfUpdate.Plan plan = SelfUpdate.plan(config, SecureClientAdditions.version(),
+				ModPackRepository.downloadsDisabled(), own != null);
+
+		String wanted = SelfUpdate.wantedVersion(config);
+
+		switch (plan) {
+			case NOTHING:
+				return;
+			case NO_SOURCE:
+				SecureClientAdditions.LOGGER.warn("The mod pack names the version {} of the mod, "
+						+ "but no address - the mod is not updated", wanted);
+				return;
+			case NO_HASH:
+				// Without a hash the new file cannot be checked. It is not installed -
+				// otherwise a wrong file would take the place of the running mod.
+				SecureClientAdditions.LOGGER.warn("The mod pack names the version {} of the mod, "
+						+ "but no SHA-256 - the mod is not updated", wanted);
+				return;
+			case DOWNLOADS_OFF:
+				SecureClientAdditions.LOGGER.info("The downloads are switched off - the mod is not updated");
+				return;
+			case NO_JAR:
+				return;
+			default:
+				break;
+		}
+
 		Optional<ScConfig.AllowedEntry> found = SelfUpdate.entry(config);
 
 		if (found.isEmpty()) {
@@ -59,38 +90,6 @@ public final class ScSelfUpdate {
 		}
 
 		ScConfig.AllowedEntry allowed = found.get();
-
-		if (!SelfUpdate.needsUpdate(config, SecureClientAdditions.version())) {
-			// The mod pack names the version that is running.
-			return;
-		}
-
-		String wanted = SelfUpdate.wantedVersion(config);
-
-		if (!allowed.hasSource()) {
-			SecureClientAdditions.LOGGER.warn("The mod pack names the version {} of the mod, "
-					+ "but no address - the mod is not updated", wanted);
-			return;
-		}
-
-		if (!SelfUpdate.isUpdatable(allowed)) {
-			// Without a hash the new file cannot be checked. It is not installed -
-			// otherwise a wrong file would take the place of the running mod.
-			SecureClientAdditions.LOGGER.warn("The mod pack names the version {} of the mod, "
-					+ "but no SHA-256 - the mod is not updated", wanted);
-			return;
-		}
-
-		if (ModPackRepository.downloadsDisabled()) {
-			SecureClientAdditions.LOGGER.info("The downloads are switched off - the mod is not updated");
-			return;
-		}
-
-		Path own = ownJar();
-
-		if (own == null) {
-			return;
-		}
 
 		ModPackRepository repository = ScConfigService.get().repository();
 		Optional<byte[]> content = ScResetter.fetch(allowed, repository);

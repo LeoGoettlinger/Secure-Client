@@ -1,0 +1,4 @@
+Dieses Verzeichnis ist kein ausgeliefertes ModPack.
+Es ist die Testumgebung des Runtime-Tests: der Test installiert zwei Mods
+mit demselben Anzeigenamen. Nur eine davon ist erlaubt. Die erlaubte Mod
+muss bleiben, die andere muss entfernt werden.

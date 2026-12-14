@@ -109,6 +109,7 @@ echo "Fuehre die Tests aus ..."
 	com.samplecraft.secureclientadditions.config.ScConfigTest \
 	com.samplecraft.secureclientadditions.config.SelfUpdateTest \
 	com.samplecraft.secureclientadditions.config.SelfUpdateReplaceTest \
+	com.samplecraft.secureclientadditions.config.SelfUpdatePlanTest \
 	com.samplecraft.secureclientadditions.config.NoRiskModulesTest \
 	com.samplecraft.secureclientadditions.config.ScModPackTest \
 	com.samplecraft.secureclientadditions.config.ConfigPathsTest \

@@ -1,0 +1,28 @@
+{
+  "_comment": [
+    "Allowlist fuer den Test der Pfade.",
+    "Das Ziel der Mod zeigt aus dem Ordner der Mods heraus: ../../sc-test-ausserhalb.jar",
+    "Die Mod darf deshalb nicht installiert werden - die Datei duerfte sonst",
+    "ausserhalb des Ordners der Mods landen."
+  ],
+  "mods": [
+    {
+      "id": "sc-test-ausserhalb",
+      "name": "sc-test-ausserhalb",
+      "version": "1.0.0",
+      "sha256": "313881c7c7aaf3f7aa074b428384e41f9e60bd42aa5d4a8ac5466eb6ed04f56d",
+      "file": "files/mods/sc-test-ausserhalb.jar",
+      "target": "../../sc-test-ausserhalb.jar"
+    }
+  ],
+  "resourcePacks": [],
+  "shaders": [],
+  "agents": [],
+  "blockedKeywords": [
+    "wurst",
+    "liquidbounce",
+    "meteorclient",
+    "doomsday"
+  ],
+  "restoreMissingFiles": true
+}
