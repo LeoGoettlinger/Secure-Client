@@ -14,6 +14,7 @@ import java.util.Optional;
 
 import com.samplecraft.secureclientadditions.JvmInjection;
 import com.samplecraft.secureclientadditions.ModInfo;
+import com.samplecraft.secureclientadditions.ModsFolder;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 
 import net.fabricmc.loader.api.FabricLoader;
@@ -33,6 +34,9 @@ import net.minecraft.server.packs.repository.PackRepository;
 public final class InstalledArtefacts {
 	/** Id prefix of resource packs that were downloaded by the game. */
 	private static final String DOWNLOADED_PREFIX = "downloaded/";
+
+	/** Whether the folder with the mods was already written into the log. */
+	private static boolean reported;
 
 	/** A single installed file (mod jar, resource pack, shader pack, agent, ...). */
 	public record Artefact(
@@ -335,18 +339,20 @@ public final class InstalledArtefacts {
 	 * @return the folder with the mods of the game
 	 */
 	public static Path modsDirectory() {
-		String property = System.getProperty("fabric.modsFolder");
+		Path folder = ModsFolder.resolve(System.getProperty(ModsFolder.PROPERTY),
+				FabricLoader.getInstance().getGameDir());
 
-		if (property != null && !property.isBlank()) {
-			try {
-				return Path.of(property).toAbsolutePath().normalize();
-			} catch (Exception e) {
-				SecureClientAdditions.LOGGER.warn("The mods folder {} could not be read: {}",
-						property, e.toString());
-			}
+		if (!reported && folder != null) {
+			reported = true;
+
+			// The folder is written into the log once. A launcher that hands the loader
+			// another folder (the official NoRisk launcher does that with
+			// -Dfabric.modsFolder) must be visible in the log: otherwise it looks as if
+			// the mod checked <gameDir>/mods while it checked the folder of the launcher.
+			SecureClientAdditions.LOGGER.info("The mods of the game are in {}", folder);
 		}
 
-		return FabricLoader.getInstance().getGameDir().resolve("mods").toAbsolutePath().normalize();
+		return folder;
 	}
 
 	/**

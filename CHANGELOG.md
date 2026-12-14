@@ -4,6 +4,58 @@ Die Aenderungen an der Mod. Der Stand des ModPack-Repos steht in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack); die vollstaendige
 Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
+## v1.1.4
+
+Dieses Release ist das erste, das den ganzen Sicherheitsstand aus dem Repo enthaelt. Das
+veroeffentlichte v1.1.3 war aelter als die Pruefungen, die inzwischen im Repo lagen - dort
+gab es noch keine Injection-Pruefung, kein Aufraeumen nach dem Beenden und keine
+Behandlung von gesperrten Dateien.
+
+### Behoben
+
+* **Die Mod hat ihren eigenen Ordner nicht erkannt.** Der offizielle NoRisk-Launcher gibt
+  dem Loader mit `-Dfabric.modsFolder` einen eigenen Ordner fuer die Mods des Profils - der
+  liegt nicht in `<Spielverzeichnis>/mods`. Die Mod hat aber immer gegen
+  `<Spielverzeichnis>/mods` geprueft. Bei einem NoRisk-Profil hat sie damit:
+  * einen Hack Client im Ordner des Launchers nicht gesehen, weil sie dort nicht gesucht hat,
+  * sich beim Selbst-Update selbst ausgesperrt: sie darf sich nur ersetzen, wenn ihre eigene
+    Datei in dem Ordner liegt, aus dem der Loader seine Mods liest - und der war fuer sie
+    immer der falsche. Sie haette sich also nie aktualisiert.
+  Jetzt wird der Ordner benutzt, aus dem der Loader seine Mods wirklich liest. Der Ordner
+  steht auch einmal im Log, damit man sehen kann, was geprueft wurde.
+* **Nur die ausgewaehlten Resource Packs wurden geprueft.** Ein Pack, das nur im Ordner lag
+  und nicht ausgewaehlt war, wurde nicht geprueft - es konnte aber jederzeit eingeschaltet
+  werden. Jetzt wird jede installierte Datei im Ordner geprueft, auch die nicht ausgewaehlte.
+  Eine leere Allowlist bedeutet weiterhin: diese Art von Datei wird gar nicht geprueft.
+* **Eine gesperrte Datei blieb liegen.** Auf Windows laesst sich eine geladene JAR waehrend
+  des Spiels nicht loeschen. Die Datei wurde dann als "geprueft" gemeldet, aber sie war noch
+  da - der Hack Client lief in derselben Sitzung weiter. Jetzt wird sie nach dem Beenden des
+  Spiels geloescht, das Spiel startet danach neu.
+* **Fremde Dateien koennten mitgeloescht werden.** Ein Mod, das Minecraft, Fabric,
+  MixinExtras, Java oder dem Launcher gehoert, wird nicht angefasst. Fuer solche Dateien
+  wird jetzt der wahre Ort der Mod bestimmt, statt sie ueber den Dateinamen zu erraten.
+* **Die Mods wurden am falschen Ort wiederhergestellt.** Eine erlaubte Datei wurde nach
+  `<Spielverzeichnis>/mods` gelegt. Der Loader laesst sie dort aber nicht laden, wenn er
+  einen anderen Ordner bekommen hat. Jetzt wird sie in denselben Ordner gelegt, aus dem der
+  Loader seine Mods liest.
+
+### Neu
+
+* **Injectionen werden erkannt.** Die Mod sieht sich den Start der JVM an: einen
+  `-javaagent`, einen fremden Class-Loader, einen Boot-Class-Path, veraenderte Module, einen
+  veraenderten Log und auffaellige Umgebungsvariablen. Wird so etwas gefunden, wird das Spiel
+  **beendet** und ein Bildschirm gezeigt, der nicht weggeklickt werden kann. Die fremde Datei
+  wird **nicht** geloescht: sie gehoert dem Spieler, nicht dem Projekt. Steht sie in der
+  Allowlist des ModPack-Repos, ist sie erlaubt.
+* **Der Attach-Mechanismus wird gesperrt.** Ueber die Datei `/tmp/.java_pid<pid>` konnte ein
+  Programm von aussen an das laufende Spiel andocken (etwa mit `jcmd`). Der Weg wird jetzt
+  gesperrt, solange das Spiel laeuft.
+* **Resource Packs und Shader werden ueber den Dateinamen geprueft.** Bei Mods entscheidet
+  die Mod-ID, bei Packs und Shadern der Dateiname (`Complementary.zip`). Fuer Shader wird
+  jede gewoehnliche Shader-Datei geprueft; eine leere Liste bedeutet: Shader werden gar nicht
+  geprueft.
+* Der Ordner mit den Mods steht als eine Zeile im Log: `The mods of the game are in ...`
+
 ## v1.1.3
 
 ### Behoben
