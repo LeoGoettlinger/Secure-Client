@@ -17,6 +17,7 @@ public final class ScConfigService {
 	private final ModPackRepository repository;
 	private volatile ScConfig.Data config = ScConfig.DEFAULTS;
 	private volatile long lastFetch;
+	private volatile boolean loaded;
 
 	private ScConfigService() {
 		this.repository = new ModPackRepository();
@@ -38,6 +39,22 @@ public final class ScConfigService {
 		return lastFetch;
 	}
 
+	/**
+	 * Whether the configuration was really read from the repository.
+	 *
+	 * <p>A fetch that failed leaves the standard values in place. Those are not the
+	 * configuration of the administrator: an empty allow list means for the mods, the
+	 * resource packs and the shaders that nothing is checked at all - otherwise a
+	 * repository that cannot be reached would take every mod away. The injections are
+	 * checked anyway, because an agent is a serious threat and an empty list of agents
+	 * means that no agent is allowed.</p>
+	 *
+	 * @return whether the configuration was read
+	 */
+	public boolean loaded() {
+		return loaded;
+	}
+
 	/** Starts a refresh in the background. */
 	public CompletableFuture<ScConfig.Data> refreshAsync() {
 		return CompletableFuture.supplyAsync(this::refreshBlocking);
@@ -55,6 +72,18 @@ public final class ScConfigService {
 			ScConfig.Data merged = ScConfig.merge(main, allowlist, usernames, functions, bans);
 			this.config = merged;
 			this.lastFetch = System.currentTimeMillis();
+
+			// Die Konfiguration gilt nur als gelesen, wenn wenigstens die Hauptdatei
+			// oder die Allowlist wirklich da waren. Sonst sind die Standardwerte in
+			// Gebrauch, und der Spieler und der Administrator muessen das sehen
+			// koennen.
+			this.loaded = main != null || allowlist != null;
+
+			if (!loaded) {
+				SecureClientAdditions.LOGGER.warn("The mod pack configuration could not be read - "
+						+ "only the injections are checked");
+			}
+
 			return merged;
 		} catch (Exception e) {
 			SecureClientAdditions.LOGGER.error("Could not read the mod pack configuration", e);
@@ -70,5 +99,10 @@ public final class ScConfigService {
 		SecureClientAdditions.LOGGER.info("Allowed usernames: {}", data.allowedUsernames().size());
 		SecureClientAdditions.LOGGER.info("Allowed mods: {}, resource packs: {}, shaders: {}",
 				data.allowedMods().size(), data.allowedResourcePacks().size(), data.allowedShaders().size());
+
+		if (!loaded) {
+			SecureClientAdditions.LOGGER.warn("The mod pack configuration was not read - the "
+					+ "allowed lists are empty, so no mod, no resource pack and no shader is checked");
+		}
 	}
 }

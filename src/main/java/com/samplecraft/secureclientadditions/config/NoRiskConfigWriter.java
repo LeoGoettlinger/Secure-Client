@@ -42,6 +42,12 @@ public final class NoRiskConfigWriter {
 
 		Path target = resolveTarget(forced.target());
 
+		if (target == null) {
+			SecureClientAdditions.LOGGER.warn("The target {} of the forced config file {} lies outside "
+					+ "of the game directory - it is not written", forced.target(), forced.path());
+			return;
+		}
+
 		try {
 			Files.createDirectories(target.getParent());
 			Files.writeString(target, content.get(), StandardCharsets.UTF_8);
@@ -51,15 +57,19 @@ public final class NoRiskConfigWriter {
 		}
 	}
 
-	/** Resolves a target path of the mod pack relative to the game directory. */
+	/**
+	 * Resolves a target path of the mod pack relative to the game directory.
+	 *
+	 * <p>The target may point into a subfolder of the game directory, but it must stay
+	 * inside it. The target comes from the mod pack, and a target that leaves the game
+	 * directory would write a file anywhere on the computer of the player.</p>
+	 *
+	 * @param target the target of the mod pack
+	 * @return the path, or {@code null} when the target lies outside of the game directory
+	 */
 	public static Path resolveTarget(String target) {
 		Path gameDirectory = FabricLoader.getInstance().getGameDir();
-		Path path = Path.of(target);
 
-		if (path.isAbsolute()) {
-			return path;
-		}
-
-		return gameDirectory.resolve(path);
+		return ConfigPaths.inside(gameDirectory, target);
 	}
 }

@@ -1,9 +1,6 @@
 package com.samplecraft.secureclientadditions.client;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Optional;
 
@@ -55,6 +52,37 @@ public final class ScSelfUpdate {
 
 		tried = true;
 
+		Path own = ownJar();
+
+		// Die Entscheidung steht in SelfUpdate.plan - sie kann ohne das Spiel geprueft
+		// werden. Hier wird nur ausgefuehrt, was der Plan sagt.
+		SelfUpdate.Plan plan = SelfUpdate.plan(config, SecureClientAdditions.version(),
+				ModPackRepository.downloadsDisabled(), own != null);
+
+		String wanted = SelfUpdate.wantedVersion(config);
+
+		switch (plan) {
+			case NOTHING:
+				return;
+			case NO_SOURCE:
+				SecureClientAdditions.LOGGER.warn("The mod pack names the version {} of the mod, "
+						+ "but no address - the mod is not updated", wanted);
+				return;
+			case NO_HASH:
+				// Without a hash the new file cannot be checked. It is not installed -
+				// otherwise a wrong file would take the place of the running mod.
+				SecureClientAdditions.LOGGER.warn("The mod pack names the version {} of the mod, "
+						+ "but no SHA-256 - the mod is not updated", wanted);
+				return;
+			case DOWNLOADS_OFF:
+				SecureClientAdditions.LOGGER.info("The downloads are switched off - the mod is not updated");
+				return;
+			case NO_JAR:
+				return;
+			default:
+				break;
+		}
+
 		Optional<ScConfig.AllowedEntry> found = SelfUpdate.entry(config);
 
 		if (found.isEmpty()) {
@@ -62,38 +90,6 @@ public final class ScSelfUpdate {
 		}
 
 		ScConfig.AllowedEntry allowed = found.get();
-
-		if (!SelfUpdate.needsUpdate(config, SecureClientAdditions.version())) {
-			// The mod pack names the version that is running.
-			return;
-		}
-
-		String wanted = SelfUpdate.wantedVersion(config);
-
-		if (!allowed.hasSource()) {
-			SecureClientAdditions.LOGGER.warn("The mod pack names the version {} of the mod, "
-					+ "but no address - the mod is not updated", wanted);
-			return;
-		}
-
-		if (!SelfUpdate.isUpdatable(allowed)) {
-			// Without a hash the new file cannot be checked. It is not installed -
-			// otherwise a wrong file would take the place of the running mod.
-			SecureClientAdditions.LOGGER.warn("The mod pack names the version {} of the mod, "
-					+ "but no SHA-256 - the mod is not updated", wanted);
-			return;
-		}
-
-		if (ModPackRepository.downloadsDisabled()) {
-			SecureClientAdditions.LOGGER.info("The downloads are switched off - the mod is not updated");
-			return;
-		}
-
-		Path own = ownJar();
-
-		if (own == null) {
-			return;
-		}
 
 		ModPackRepository repository = ScConfigService.get().repository();
 		Optional<byte[]> content = ScResetter.fetch(allowed, repository);
@@ -144,8 +140,21 @@ public final class ScSelfUpdate {
 				return null;
 			}
 
-			Path own = roots.get(0);
-			Path mods = FabricLoader.getInstance().getGameDir().resolve("mods");
+			// Die Datei, aus der die Mod wirklich geladen wurde. Das ist die gleiche
+			// Bestimmung, die auch fuer die Pruefung der Artefakte benutzt wird.
+			Path own = InstalledArtefacts.modFile(container.get());
+
+			if (own == null) {
+				SecureClientAdditions.LOGGER.warn("The file of the mod is unknown - it is not updated");
+				return null;
+			}
+
+			// Der Ordner, aus dem der Loader seine Mods wirklich liest. Das ist nicht
+			// immer <Spielverzeichnis>/mods: ein Launcher kann dem Loader mit
+			// -Dfabric.modsFolder einen eigenen Ordner geben. Der offizielle
+			// NoRisk-Launcher macht das. Wuerde hier der Ordner des Spiels geprueft,
+			// wuerde sich die Mod in einem NoRisk-Profil nie selbst aktualisieren.
+			Path mods = InstalledArtefacts.modsDirectory();
 
 			if (!ModsFolder.liesIn(own, mods)) {
 				SecureClientAdditions.LOGGER.info("The mod does not lie in the mods folder {} - "
@@ -162,32 +171,6 @@ public final class ScSelfUpdate {
 
 	/** Writes the new file over the jar of the running mod. */
 	private static boolean write(Path own, byte[] data) {
-		Path temporary = own.resolveSibling(own.getFileName() + ".new");
-
-		try {
-			Files.write(temporary, data);
-
-			try {
-				Files.move(temporary, own, StandardCopyOption.REPLACE_EXISTING);
-			} catch (IOException e) {
-				// On Windows the running jar can be locked. Then the old jar is deleted and
-				// the new one takes its place - the game only reads the jar at the start.
-				Files.deleteIfExists(own);
-				Files.move(temporary, own, StandardCopyOption.REPLACE_EXISTING);
-			}
-		} catch (IOException e) {
-			SecureClientAdditions.LOGGER.error("Could not write the new version of the mod: {}", e.toString());
-
-			// A leftover file would be read as a mod at the next start.
-			try {
-				Files.deleteIfExists(temporary);
-			} catch (IOException ignored) {
-				// Nothing to do - the file stays in the mods folder.
-			}
-
-			return false;
-		}
-
-		return true;
+		return SelfUpdate.replace(own, data);
 	}
 }

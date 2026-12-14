@@ -1,0 +1,30 @@
+{
+  "_comment": [
+    "Test-Konfiguration fuer den Test der Mods mit gleichem Namen.",
+    "Die Allowlist kennt nur die erlaubte Mod. Eine zweite Mod mit dem",
+    "gleichen Anzeigenamen ist nicht erlaubt und muss entfernt werden -",
+    "die erlaubte Mod mit dem gleichen Namen muss aber bleiben."
+  ],
+  "server": {
+    "address": "",
+    "port": 25565,
+    "label": "Server Spielen"
+  },
+  "features": {
+    "modCheck": true,
+    "resourcePackCheck": true,
+    "shaderCheck": true,
+    "injectionCheck": true,
+    "forceConfigFiles": false,
+    "noriskFunctions": false,
+    "requireModOnServer": false,
+    "kickTimeoutSeconds": 15,
+    "checkIntervalSeconds": 300
+  },
+  "deactivated": false,
+  "deactivation": {
+    "reason": "",
+    "duration": "permanent"
+  },
+  "forcedConfigFiles": []
+}

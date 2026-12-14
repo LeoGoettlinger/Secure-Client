@@ -1,6 +1,12 @@
 package com.samplecraft.secureclientadditions.config;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Optional;
+
+import com.samplecraft.secureclientadditions.SecureClientAdditions;
 
 /**
  * Decides whether the mod pack names another version of this mod.
@@ -88,5 +94,172 @@ public final class SelfUpdate {
 		String running = runningVersion == null ? "" : runningVersion.trim();
 
 		return !wanted.equalsIgnoreCase(running);
+	}
+
+	/**
+	 * What the client does with the version that the mod pack names.
+	 *
+	 * <p>The decision is made without the game, so that every step of it can be checked on
+	 * its own. The order of the steps matters: a mod pack that names a version without an
+	 * address is reported as that and not as a missing hash.</p>
+	 */
+	public enum Plan {
+		/** The mod pack names no other version - nothing is done. */
+		NOTHING,
+
+		/** The new version is downloaded, checked and written over the old jar. */
+		UPDATE,
+
+		/** The mod pack names the version but no address - the mod is not updated. */
+		NO_SOURCE,
+
+		/** The mod pack names the version but no SHA-256 - the file could not be checked. */
+		NO_HASH,
+
+		/** The downloads are switched off - the mod is not updated. */
+		DOWNLOADS_OFF,
+
+		/** The jar of the mod is unknown or lies outside of the mods folder. */
+		NO_JAR
+	}
+
+	/**
+	 * Decides what the client does with the version that the mod pack names.
+	 *
+	 * @param config the configuration of the mod pack
+	 * @param runningVersion the version that is running
+	 * @param downloadsDisabled whether the download of files is switched off
+	 * @param jarKnown whether the jar of the running mod was found
+	 * @return what the client does
+	 */
+	public static Plan plan(ScConfig.Data config, String runningVersion, boolean downloadsDisabled,
+			boolean jarKnown) {
+		Optional<ScConfig.AllowedEntry> found = entry(config);
+
+		if (found.isEmpty()) {
+			return Plan.NOTHING;
+		}
+
+		if (!needsUpdate(config, runningVersion)) {
+			return Plan.NOTHING;
+		}
+
+		ScConfig.AllowedEntry allowed = found.get();
+
+		if (!allowed.hasSource()) {
+			return Plan.NO_SOURCE;
+		}
+
+		if (!isUpdatable(allowed)) {
+			return Plan.NO_HASH;
+		}
+
+		if (downloadsDisabled) {
+			return Plan.DOWNLOADS_OFF;
+		}
+
+		if (!jarKnown) {
+			return Plan.NO_JAR;
+		}
+
+		return Plan.UPDATE;
+	}
+
+	/**
+	 * Writes the new file over the jar of the running mod.
+	 *
+	 * <p>The new file is first written next to the old one and then moved over it. On Windows
+	 * the jar of a running mod is locked - there the old file is deleted first and the new one
+	 * takes its place. The game reads the jar only at the start, so that is not a problem.</p>
+	 *
+	 * <p>Before the old file is deleted, a copy of it is kept. If the new file then cannot be
+	 * put in its place, the copy is restored - a lost jar would leave the player without this
+	 * mod, and without the mod without the protection.</p>
+	 *
+	 * <p>If anything goes wrong, the leftover files are deleted. A file that is left behind
+	 * would be read as a mod at the next start.</p>
+	 *
+	 * @param own the jar of the running mod
+	 * @param data the content of the new version
+	 * @return whether the new version was written
+	 */
+	public static boolean replace(Path own, byte[] data) {
+		if (own == null || data == null) {
+			return false;
+		}
+
+		// The extensions are not ".jar" - the loader only reads files that end with ".jar",
+		// so the helper files are never loaded as a mod.
+		Path temporary = own.resolveSibling(own.getFileName() + ".new");
+		Path backup = own.resolveSibling(own.getFileName() + ".old");
+
+		try {
+			Files.write(temporary, data);
+		} catch (IOException e) {
+			SecureClientAdditions.LOGGER.error("Could not write the new version of the mod: {}",
+					e.toString());
+
+			deleteQuietly(temporary);
+
+			return false;
+		}
+
+		try {
+			Files.move(temporary, own, StandardCopyOption.REPLACE_EXISTING);
+			return true;
+		} catch (IOException e) {
+			// On Windows the running jar is locked and cannot be written over. The way
+			// around it is to delete it first - the game only reads the jar at the start.
+			SecureClientAdditions.LOGGER.info("The jar of the mod is locked - it is replaced "
+					+ "the other way: {}", e.toString());
+		}
+
+		boolean kept = false;
+
+		try {
+			if (Files.exists(own)) {
+				Files.copy(own, backup, StandardCopyOption.REPLACE_EXISTING);
+				kept = true;
+				Files.delete(own);
+			}
+
+			Files.move(temporary, own, StandardCopyOption.REPLACE_EXISTING);
+		} catch (IOException e) {
+			SecureClientAdditions.LOGGER.error("Could not replace the jar of the mod: {}",
+					e.toString());
+
+			if (kept) {
+				// The old jar is put back, so that the game still starts with the mod.
+				try {
+					Files.copy(backup, own, StandardCopyOption.REPLACE_EXISTING);
+					kept = false;
+				} catch (IOException ignored) {
+					// The copy stays in the mods folder - it can be restored by hand.
+					SecureClientAdditions.LOGGER.error("The jar of the mod could not be restored: {}",
+							ignored.toString());
+				}
+			}
+
+			deleteQuietly(temporary);
+
+			if (!kept) {
+				deleteQuietly(backup);
+			}
+
+			return false;
+		}
+
+		deleteQuietly(backup);
+
+		return true;
+	}
+
+	/** Deletes a file and ignores a failure. */
+	private static void deleteQuietly(Path file) {
+		try {
+			Files.deleteIfExists(file);
+		} catch (IOException ignored) {
+			// Nothing to do - the file stays in the mods folder.
+		}
 	}
 }

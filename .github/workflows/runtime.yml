@@ -1073,6 +1073,16 @@ jobs:
             exit 1
           fi
 
+          # Das Selbst-Update muss denselben Ordner benutzen. Sonst wuerde sich die
+          # Mod in einem NoRisk-Profil nie selbst aktualisieren: sie darf sich nur
+          # ersetzen, wenn ihre eigene Datei in dem Ordner liegt, aus dem der Loader
+          # seine Mods liest.
+          if grep -q "does not lie in the mods folder .*/run/mods" client.log; then
+            echo "::error title=NoRisk-Layout::Das Selbst-Update benutzt den Ordner des Spiels statt den des Launchers"
+            grep -E "does not lie in the mods folder|not updated" client.log | head -5
+            exit 1
+          fi
+
           echo "Das Layout des NoRisk-Launchers funktioniert"
 
       - name: Show what the client did
@@ -1414,6 +1424,518 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: runtime-download-log
+          path: client.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  path-traversal-test:
+    name: Fabric 26.3 client path traversal test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      GAME_VERSION: "26.3"
+      LOADER_VERSION: "0.20.1"
+      FABRIC_API_VERSION: "0.168.0+26.3"
+      MOD_PACK_PORT: "8102"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build mod
+        shell: bash
+        run: |
+          set -o pipefail
+
+          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            {
+              echo "### Build log"
+              echo
+              echo '```'
+              tail -c 40000 "$RUNNER_TEMP/build.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            exit 1
+          fi
+
+      - name: Install the software renderer
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa
+
+      - name: Serve the test mod pack
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cd src/test/resources/sc-modpack-traversal
+          nohup python3 -m http.server "${MOD_PACK_PORT}" --bind 127.0.0.1 > "$RUNNER_TEMP/modpack.log" 2>&1 &
+
+          sleep 2
+          curl -sf "http://127.0.0.1:${MOD_PACK_PORT}/main.json" | head -3
+
+      - name: Start the client
+        shell: bash
+        env:
+          SECURECLIENTADDITIONS_REPO_BASE_URL: "http://127.0.0.1:${{ env.MOD_PACK_PORT }}"
+        run: |
+          set -uo pipefail
+
+          rm -f client.log
+
+          # Der Test laeuft mit aktivierten Downloads: die Datei wird geholt und der
+          # Client soll sie installieren. Das Ziel der Mod zeigt aber aus dem Ordner
+          # der Mods heraus - die Datei darf deshalb nirgends geschrieben werden.
+          xvfb-run -a ./gradlew --no-daemon runClient 2>&1 | tee client.log &
+          RUN_PID=$!
+
+          READY=0
+
+          for _ in $(seq 1 120); do
+            if grep -q "has no usable target name" client.log \
+               || grep -q "Secure Client Additions client initialised" client.log; then
+              READY=1
+              break
+            fi
+
+            sleep 5
+          done
+
+          sleep 20
+
+          pkill -f KnotClient || true
+          pkill -f runClient || true
+          kill "$RUN_PID" 2>/dev/null || true
+
+          {
+            echo "### Client log"
+            echo
+            echo '```'
+            grep -E "not installed|target name|allowed files were updated|Secure Client|Configuration|Exception|ERROR" client.log | head -30
+            echo '```'
+            echo
+            echo "### Ende des Logs"
+            echo
+            echo '```'
+            tail -30 client.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$READY" -ne 1 ]; then
+            echo "::error title=Client::Der Client wurde nicht bereit"
+            tail -100 client.log
+            exit 1
+          fi
+
+      - name: Check that nothing was written outside of the mods folder
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          # Das Ziel der Mod im ModPack zeigt aus dem Ordner der Mods heraus. Die
+          # Datei darf deshalb nirgends geschrieben werden - auch nicht in einem
+          # hoeheren Ordner des Arbeitsverzeichnisses.
+          for FILE in \
+            "$GITHUB_WORKSPACE/sc-test-ausserhalb.jar" \
+            "$GITHUB_WORKSPACE/run/sc-test-ausserhalb.jar" \
+            "$GITHUB_WORKSPACE/run/mods/sc-test-ausserhalb.jar" \
+            "$GITHUB_WORKSPACE/sc-test-ausserhalb.jar.new" \
+            "$GITHUB_WORKSPACE/run/sc-test-ausserhalb.jar.new" \
+            "$GITHUB_WORKSPACE/run/mods/sc-test-ausserhalb.jar.new"; do
+            if [ -e "$FILE" ]; then
+              echo "::error title=Pfad::Die Datei wurde ausserhalb des Ordners der Mods geschrieben: $FILE"
+              exit 1
+            fi
+          done
+
+          # Der Client muss melden, dass er das Ziel nicht benutzen kann.
+          if ! grep -q "has no usable target name" client.log; then
+            echo "::error title=Pfad::Der Client hat das unbrauchbare Ziel nicht gemeldet"
+            grep -E "target|installed" client.log | head -10
+            exit 1
+          fi
+
+          {
+            echo "### Der mods-Ordner"
+            echo
+            echo '```'
+            ls -la run/mods 2>&1 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Die Datei wurde nirgends ausserhalb des Ordners der Mods geschrieben"
+
+      - name: Upload the client log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-path-traversal-log
+          path: client.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  same-name-test:
+    name: Fabric 26.3 client same name test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      GAME_VERSION: "26.3"
+      LOADER_VERSION: "0.20.1"
+      FABRIC_API_VERSION: "0.168.0+26.3"
+      MOD_PACK_PORT: "8103"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build mod
+        shell: bash
+        run: |
+          set -o pipefail
+
+          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            {
+              echo "### Build log"
+              echo
+              echo '```'
+              tail -c 40000 "$RUNNER_TEMP/build.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            exit 1
+          fi
+
+      - name: Install the software renderer
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa
+
+      - name: Serve the test mod pack
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cd src/test/resources/sc-modpack-samename
+          nohup python3 -m http.server "${MOD_PACK_PORT}" --bind 127.0.0.1 > "$RUNNER_TEMP/modpack.log" 2>&1 &
+
+          sleep 2
+          curl -sf "http://127.0.0.1:${MOD_PACK_PORT}/main.json" | head -3
+
+      - name: Install two mods with the same name
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Zwei Mods mit demselben Anzeigenamen. Nur eine davon steht auf der
+          # Allowlist. Die andere muss entfernt werden - die erlaubte Mod mit dem
+          # gleichen Namen muss aber bleiben.
+          #
+          # Ein Hack Client, der sich so nennt wie eine erlaubte Mod, ist genau der
+          # Fall, der vorher schiefging: die Datei wurde nach dem Namen gesucht, und
+          # die erlaubte Mod wurde geloescht, waehrend der Hack Client blieb.
+          #
+          # Die Dateinamen sind so gewaehlt, dass die erlaubte Mod zuerst gefunden
+          # wird: eine Suche nach dem Namen allein trifft dann die falsche Datei.
+          mkdir -p run/mods build-mods
+
+          make_mod() {
+            local id="$1"
+            local name="$2"
+            local file="$3"
+
+            local target="$PWD/$file"
+
+            mkdir -p "build-mods/$id"
+
+            cat > "build-mods/$id/fabric.mod.json" <<EOF
+          {
+            "schemaVersion": 1,
+            "id": "$id",
+            "version": "1.0.0",
+            "name": "$name",
+            "environment": "*"
+          }
+          EOF
+
+            (cd "build-mods/$id" && jar cf "$target" fabric.mod.json)
+          }
+
+          make_mod "sc-test-echt" "Gleicher Name" "run/mods/aaa-sc-test-echt.jar"
+          make_mod "sc-test-falsch" "Gleicher Name" "run/mods/zzz-sc-test-falsch.jar"
+
+          ls -la run/mods
+
+      - name: Start the client
+        shell: bash
+        env:
+          SECURECLIENTADDITIONS_REPO_BASE_URL: "http://127.0.0.1:${{ env.MOD_PACK_PORT }}"
+          SECURECLIENTADDITIONS_NO_DOWNLOADS: "true"
+        run: |
+          set -uo pipefail
+
+          rm -f client.log
+
+          xvfb-run -a ./gradlew --no-daemon runClient 2>&1 | tee client.log &
+          RUN_PID=$!
+
+          FOUND=0
+
+          for _ in $(seq 1 60); do
+            if [ ! -e run/mods/zzz-sc-test-falsch.jar ]; then
+              FOUND=1
+              break
+            fi
+
+            sleep 5
+          done
+
+          pkill -f KnotClient || true
+          pkill -f runClient || true
+          kill "$RUN_PID" 2>/dev/null || true
+
+          {
+            echo "### Client log"
+            echo
+            echo '```'
+            grep -E "Not allowed|Removed not allowed|Secure Client|Configuration|Exception|ERROR" client.log | head -30
+            echo '```'
+            echo
+            echo "### Ende des Logs"
+            echo
+            echo '```'
+            tail -30 client.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$FOUND" -ne 1 ]; then
+            echo "::error title=Gleicher Name::Die nicht erlaubte Mod wurde nicht entfernt"
+            grep -E "Not allowed|Removed not allowed|Exception" client.log | head -30
+            exit 1
+          fi
+
+      - name: Check the result
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          # Die erlaubte Mod muss da sein. Vorher wurde die Datei nach dem Namen
+          # gesucht - dann waere die erlaubte Mod gelöscht worden.
+          if [ ! -e run/mods/aaa-sc-test-echt.jar ]; then
+            echo "::error title=Gleicher Name::Die erlaubte Mod wurde entfernt"
+            exit 1
+          fi
+
+          if [ -e run/mods/zzz-sc-test-falsch.jar ]; then
+            echo "::error title=Gleicher Name::Die nicht erlaubte Mod ist noch da"
+            exit 1
+          fi
+
+          # Und es muss genau die Datei der Verletzung entfernt worden sein.
+          if ! grep -q "Removed not allowed Mod:.*zzz-sc-test-falsch.jar" client.log; then
+            echo "::error title=Gleicher Name::Es wurde nicht die Datei der Verletzung entfernt"
+            grep -E "Removed not allowed" client.log | head -10
+            exit 1
+          fi
+
+          if grep -q "Removed not allowed Mod:.*aaa-sc-test-echt.jar" client.log; then
+            echo "::error title=Gleicher Name::Die erlaubte Mod wurde entfernt"
+            exit 1
+          fi
+
+          # Die nicht erlaubte Mod muss auch gemeldet worden sein.
+          if ! grep -q "Not allowed Mod" client.log; then
+            echo "::error title=Gleicher Name::Die nicht erlaubte Mod wurde nicht gemeldet"
+            exit 1
+          fi
+
+          echo "Die erlaubte Mod ist geblieben, die andere wurde entfernt"
+
+      - name: Upload the client log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-same-name-log
+          path: client.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  offline-test:
+    name: Fabric 26.3 client offline test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      GAME_VERSION: "26.3"
+      LOADER_VERSION: "0.20.1"
+      FABRIC_API_VERSION: "0.168.0+26.3"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build mod
+        shell: bash
+        run: |
+          set -o pipefail
+
+          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            {
+              echo "### Build log"
+              echo
+              echo '```'
+              tail -c 40000 "$RUNNER_TEMP/build.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            exit 1
+          fi
+
+      - name: Install the software renderer
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa
+
+      - name: Install a mod that belongs to the player
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Eine ganz normale Mod des Spielers. Sie darf nicht entfernt werden, wenn
+          # das ModPack nicht erreichbar ist - sonst verliert der Spieler seine Mods,
+          # sobald das Netz weg ist.
+          mkdir -p run/mods build-mods/sc-test-offline
+
+          cat > build-mods/sc-test-offline/fabric.mod.json <<'EOF'
+          {
+            "schemaVersion": 1,
+            "id": "sc-test-offline",
+            "version": "1.0.0",
+            "name": "sc-test-offline",
+            "environment": "*"
+          }
+          EOF
+
+          (cd build-mods/sc-test-offline && jar cf "$OLDPWD/run/mods/sc-test-offline.jar" fabric.mod.json)
+
+          ls -la run/mods
+
+      - name: Start the client without a repository
+        shell: bash
+        env:
+          # Auf diesem Port laeuft nichts: das ModPack ist nicht erreichbar.
+          SECURECLIENTADDITIONS_REPO_BASE_URL: "http://127.0.0.1:1"
+          SECURECLIENTADDITIONS_NO_DOWNLOADS: "true"
+        run: |
+          set -uo pipefail
+
+          rm -f client.log
+
+          xvfb-run -a ./gradlew --no-daemon runClient 2>&1 | tee client.log &
+          RUN_PID=$!
+
+          READY=0
+
+          for _ in $(seq 1 60); do
+            if grep -q "Secure Client Additions client initialised" client.log; then
+              READY=1
+              break
+            fi
+
+            sleep 5
+          done
+
+          sleep 20
+
+          pkill -f KnotClient || true
+          pkill -f runClient || true
+          kill "$RUN_PID" 2>/dev/null || true
+
+          {
+            echo "### Client log"
+            echo
+            echo '```'
+            grep -E "allow list is empty|Could not download|Not allowed|Removed not allowed|Secure Client|Configuration" client.log | head -30
+            echo '```'
+            echo
+            echo "### Ende des Logs"
+            echo
+            echo '```'
+            tail -30 client.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$READY" -ne 1 ]; then
+            echo "::error title=Offline::Der Client wurde nicht bereit"
+            tail -100 client.log
+            exit 1
+          fi
+
+      - name: Check the result
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          # Ohne Allowlist wird nichts geprueft und nichts entfernt.
+          if [ ! -e run/mods/sc-test-offline.jar ]; then
+            echo "::error title=Offline::Die Mod wurde entfernt, obwohl das ModPack nicht erreichbar war"
+            exit 1
+          fi
+
+          if ! grep -q "The mod allow list is empty - no mod is checked" client.log; then
+            echo "::error title=Offline::Der Client hat nicht gemeldet, dass die Allowlist leer ist"
+            grep -E "allow list" client.log | head -10
+            exit 1
+          fi
+
+          # Und es darf keine Verletzung gemeldet worden sein.
+          if grep -q "Not allowed Mod" client.log; then
+            echo "::error title=Offline::Es wurde eine Verletzung gemeldet, obwohl die Allowlist leer war"
+            exit 1
+          fi
+
+          echo "Ohne erreichbares ModPack wurde nichts entfernt"
+
+      - name: Upload the client log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-offline-log
           path: client.log
           if-no-files-found: warn
           retention-days: 7

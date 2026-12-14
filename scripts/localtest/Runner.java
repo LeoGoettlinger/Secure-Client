@@ -22,15 +22,26 @@ public class Runner {
 			Class<?> type = Class.forName(name);
 			List<Method> tests = new ArrayList<>();
 
+			List<Method> before = new ArrayList<>();
+			List<Method> after = new ArrayList<>();
+
 			for (Method method : type.getDeclaredMethods()) {
 				for (var annotation : method.getAnnotations()) {
-					if (annotation.annotationType().getName().equals("org.junit.jupiter.api.Test")) {
+					String kind = annotation.annotationType().getName();
+
+					if (kind.equals("org.junit.jupiter.api.Test")) {
 						tests.add(method);
+					} else if (kind.equals("org.junit.jupiter.api.BeforeEach")) {
+						before.add(method);
+					} else if (kind.equals("org.junit.jupiter.api.AfterEach")) {
+						after.add(method);
 					}
 				}
 			}
 
 			tests.sort(Comparator.comparing(Method::getName));
+			before.sort(Comparator.comparing(Method::getName));
+			after.sort(Comparator.comparing(Method::getName));
 
 			System.out.println();
 			System.out.println(type.getSimpleName() + " (" + tests.size() + " Tests)");
@@ -38,16 +49,60 @@ public class Runner {
 			for (Method test : tests) {
 				test.setAccessible(true);
 
+				Object instance;
+
 				try {
 					Constructor<?> constructor = type.getDeclaredConstructor();
 					constructor.setAccessible(true);
-					test.invoke(constructor.newInstance());
-					System.out.println("  PASS  " + test.getName());
-					passed++;
-				} catch (InvocationTargetException e) {
-					System.out.println("  FAIL  " + test.getName() + ": " + e.getCause());
-					failures.add(type.getSimpleName() + "." + test.getName() + ": " + e.getCause());
+					instance = constructor.newInstance();
+				} catch (Exception e) {
+					System.out.println("  FAIL  " + test.getName() + ": " + e);
+					failures.add(type.getSimpleName() + "." + test.getName() + ": " + e);
 					failed++;
+					continue;
+				}
+
+				// Die Vorbereitung und die Nachbereitung werden wie bei JUnit vor und
+				// nach jedem Test ausgefuehrt - auch wenn der Test fehlschlaegt.
+				boolean prepared = true;
+
+				for (Method method : before) {
+					method.setAccessible(true);
+
+					try {
+						method.invoke(instance);
+					} catch (InvocationTargetException e) {
+						System.out.println("  FAIL  " + test.getName() + " (Vorbereitung): " + e.getCause());
+						failures.add(type.getSimpleName() + "." + test.getName()
+								+ " (Vorbereitung): " + e.getCause());
+						failed++;
+						prepared = false;
+					}
+				}
+
+				if (prepared) {
+					try {
+						test.invoke(instance);
+						System.out.println("  PASS  " + test.getName());
+						passed++;
+					} catch (InvocationTargetException e) {
+						System.out.println("  FAIL  " + test.getName() + ": " + e.getCause());
+						failures.add(type.getSimpleName() + "." + test.getName() + ": " + e.getCause());
+						failed++;
+					}
+				}
+
+				for (Method method : after) {
+					method.setAccessible(true);
+
+					try {
+						method.invoke(instance);
+					} catch (InvocationTargetException e) {
+						System.out.println("  FAIL  " + test.getName() + " (Nachbereitung): " + e.getCause());
+						failures.add(type.getSimpleName() + "." + test.getName()
+								+ " (Nachbereitung): " + e.getCause());
+						failed++;
+					}
 				}
 			}
 		}

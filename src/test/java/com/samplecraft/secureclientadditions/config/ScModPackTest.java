@@ -303,7 +303,8 @@ class ScModPackTest {
 
 		assertTrue(content.isPresent(), "The mod was not downloaded");
 
-		Path cached = repository.modCacheDir().resolve("allowlist.json");
+		Path cached = repository.modCacheDir()
+				.resolve(ModPackRepository.cacheNameOf(address));
 
 		assertTrue(Files.isRegularFile(cached),
 				"The mod is not in the mod cache: " + cached);
@@ -349,6 +350,70 @@ class ScModPackTest {
 			assertTrue(element.isJsonObject() || element.isJsonArray(),
 					name + " is not valid json");
 		}
+	}
+
+	/**
+	 * The path of a file of the mod pack must not be able to leave the cache.
+	 *
+	 * <p>The path comes from the mod pack. A path with a {@code ..} in it would write a
+	 * file anywhere on the computer of the player.</p>
+	 */
+	@Test
+	void theCacheCannotBeLeft() throws IOException {
+		ModPackRepository repository = new ModPackRepository();
+
+		Path outside = gameDirectory.getParent().resolve("outside-the-cache.txt");
+
+		repository.cache("../outside-the-cache.txt", "secret".getBytes(StandardCharsets.UTF_8));
+
+		assertFalse(Files.exists(outside), "A file was written outside of the cache");
+		assertTrue(repository.cached("../outside-the-cache.txt").isEmpty(),
+				"A file was read from outside of the cache");
+	}
+
+	/** A file of the mod pack is written into the cache and nowhere else. */
+	@Test
+	void aFileOfTheModPackIsWrittenIntoTheCache() throws IOException {
+		ModPackRepository repository = new ModPackRepository();
+
+		repository.cache("files/mods/test.jar", "content".getBytes(StandardCharsets.UTF_8));
+
+		Path expected = repository.cacheDir().resolve("files").resolve("mods").resolve("test.jar");
+
+		assertTrue(Files.isRegularFile(expected), "The file is not in the cache: " + expected);
+		assertEquals("content", Files.readString(expected));
+	}
+
+	/**
+	 * Two different addresses can carry the same file name.
+	 *
+	 * <p>They must not share a place in the cache - otherwise the first file that was
+	 * downloaded would be used for the second one as well, and the second mod would never
+	 * be installed because its hash does not match.</p>
+	 */
+	@Test
+	void twoAddressesWithTheSameNameGetDifferentPlaces() {
+		String first = ModPackRepository.cacheNameOf("https://example.org/mods/mod.jar");
+		String second = ModPackRepository.cacheNameOf("https://other.example.org/mods/mod.jar");
+
+		assertFalse(first.equals(second), "Two addresses share one place in the cache");
+		assertTrue(first.startsWith("mod-"), "The name is not built from the file name: " + first);
+		assertTrue(first.endsWith(".jar"), "The ending is not kept: " + first);
+	}
+
+	@Test
+	void theSameAddressAlwaysGetsTheSamePlace() {
+		String first = ModPackRepository.cacheNameOf("https://example.org/mods/mod.jar");
+		String second = ModPackRepository.cacheNameOf("https://example.org/mods/mod.jar");
+
+		assertEquals(first, second);
+	}
+
+	@Test
+	void aFileWithoutAnEndingStillGetsAName() {
+		String name = ModPackRepository.cacheNameOf("https://example.org/mods/mod");
+
+		assertTrue(name.startsWith("mod-"), "The name is not built from the file name: " + name);
 	}
 
 	private ScConfig.Data readConfig() {

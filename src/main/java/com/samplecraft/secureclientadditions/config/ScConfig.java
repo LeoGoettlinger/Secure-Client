@@ -1,5 +1,6 @@
 package com.samplecraft.secureclientadditions.config;
 
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +17,15 @@ import com.google.gson.JsonParser;
  * https://github.com/LeoGoettlinger/SC-ModPack at runtime.
  */
 public final class ScConfig {
+	/**
+	 * The longest interval between two checks, in ticks.
+	 *
+	 * <p>Five minutes. The mod pack may ask for a shorter interval - a longer one does not
+	 * make sense, because then a mod that is installed while the game is running would stay
+	 * unnoticed for a long time.</p>
+	 */
+	public static final int MAX_CHECK_INTERVAL_TICKS = 20 * 300;
+
 	/**
 	 * A single entry of the allow list (mod, resource pack, shader or java agent).
 	 *
@@ -88,14 +98,24 @@ public final class ScConfig {
 			return (url != null && !url.isBlank()) || (file != null && !file.isBlank());
 		}
 
-		/** The name of the file in the game directory. */
+		/**
+		 * The name of the file in the game directory.
+		 *
+		 * <p>The target comes from the mod pack. It must be a plain file name - a path with
+		 * a {@code ..} in it or an absolute path would write the file outside of the mods
+		 * folder, and a mod pack that names such a target is not used.</p>
+		 */
 		public String targetName() {
 			if (target != null && !target.isBlank()) {
-				return target;
+				return ConfigPaths.plainFileName(target);
 			}
 
 			if (file != null && !file.isBlank()) {
-				return Path.of(file).getFileName().toString();
+				try {
+					return Path.of(file).getFileName().toString();
+				} catch (InvalidPathException e) {
+					return "";
+				}
 			}
 
 			return "";
@@ -139,6 +159,19 @@ public final class ScConfig {
 			List<BanEntry> bans,
 			List<ForcedConfig> forcedConfigFiles
 	) {
+		/**
+		 * The number of ticks between two checks of the installed artefacts.
+		 *
+		 * <p>The mod pack decides how often the client checks. A shorter interval than the
+		 * own one is used - otherwise a shorter interval of the administrator would have no
+		 * effect at all, because the own interval is always reached as well.</p>
+		 *
+		 * @return the number of ticks
+		 */
+		public int checkIntervalTicks() {
+			return Math.min(MAX_CHECK_INTERVAL_TICKS, checkIntervalSeconds * 20);
+		}
+
 		public String serverHostPort() {
 			if (serverAddress == null || serverAddress.isBlank()) {
 				return "";
@@ -379,7 +412,9 @@ public final class ScConfig {
 			if (element.isJsonArray()) {
 				for (JsonElement entry : element.getAsJsonArray()) {
 					if (entry != null && entry.isJsonPrimitive()) {
-						values.add(entry.getAsString());
+						// Ein Name aus der Datei wird von beiden Seiten her beschnitten -
+						// sonst wuerde ein Name mit einem Leerzeichen am Ende nicht passen.
+						values.add(entry.getAsString().trim());
 					}
 				}
 			} else if (element.isJsonObject()) {
@@ -391,7 +426,7 @@ public final class ScConfig {
 				if (array != null) {
 					for (JsonElement entry : array) {
 						if (entry != null && entry.isJsonPrimitive()) {
-							values.add(entry.getAsString());
+							values.add(entry.getAsString().trim());
 						}
 					}
 				}

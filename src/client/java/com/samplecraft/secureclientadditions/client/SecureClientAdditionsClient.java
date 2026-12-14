@@ -40,9 +40,6 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 	/** Number of ticks after which the configuration is fetched again. */
 	private static final int REFRESH_INTERVAL_TICKS = 20 * 60;
 
-	/** Number of ticks after which the artefacts are checked again. */
-	private static final int RECHECK_INTERVAL_TICKS = 20 * 300;
-
 	private static volatile boolean checksDone;
 	private static volatile boolean artefactsChecked;
 	private static volatile boolean restartRequested;
@@ -306,8 +303,10 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 			return;
 		}
 
-		// The check only runs when the configuration was really loaded from the mod pack.
-		// Otherwise the default values would be used and everything would look forbidden.
+		// The check only runs when the configuration was fetched at all. If the mod pack
+		// cannot be reached, the allowed lists are empty - and an empty list means for the
+		// mods, the resource packs and the shaders that nothing is checked. The
+		// injections are checked anyway, see ArtefactChecker.
 		if (ScConfigService.get().lastFetch() <= 0) {
 			if (startupTicks > CHECK_DELAY_TICKS * 30) {
 				SecureClientAdditions.LOGGER.error(
@@ -325,9 +324,9 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 
 		if (checksDone) {
 			// The artefacts are checked again in a regular interval, so that mods that are
-			// installed while the game is running are found as well.
-			if (ticksSinceCheck < RECHECK_INTERVAL_TICKS
-					|| ticksSinceCheck < config.checkIntervalSeconds() * 20) {
+			// installed while the game is running are found as well. The mod pack decides
+			// how often that happens - a shorter interval than the own one is used.
+			if (ticksSinceCheck < config.checkIntervalTicks()) {
 				return;
 			}
 

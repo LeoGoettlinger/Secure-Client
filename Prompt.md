@@ -334,7 +334,12 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
 * **`file`** - der Pfad der Datei im ModPack, relativ zu `secure-client/`. Wird benutzt, wenn
   kein `url` dasteht.
 * **`target`** - der Dateiname im Spielverzeichnis. Ohne `target` wird der Dateiname aus
-  `file` bzw. `url` genommen.
+  `file` bzw. `url` genommen. Das muss ein **einfacher Dateiname** sein: kein Pfad, kein
+  `..`, keine absolute Angabe. Ein Ziel, das aus dem Zielordner herausfuehrt, wird nicht
+  benutzt - die Datei wird dann nicht installiert, und der Client schreibt den Grund in sein
+  Log. Das gilt fuer die erzwungenen Konfigurationsdateien (`forcedConfigFiles[].target`) genauso:
+  dort darf der Pfad in einen Unterordner des Spielverzeichnisses zeigen, aber nicht aus dem
+  Spielverzeichnis heraus.
 * **Nicht gelistete Mods sind verboten.** Jede Mod, die nicht auf der Allowlist steht, wird als
   Verletzung behandelt, entfernt und das Spiel wird neu gestartet.
   Ausgenommen sind nur `secureclientadditions` (die Mod selbst) und `fabric-api` / `fabricloader`.
@@ -618,7 +623,7 @@ Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
 |---|---|
 | `url` | Die Datei wird von dieser Adresse geladen. Sie hat Vorrang vor `file`. |
 | `file` | Die Datei liegt in diesem Repo, unter `secure-client/`. Relativer Pfad. |
-| `target` | Dateiname im Zielordner (`mods/`, `resourcepacks/`, `shaderpacks/`). |
+| `target` | Dateiname im Zielordner (`mods/`, `resourcepacks/`, `shaderpacks/`). Ein einfacher Dateiname - kein Pfad. |
 
 Der Zielordner ergibt sich aus der Liste, in der der Eintrag steht:
 `mods` -> `mods/`, `resourcePacks` -> `resourcepacks/`, `shaders` -> `shaderpacks/`.

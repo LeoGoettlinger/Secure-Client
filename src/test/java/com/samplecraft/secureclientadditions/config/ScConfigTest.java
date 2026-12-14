@@ -269,6 +269,76 @@ class ScConfigTest {
 		assertFalse(disabled.restoreMissingFiles());
 	}
 
+	/**
+	 * The target of an entry comes from the mod pack.
+	 *
+	 * <p>It must be a plain file name - a path with a {@code ..} in it or an absolute path
+	 * would write the file outside of the mods folder, on every computer of every
+	 * player.</p>
+	 */
+	@Test
+	void aTargetOutsideOfTheFolderIsNotUsed() {
+		assertEquals("", targetNameOf("../outside.jar"));
+		assertEquals("", targetNameOf("config/outside.jar"));
+		assertEquals("", targetNameOf("/etc/passwd"));
+		assertEquals("", targetNameOf(".."));
+	}
+
+	@Test
+	void aPlainTargetIsUsed() {
+		assertEquals("sodium-0.6.0.jar", targetNameOf("sodium-0.6.0.jar"));
+	}
+
+	/** The target name of an entry of the allow list. */
+	private static String targetNameOf(String target) {
+		String allowlist = """
+				{
+				  "mods": [
+				    { "id": "sodium", "name": "Sodium", "target": "%s" }
+				  ]
+				}
+				""".formatted(target);
+
+		ScConfig.Data config = ScConfig.merge(null, allowlist, null, null, null);
+
+		return config.allowedMods().get(0).targetName();
+	}
+
+	/**
+	 * The mod pack decides how often the client checks the installed files.
+	 *
+	 * <p>A shorter interval must have an effect - otherwise the setting of the
+	 * administrator would be ignored and a mod that is installed while the game is
+	 * running would stay unnoticed for a long time.</p>
+	 */
+	@Test
+	void theIntervalOfTheModPackIsUsed() {
+		assertEquals(20 * 30, configWithInterval(30).checkIntervalTicks());
+		assertEquals(20 * 60, configWithInterval(60).checkIntervalTicks());
+		assertEquals(20 * 300, configWithInterval(300).checkIntervalTicks());
+	}
+
+	/** A longer interval than the own one does not make sense. */
+	@Test
+	void aLongerIntervalIsShortened() {
+		assertEquals(ScConfig.MAX_CHECK_INTERVAL_TICKS, configWithInterval(3600).checkIntervalTicks());
+	}
+
+	/** The configuration of a mod pack with a given interval. */
+	private static ScConfig.Data configWithInterval(int seconds) {
+		return ScConfig.merge("{\"features\":{\"checkIntervalSeconds\":" + seconds + "}}",
+				null, null, null, null);
+	}
+
+	/** A name with a space at the end must still work. */
+	@Test
+	void theNamesAreTrimmed() {
+		ScConfig.Data config = ScConfig.merge(null, null, "[\"Sample_Craft  \"]", null, null);
+
+		assertEquals(List.of("Sample_Craft"), config.allowedUsernames());
+		assertTrue(config.isAllowedUsername("Sample_Craft"));
+	}
+
 	@Test
 	void theDeactivationCanBeSetInTheDeactivationObject() {
 		ScConfig.Data nested = ScConfig.merge("{ \"deactivation\": { \"deactivated\": true } }",

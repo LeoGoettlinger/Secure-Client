@@ -713,6 +713,10 @@ cat > "$SRC"/org/junit/jupiter/api/Assertions.java <<'EOF'
 package org.junit.jupiter.api;
 
 public class Assertions {
+	public interface Executable {
+		void execute() throws Throwable;
+	}
+
 	public static void assertTrue(boolean b) { if (!b) { throw new AssertionError("expected true"); } }
 	public static void assertTrue(boolean b, String m) { if (!b) { throw new AssertionError(m); } }
 	public static void assertFalse(boolean b) { if (b) { throw new AssertionError("expected false"); } }
@@ -733,10 +737,64 @@ public class Assertions {
 	public static void assertEquals(int a, int b, String m) {
 		if (a != b) { throw new AssertionError(m); }
 	}
+	public static void assertEquals(long a, long b) {
+		if (a != b) { throw new AssertionError("expected <" + a + "> but was <" + b + ">"); }
+	}
+	public static void assertEquals(long a, long b, String m) {
+		if (a != b) { throw new AssertionError(m); }
+	}
+	public static void assertEquals(double a, double b) {
+		if (Double.compare(a, b) != 0) { throw new AssertionError("expected <" + a + "> but was <" + b + ">"); }
+	}
+	public static void assertEquals(double a, double b, double delta) {
+		if (Math.abs(a - b) > delta) { throw new AssertionError("expected <" + a + "> but was <" + b + ">"); }
+	}
+	public static void assertNotEquals(Object a, Object b) {
+		if (a == null ? b == null : a.equals(b)) {
+			throw new AssertionError("expected not <" + a + ">");
+		}
+	}
+	public static void assertNotEquals(Object a, Object b, String m) {
+		if (a == null ? b == null : a.equals(b)) { throw new AssertionError(m); }
+	}
+	public static void assertSame(Object a, Object b) {
+		if (a != b) { throw new AssertionError("expected the same <" + a + "> but was <" + b + ">"); }
+	}
+	public static void assertNotSame(Object a, Object b) {
+		if (a == b) { throw new AssertionError("expected not the same <" + a + ">"); }
+	}
+	public static void assertArrayEquals(byte[] a, byte[] b) {
+		if (!java.util.Arrays.equals(a, b)) {
+			throw new AssertionError("the arrays are not equal");
+		}
+	}
+	public static void assertArrayEquals(Object[] a, Object[] b) {
+		if (!java.util.Arrays.equals(a, b)) {
+			throw new AssertionError("the arrays are not equal");
+		}
+	}
 	public static void assertNull(Object o) { if (o != null) { throw new AssertionError("expected null"); } }
 	public static void assertNull(Object o, String m) { if (o != null) { throw new AssertionError(m); } }
 	public static void assertNotNull(Object o) { if (o == null) { throw new AssertionError("expected not null"); } }
 	public static void assertNotNull(Object o, String m) { if (o == null) { throw new AssertionError(m); } }
+	public static void fail(String m) { throw new AssertionError(m); }
+	public static void fail() { throw new AssertionError("failed"); }
+	public static <T extends Throwable> T assertThrows(Class<T> type, Executable e) {
+		try {
+			e.execute();
+		} catch (Throwable t) {
+			if (type.isInstance(t)) { return type.cast(t); }
+			throw new AssertionError("expected " + type.getName() + " but was " + t);
+		}
+		throw new AssertionError("expected " + type.getName() + " but nothing was thrown");
+	}
+	public static void assertDoesNotThrow(Executable e) {
+		try {
+			e.execute();
+		} catch (Throwable t) {
+			throw new AssertionError("something was thrown: " + t);
+		}
+	}
 }
 EOF
 

@@ -4,6 +4,82 @@ Die Aenderungen an der Mod. Der Stand des ModPack-Repos steht in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack); die vollstaendige
 Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
+## v1.1.5
+
+Dieses Release ist der zweite Sicherheitsdurchgang. Die Regeln, die entscheiden, was mit
+einer installierten Datei geschieht, liegen jetzt in eigenen Klassen und werden ohne Spiel
+geprueft. Dabei sind sechs Fehler gefunden worden, die das Verhalten des Clients aendern.
+
+### Behoben
+
+* **Beim Entfernen wurde die falsche Datei geloescht.** Eine Verletzung wurde anhand des
+  Anzeigenamens gesucht. Zwei Mods koennen aber denselben Anzeigenamen haben und zu
+  verschiedenen Dateien gehoeren - etwa eine erlaubte Mod und ein Hack Client, der sich
+  so nennt. Dann wurde die erlaubte Datei geloescht und der Hack Client blieb. Die
+  Verletzung traegt jetzt den Pfad der Datei, und die Datei wird nach diesem Pfad gesucht.
+* **Ein Ziel aus der Mod-Pack-Konfiguration zeigte aus dem Ordner heraus.** Das Ziel einer
+  erlaubten Datei wurde ungeprueft uebernommen. Ein Ziel wie `../../x.jar` haette eine Datei
+  ausserhalb des Ordners der Mods geschrieben - auf jedem Rechner, auf dem die Mod laeuft.
+  Dasselbe galt fuer die Dateien des Zwischenspeichers und fuer die erzwungenen
+  Konfigurationsdateien. Neue Klasse `ConfigPaths` begrenzt alle diese Pfade auf ihren
+  Ordner; ein Ziel, das herausfuehrt, wird nicht benutzt und der Client meldet das.
+* **Das Ersetzen der eigenen Datei konnte die Mod verlieren.** Ist auf Windows das alte JAR
+  gesperrt, wird es erst geloescht und dann durch das neue ersetzt. Schlug das Verschieben
+  danach fehl, war die Mod weg - das Spiel startete ohne sie und ohne Schutz. Jetzt wird
+  vorher eine Kopie aufbewahrt, die zurueckgelegt wird, falls das Ersetzen nicht gelingt.
+* **Das Selbst-Update hat sich in einem NoRisk-Profil nie aktualisiert.** Die Mod darf sich
+  nur ersetzen, wenn ihre eigene Datei in dem Ordner liegt, aus dem der Loader seine Mods
+  wirklich liest. Geprueft wurde aber der feste Ordner `<Spielverzeichnis>/mods` - bei einem
+  offiziellen NoRisk-Profil stimmt der nicht, also hat sich die Mod nie aktualisiert. Jetzt
+  wird derselbe Ordner benutzt wie bei der Pruefung der Artefakte, und die Datei, aus der
+  die Mod geladen wurde, wird genauso bestimmt wie bei allen anderen Artefakten.
+* **Das Intervall aus der Mod-Pack-Konfiguration hatte keine Wirkung.** `checkIntervalSeconds`
+  ist in `Prompt.md` als Intervall fuer erneute Pruefungen beschrieben - die Mod hat aber
+  immer alle fuenf Minuten geprueft, egal was der Administrator eingestellt hat. Jetzt gilt
+  das Intervall aus der Konfiguration; ein laengeres als das eigene wird auf dieses
+  verkuerzt.
+* **Zwei Mods mit demselben Dateinamen teilten sich einen Platz im Zwischenspeicher.** Der
+  Zwischenspeicher der Mods war nur nach dem Dateinamen sortiert. Zwei verschiedene
+  Adressen mit demselben Dateinamen - etwa mit einer Version oder einem Zeichenkette in der
+  Adresse - haben dann dieselbe Datei bekommen. Die zweite Mod wurde dadurch nie installiert,
+  weil ihr Hash nicht passte. Der Name im Zwischenspeicher traegt jetzt einen Fingerabdruck
+  der Adresse.
+
+### Veraendert
+
+* **Ein erzwungenes Ziel ausserhalb des Spielverzeichnisses wird nicht mehr geschrieben.**
+  Bisher durfte die Mod-Pack-Konfiguration eine Datei an einen beliebigen Ort schreiben. Das
+  ist jetzt auf das Spielverzeichnis und seine Unterordner begrenzt.
+* **Der Client meldet unbrauchbare Ziele.** Steht in der Allowlist ein Ziel, das kein
+  einfacher Dateiname ist, wird die Datei nicht installiert und der Grund steht im Log.
+
+### Geprueft
+
+* Die Regeln der Allowlist, die Blockliste, die Normalisierung der Namen und die Frage,
+  welche Datei dem Spiel gehoert, liegen jetzt in `ArtefactRules` und werden einzeln
+  geprueft.
+* Die Entscheidung des Selbst-Updates liegt in `SelfUpdate.plan` und wird fuer jeden
+  Abbruchgrund geprueft: keine Adresse, kein Hash, abgeschaltete Downloads, keine Datei.
+* Das Ersetzen der eigenen Datei wird auf einer Datei im Dateisystem geprueft - auch der
+  Fall, dass der Ordner nicht geschrieben werden kann.
+
+### Tests
+
+Die Testumgebung kann jetzt auch `BeforeEach` und `AfterEach` und laesst sich mit den
+Testressourcen starten. Der Test des Mod-Packs laeuft damit auch lokal: er startet einen
+kleinen HTTP-Server und liest die Dateien des Mod-Packs mit derselben Klasse, die auch zur
+Laufzeit benutzt wird.
+
+Drei weitere Pruefungen in GitHub Actions:
+
+* **Pfade:** eine Allowlist, deren Ziel aus dem Ordner der Mods herauszeigt. Die Datei
+  darf nirgends geschrieben werden.
+* **Gleiche Namen:** zwei Mods mit demselben Anzeigenamen, von denen nur eine erlaubt ist.
+  Die erlaubte muss bleiben, die andere muss entfernt werden.
+* **Ohne Netz:** ist das ModPack nicht erreichbar, wird nichts entfernt. Eine leere
+  Allowlist bedeutet, dass nichts geprueft wird - sonst wuerde der Spieler seine Mods
+  verlieren, sobald das Netz weg ist.
+
 ## v1.1.4
 
 Dieses Release ist das erste, das den ganzen Sicherheitsstand aus dem Repo enthaelt. Das

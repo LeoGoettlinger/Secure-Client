@@ -1,0 +1,4 @@
+Dieses Verzeichnis ist kein ausgeliefertes ModPack.
+Es ist die Testumgebung des Runtime-Tests: die Allowlist nennt ein Ziel,
+das aus dem Ordner der Mods herausfuehrt. Die Datei darf nicht ausserhalb
+des Ordners geschrieben werden.

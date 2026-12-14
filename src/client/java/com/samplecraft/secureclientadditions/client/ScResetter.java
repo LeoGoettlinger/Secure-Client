@@ -145,6 +145,10 @@ public final class ScResetter {
 			String targetName = entry.targetName();
 
 			if (targetName.isBlank()) {
+				// The target of the entry is not a plain file name - the mod pack would
+				// write the file outside of the mods folder. The mod is not installed.
+				SecureClientAdditions.LOGGER.warn("The entry for {} has no usable target name - "
+						+ "the file is not installed", entry.name());
 				continue;
 			}
 
@@ -157,6 +161,14 @@ public final class ScResetter {
 			}
 
 			Path target = directory.resolve(targetName);
+
+			if (!target.getParent().equals(directory)) {
+				// The target must be a plain file name in the folder of the mods. Anything
+				// else would write the file somewhere else on the computer.
+				SecureClientAdditions.LOGGER.warn("The target {} of the entry for {} lies outside "
+						+ "of {} - the file is not installed", targetName, entry.name(), directory);
+				continue;
+			}
 
 			if (isAlreadyInstalled(entry, installed, target)) {
 				continue;

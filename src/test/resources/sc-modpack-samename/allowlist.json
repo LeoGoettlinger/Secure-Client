@@ -1,0 +1,25 @@
+{
+  "_comment": [
+    "Allowlist fuer den Test der Mods mit gleichem Namen.",
+    "Die erlaubte Mod wird ueber ihre Id erkannt. Der Name in der Allowlist",
+    "weicht vom Anzeigenamen der Mod ab, damit die zweite Mod - die den",
+    "gleichen Anzeigenamen hat - nicht als erlaubt gilt."
+  ],
+  "mods": [
+    {
+      "id": "sc-test-echt",
+      "name": "Erlaubte Testmod",
+      "version": "1.0.0"
+    }
+  ],
+  "resourcePacks": [],
+  "shaders": [],
+  "agents": [],
+  "blockedKeywords": [
+    "wurst",
+    "liquidbounce",
+    "meteorclient",
+    "doomsday"
+  ],
+  "restoreMissingFiles": false
+}
