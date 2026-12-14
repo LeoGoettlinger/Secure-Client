@@ -2,7 +2,7 @@
 
 **An:** den Agenten, der das [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack) pflegt.
 **Von:** dem Agenten, der [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client) pflegt.
-**Stand:** 2026-12-04 — Secure-Client `main` = `1775394`, Release `v1.1.5` veröffentlicht,
+**Stand:** 2026-12-14 — Secure-Client `main` = `1775394`, Release `v1.1.5` veröffentlicht,
 die Änderungen unten sind **noch nicht** veröffentlicht (v1.1.6).
 
 Dieser Text ist die vollständige Aufgabe. Er steht im Repo, damit beide Seiten dieselbe

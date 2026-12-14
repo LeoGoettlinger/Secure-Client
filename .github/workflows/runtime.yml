@@ -507,6 +507,11 @@ jobs:
 
           # A mod that behaves like a hack client: it is not on the allow list, so the client
           # has to remove it and restart the game.
+          #
+          # The jar has to be in the mods folder BEFORE the loader scans it: the mod checks
+          # the mods that the loader has really loaded, not the files that lie in the folder.
+          # A jar that appears later is not loaded by the game and is therefore not checked
+          # either. The client is started right after this step, so the jar is in place.
           mkdir -p run/mods hack-client
 
           cat > hack-client/fabric.mod.json <<'EOF'
@@ -534,31 +539,70 @@ jobs:
         run: |
           set -uo pipefail
 
-          rm -f client.log
+          # Der Test wartet auf die Meldung des Clients, nicht auf das Verschwinden der
+          # Datei. Die Datei kann auch aus einem anderen Grund verschwinden, und dann
+          # haette der Client die Mod nicht gesehen - der Test waere dann falsch
+          # fehlgeschlagen, obwohl der Client gearbeitet hat. Die Meldung im Log ist das
+          # einzige, was der Client selbst bestaetigt.
+          #
+          # Wichtig ist auch die Reihenfolge: erst wird gewartet, bis der Client
+          # initialisiert ist, dann bis er die Mod gemeldet und entfernt hat. Wuerde das
+          # Spiel vorher beendet, koennte der Client seine Pruefung nie ausfuehren.
 
-          xvfb-run -a ./gradlew --no-daemon runClient 2>&1 | tee client.log &
-          RUN_PID=$!
+          REPORTED=0
+          READY=0
 
-          FOUND=0
+          for ATTEMPT in 1 2 3; do
+            rm -f "client-attempt-${ATTEMPT}.log"
 
-          for _ in $(seq 1 60); do
-            if [ ! -e run/mods/doomsday-client-1.0.0.jar ]; then
-              FOUND=1
+            xvfb-run -a ./gradlew --no-daemon runClient 2>&1 | tee "client-attempt-${ATTEMPT}.log" &
+            RUN_PID=$!
+
+            READY=0
+
+            for _ in $(seq 1 120); do
+              if grep -q "Secure Client Additions client initialised" "client-attempt-${ATTEMPT}.log"; then
+                READY=1
+                break
+              fi
+
+              sleep 5
+            done
+
+            for _ in $(seq 1 60); do
+              if grep -q "Removed not allowed Mod:.*doomsday-client-1.0.0.jar" "client-attempt-${ATTEMPT}.log"; then
+                REPORTED=1
+                break
+              fi
+
+              sleep 5
+            done
+
+            # Dem Logger noch einen Moment geben, die letzten Zeilen zu schreiben.
+            sleep 5
+
+            pkill -f KnotClient || true
+            pkill -f runClient || true
+
+            # Auf das Ende der Pipeline warten, damit tee alles schreibt, was noch in
+            # der Pipe liegt. Erst danach wird tee beendet.
+            wait "$RUN_PID" 2>/dev/null || true
+            kill "$RUN_PID" 2>/dev/null || true
+
+            if [ "$REPORTED" -eq 1 ]; then
               break
             fi
 
-            sleep 5
+            echo "::warning title=Hack client::Der Hack Client wurde nicht gemeldet (Versuch ${ATTEMPT}, bereit=${READY}) - der Client wird neu gestartet"
           done
 
-          pkill -f KnotClient || true
-          pkill -f runClient || true
-          kill "$RUN_PID" 2>/dev/null || true
+          cat client-attempt-*.log > client.log
 
           {
             echo "### Client log"
             echo
             echo '```'
-            grep -E "Not allowed|Removed not allowed|reset to the allowed state|locked|Secure Client|Configuration" client.log | head -30
+            grep -E "Not allowed|Removed not allowed|reset to the allowed state|locked|Secure Client|Configuration|doomsday" client.log | head -30
             echo '```'
             echo
             echo "### Ende des Logs"
@@ -566,11 +610,18 @@ jobs:
             echo '```'
             tail -30 client.log
             echo '```'
+            echo
+            echo "### Die Mods, die der Loader geladen hat"
+            echo
+            echo '```'
+            grep -iE "loading [0-9]+ mods|doomsday" client.log | head -10
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-          if [ "$FOUND" -ne 1 ]; then
-            echo "::error title=Hack client::The hack client was not removed"
-            grep -E "Not allowed|Removed not allowed|Exception" client.log | head -30
+          if [ "$REPORTED" -ne 1 ]; then
+            echo "::error title=Hack client::The hack client was not reported as not allowed"
+            echo "::error title=Hack client::Der mods-Ordner: $(ls run/mods 2>&1 | tr '\n' ' ' | cut -c1-300)"
+            echo "::error title=Hack client::Der Loader hat geladen: $(grep -iE 'loading [0-9]+ mods' client.log | tr '\n' ' ' | cut -c1-300)"
             exit 1
           fi
 
@@ -589,7 +640,7 @@ jobs:
             exit 1
           fi
 
-          if ! grep -q "Removed not allowed" client.log; then
+          if ! grep -q "Removed not allowed Mod:.*doomsday-client-1.0.0.jar" client.log; then
             echo "::error title=Hack client::The hack client was not removed"
             exit 1
           fi
@@ -614,21 +665,32 @@ jobs:
             echo '```'
             grep -E "Not allowed|Removed not allowed|Secure Client|Configuration|Mod pack|Exception|ERROR|doomsday" client.log | head -40
             echo '```'
+            echo
+            echo "### Die Mods, die der Loader geladen hat"
+            echo
+            echo '```'
+            grep -iE "loading [0-9]+ mods|doomsday" client.log | head -10
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-          # Die Annotationen sind ohne Download des Logs lesbar.
-          echo "::error title=Mods-Ordner::$(ls run/mods 2>&1 | tr '\n' ' ' | cut -c1-200)"
-          echo "::error title=Entfernung::$(grep -E 'Removed not allowed|is locked|could not be removed|reset to the allowed state|A reset is already' client.log | tr '\n' ' | ' | cut -c1-700)"
-          echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log | tr '\n' ' | ' | cut -c1-700)"
+          # Die Annotationen sind ohne Download des Logs lesbar. Eine leere Annotation
+          # wird von GitHub verworfen - deshalb steht hinter jedem Wert noch ein Text,
+          # damit die Zeile nicht leer bleibt.
+          echo "::error title=Mods-Ordner::$(ls run/mods 2>&1 | tr '\n' ' ' | cut -c1-200) (leer, wenn die Mod entfernt wurde)"
+          echo "::error title=Entfernung::$(grep -E 'Removed not allowed|is locked|could not be removed|reset to the allowed state|A reset is already' client.log | tr '\n' ' | ' | cut -c1-700) (keine Zeile, wenn nichts entfernt wurde)"
+          echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log | tr '\n' ' | ' | cut -c1-700) (keine Zeile, wenn nichts gemeldet wurde)"
+          echo "::error title=Loader::$(grep -iE 'loading [0-9]+ mods' client.log | tr '\n' ' | ' | cut -c1-400) (der Loader listet die geladenen Mods beim Start)"
           echo "::error title=Ende des Logs::$(tail -3 client.log | tr '\n' ' | ' | cut -c1-600)"
-          echo "::error title=Fehler::$(grep -iE 'exception|error' client.log | head -3 | tr '\n' ' | ' | cut -c1-500)"
+          echo "::error title=Fehler::$(grep -iE 'exception|error' client.log | head -3 | tr '\n' ' | ' | cut -c1-500) (keine Zeile, wenn der Log sauber ist)"
 
       - name: Upload the client log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: runtime-hack-client-log
-          path: client.log
+          path: |
+            client.log
+            client-attempt-*.log
           if-no-files-found: warn
           retention-days: 7
 
