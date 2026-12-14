@@ -80,7 +80,9 @@ public final class ArtefactChecker {
 		}
 
 		// Injections are always checked. An empty agent list means that no injection is allowed
-		// at all, otherwise an injected agent would slip through the check.
+		// at all, otherwise an injected agent would slip through the check. That is also the
+		// case when the mod pack cannot be reached: the agent is the one threat that is
+		// found from the outside, so it is assumed to be there when nothing is known.
 		if (config.injectionCheckEnabled()) {
 			checkArtefacts(config, config.allowedAgents(), InstalledArtefacts.injections(), violations, allowed);
 		}
@@ -98,43 +100,32 @@ public final class ArtefactChecker {
 				continue;
 			}
 
-			if (isBlocked(config, artefact)) {
-				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
-						artefact.version(), "", artefact.sha256(), "Name ist auf der Blockliste",
-						artefact.file()));
-				continue;
-			}
-
 			ScConfig.AllowedEntry entry = findEntry(config.allowedMods(), artefact);
 
-			if (entry == null) {
-				// The mod is not on the allow list at all.
-				if (isIgnored(config, artefact)) {
-					allowed.add(artefact.name());
-					continue;
-				}
+			ArtefactRules.Verdict verdict = ArtefactRules.check(config.blockedKeywords(), entry,
+					artefact.id(), artefact.name(), artefact.version(), artefact.sha256());
 
-				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
-						artefact.version(), "", artefact.sha256(), "nicht auf der Allowlist",
-						artefact.file()));
+			if (verdict == ArtefactRules.Verdict.NOT_ALLOWED && isIgnored(config, artefact)) {
+				// The mod belongs to the game or to the loader and must not be touched.
+				allowed.add(artefact.name());
 				continue;
 			}
 
-			if (!entry.matchesHash(artefact.sha256())) {
-				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
-						artefact.version(), entry.sha256(), artefact.sha256(), "SHA-256 weicht ab",
-						artefact.file()));
-				continue;
+			switch (verdict) {
+				case BLOCKED -> violations.add(new Violation(artefact.kind(), artefact.name(),
+						artefact.id(), artefact.version(), "", artefact.sha256(),
+						"Name ist auf der Blockliste", artefact.file()));
+				case NOT_ALLOWED -> violations.add(new Violation(artefact.kind(), artefact.name(),
+						artefact.id(), artefact.version(), "", artefact.sha256(),
+						"nicht auf der Allowlist", artefact.file()));
+				case HASH_MISMATCH -> violations.add(new Violation(artefact.kind(), artefact.name(),
+						artefact.id(), artefact.version(), entry.sha256(), artefact.sha256(),
+						"SHA-256 weicht ab", artefact.file()));
+				case VERSION_MISMATCH -> violations.add(new Violation(artefact.kind(), artefact.name(),
+						artefact.id(), artefact.version(), entry.version(), artefact.version(),
+						"Version weicht ab", artefact.file()));
+				default -> allowed.add(artefact.name());
 			}
-
-			if (!entry.matchesVersion(artefact.version())) {
-				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
-						artefact.version(), entry.version(), artefact.version(), "Version weicht ab",
-						artefact.file()));
-				continue;
-			}
-
-			allowed.add(artefact.name());
 		}
 	}
 
@@ -146,37 +137,28 @@ public final class ArtefactChecker {
 	private static void checkArtefacts(ScConfig.Data config, List<ScConfig.AllowedEntry> allowList,
 			List<InstalledArtefacts.Artefact> artefacts, List<Violation> violations, List<String> allowed) {
 		for (InstalledArtefacts.Artefact artefact : artefacts) {
-			if (isBlocked(config, artefact)) {
-				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
-						artefact.version(), "", artefact.sha256(), "Name ist auf der Blockliste",
-						artefact.file()));
-				continue;
-			}
-
 			ScConfig.AllowedEntry entry = findEntry(allowList, artefact);
 
-			if (entry == null) {
-				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
-						artefact.version(), "", artefact.sha256(), "nicht auf der Allowlist",
-						artefact.file()));
-				continue;
-			}
+			// Die Entscheidung steht in ArtefactRules - sie kann ohne das Spiel geprueft
+			// werden. Hier wird nur festgehalten, was sie ergeben hat.
+			ArtefactRules.Verdict verdict = ArtefactRules.check(config.blockedKeywords(), entry,
+					artefact.id(), artefact.name(), artefact.version(), artefact.sha256());
 
-			if (!entry.matchesHash(artefact.sha256())) {
-				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
-						artefact.version(), entry.sha256(), artefact.sha256(), "SHA-256 weicht ab",
-						artefact.file()));
-				continue;
+			switch (verdict) {
+				case BLOCKED -> violations.add(new Violation(artefact.kind(), artefact.name(),
+						artefact.id(), artefact.version(), "", artefact.sha256(),
+						"Name ist auf der Blockliste", artefact.file()));
+				case NOT_ALLOWED -> violations.add(new Violation(artefact.kind(), artefact.name(),
+						artefact.id(), artefact.version(), "", artefact.sha256(),
+						"nicht auf der Allowlist", artefact.file()));
+				case HASH_MISMATCH -> violations.add(new Violation(artefact.kind(), artefact.name(),
+						artefact.id(), artefact.version(), entry.sha256(), artefact.sha256(),
+						"SHA-256 weicht ab", artefact.file()));
+				case VERSION_MISMATCH -> violations.add(new Violation(artefact.kind(), artefact.name(),
+						artefact.id(), artefact.version(), entry.version(), artefact.version(),
+						"Version weicht ab", artefact.file()));
+				default -> allowed.add(artefact.name());
 			}
-
-			if (!entry.matchesVersion(artefact.version())) {
-				violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
-						artefact.version(), entry.version(), artefact.version(), "Version weicht ab",
-						artefact.file()));
-				continue;
-			}
-
-			allowed.add(artefact.name());
 		}
 	}
 
@@ -185,14 +167,6 @@ public final class ArtefactChecker {
 			InstalledArtefacts.Artefact artefact) {
 		return ArtefactRules.findEntry(allowList, artefact.id(), artefact.name(),
 				artefact.fileName());
-	}
-
-	/**
-	 * Whether the artefact is on the block list of the mod pack. Blocked artefacts are always a
-	 * violation, even when they are on the allow list.
-	 */
-	private static boolean isBlocked(ScConfig.Data config, InstalledArtefacts.Artefact artefact) {
-		return ArtefactRules.isBlocked(config.blockedKeywords(), artefact.id(), artefact.name());
 	}
 
 	/**

@@ -303,8 +303,10 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 			return;
 		}
 
-		// The check only runs when the configuration was really loaded from the mod pack.
-		// Otherwise the default values would be used and everything would look forbidden.
+		// The check only runs when the configuration was fetched at all. If the mod pack
+		// cannot be reached, the allowed lists are empty - and an empty list means for the
+		// mods, the resource packs and the shaders that nothing is checked. The
+		// injections are checked anyway, see ArtefactChecker.
 		if (ScConfigService.get().lastFetch() <= 0) {
 			if (startupTicks > CHECK_DELAY_TICKS * 30) {
 				SecureClientAdditions.LOGGER.error(

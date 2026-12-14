@@ -183,6 +183,63 @@ public final class ArtefactRules {
 	}
 
 	/**
+	 * The result of the check of one installed file.
+	 */
+	public enum Verdict {
+		/** The file is allowed. */
+		ALLOWED,
+
+		/** The name of the file is on the block list of the mod pack. */
+		BLOCKED,
+
+		/** The file is not named in the allow list. */
+		NOT_ALLOWED,
+
+		/** The hash of the file does not match the hash of the allow list. */
+		HASH_MISMATCH,
+
+		/** The version of the file does not match the version of the allow list. */
+		VERSION_MISMATCH
+	}
+
+	/**
+	 * Checks one installed file against the allow list of the mod pack.
+	 *
+	 * <p>The order of the steps matters. A file on the block list is always a violation,
+	 * even when the allow list names it. A file that is not named at all is a violation
+	 * even when its hash would fit. And the hash is compared before the version: a file
+	 * with the wrong content is a worse problem than a file with the wrong version.</p>
+	 *
+	 * @param blockedKeywords the keywords of the mod pack
+	 * @param entry the entry of the allow list, or {@code null} if the file is not named
+	 * @param id the id of the file
+	 * @param name the display name of the file
+	 * @param version the version of the file
+	 * @param sha256 the hash of the file
+	 * @return what the check found
+	 */
+	public static Verdict check(List<String> blockedKeywords, ScConfig.AllowedEntry entry,
+			String id, String name, String version, String sha256) {
+		if (isBlocked(blockedKeywords, id, name)) {
+			return Verdict.BLOCKED;
+		}
+
+		if (entry == null) {
+			return Verdict.NOT_ALLOWED;
+		}
+
+		if (!entry.matchesHash(sha256)) {
+			return Verdict.HASH_MISMATCH;
+		}
+
+		if (!entry.matchesVersion(version)) {
+			return Verdict.VERSION_MISMATCH;
+		}
+
+		return Verdict.ALLOWED;
+	}
+
+	/**
 	 * Whether the mod belongs to the mod pack itself and is therefore allowed without being
 	 * named in the allow list.
 	 *

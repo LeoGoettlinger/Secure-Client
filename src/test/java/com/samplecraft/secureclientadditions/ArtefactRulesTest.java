@@ -216,6 +216,74 @@ class ArtefactRulesTest {
 		assertEquals(first, ArtefactRules.findEntry(List.of(first, second), "sodium", "Sodium", ""));
 	}
 
+	/** The decision of the check for one installed file. */
+	@Test
+	void aFileOnTheAllowListIsAllowed() {
+		assertEquals(ArtefactRules.Verdict.ALLOWED, ArtefactRules.check(List.of(), entry("sodium"),
+				"sodium", "Sodium", "0.6.0", "abc"));
+	}
+
+	@Test
+	void aBlockedNameIsAViolation() {
+		assertEquals(ArtefactRules.Verdict.BLOCKED, ArtefactRules.check(List.of("wurst"), entry("wurst"),
+				"wurst", "Wurst Client", "1.0.0", "abc"));
+	}
+
+	/** A file on the block list is a violation even when the allow list names it. */
+	@Test
+	void aBlockedNameIsAViolationEvenWithAnEntry() {
+		assertEquals(ArtefactRules.Verdict.BLOCKED, ArtefactRules.check(List.of("wurst"), entry("wurst"),
+				"wurst", "Wurst Client", "1.0.0", "abc"));
+	}
+
+	@Test
+	void aFileThatIsNotNamedIsAViolation() {
+		assertEquals(ArtefactRules.Verdict.NOT_ALLOWED, ArtefactRules.check(List.of(), null,
+				"unknown", "Unknown Mod", "1.0.0", "abc"));
+	}
+
+	@Test
+	void aWrongHashIsAViolation() {
+		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				"abc", "0.6.0", null, null, null);
+
+		assertEquals(ArtefactRules.Verdict.HASH_MISMATCH, ArtefactRules.check(List.of(), entry,
+				"sodium", "Sodium", "0.6.0", "def"));
+	}
+
+	@Test
+	void aWrongVersionIsAViolation() {
+		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				"abc", "0.6.0", null, null, null);
+
+		assertEquals(ArtefactRules.Verdict.VERSION_MISMATCH, ArtefactRules.check(List.of(), entry,
+				"sodium", "Sodium", "0.5.0", "abc"));
+	}
+
+	/** The hash is compared before the version - the content is the bigger problem. */
+	@Test
+	void theHashIsComparedBeforeTheVersion() {
+		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				"abc", "0.6.0", null, null, null);
+
+		assertEquals(ArtefactRules.Verdict.HASH_MISMATCH, ArtefactRules.check(List.of(), entry,
+				"sodium", "Sodium", "0.5.0", "def"));
+	}
+
+	/** An entry without a hash accepts every file. */
+	@Test
+	void anEntryWithoutAHashAcceptsEveryFile() {
+		assertEquals(ArtefactRules.Verdict.ALLOWED, ArtefactRules.check(List.of(), entry("sodium"),
+				"sodium", "Sodium", "0.6.0", "irgendwas"));
+	}
+
+	/** An entry without a version accepts every version. */
+	@Test
+	void anEntryWithoutAVersionAcceptsEveryVersion() {
+		assertEquals(ArtefactRules.Verdict.ALLOWED, ArtefactRules.check(List.of(), entry("sodium"),
+				"sodium", "Sodium", "9.9.9", "abc"));
+	}
+
 	/** An allow list entry that only names a mod. */
 	private static ScConfig.AllowedEntry entry(String name) {
 		assertNotNull(name);
