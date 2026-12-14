@@ -1,0 +1,27 @@
+{
+  "_comment": [
+    "Allowlist fuer den Test der Resource Packs und Shader.",
+    "Die Liste der Mods ist leer - der Test der Mods laeuft in einem anderen Test.",
+    "In den Listen der Resource Packs und Shader steht jeweils EIN erlaubter Eintrag.",
+    "Alles andere, was im Ordner liegt und ausgewaehlt ist, muss entfernt werden."
+  ],
+  "mods": [],
+  "resourcePacks": [
+    {
+      "name": "allowed-pack.zip"
+    }
+  ],
+  "shaders": [
+    {
+      "name": "allowed-shader.zip"
+    }
+  ],
+  "agents": [],
+  "blockedKeywords": [
+    "wurst",
+    "liquidbounce",
+    "meteorclient",
+    "doomsday"
+  ],
+  "restoreMissingFiles": false
+}

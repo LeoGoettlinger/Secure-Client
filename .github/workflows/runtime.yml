@@ -816,6 +816,417 @@ jobs:
           echo "::error title=Agent::$(grep -E 'SECURE_CLIENT_TEST_AGENT_LOADED|attach mechanism' client.log | tr '\n' ' | ' | cut -c1-700)"
           echo "::error title=Ende des Logs::$(tail -3 client.log | tr '\n' ' | ' | cut -c1-600)"
 
+  norisk-layout-test:
+    name: Fabric 26.3 client NoRisk layout test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      GAME_VERSION: "26.3"
+      LOADER_VERSION: "0.20.1"
+      FABRIC_API_VERSION: "0.168.0+26.3"
+      MOD_PACK_PORT: "8100"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build mod
+        shell: bash
+        run: |
+          set -o pipefail
+
+          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            {
+              echo "### Build log"
+              echo
+              echo '```'
+              tail -c 40000 "$RUNNER_TEMP/build.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            exit 1
+          fi
+
+      - name: Install the software renderer
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa
+
+      - name: Serve the mod pack
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cd src/test/resources/sc-modpack
+          nohup python3 -m http.server "${MOD_PACK_PORT}" --bind 127.0.0.1 > "$RUNNER_TEMP/modpack.log" 2>&1 &
+
+          sleep 2
+          curl -sf "http://127.0.0.1:${MOD_PACK_PORT}/main.json" | head -3
+
+      - name: Build an instance like the NoRisk launcher does
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # So legt der offizielle NoRisk-Launcher seine Mods ab: in einem eigenen Ordner
+          # je Profil und Version - nicht in <Spielverzeichnis>/mods. Der Loader bekommt
+          # diesen Ordner mit -Dfabric.modsFolder.
+          MODS="run/nrc-instance/mods/nrc-26.3-fabric"
+          mkdir -p "$MODS" "run/nrc-instance/extra" build-mods
+
+          make_mod() {
+            local id="$1"
+            local name="$2"
+            local version="$3"
+            local file="$4"
+
+            mkdir -p "build-mods/$id"
+
+            cat > "build-mods/$id/fabric.mod.json" <<EOF
+          {
+            "schemaVersion": 1,
+            "id": "$id",
+            "version": "$version",
+            "name": "$name",
+            "environment": "*"
+          }
+          EOF
+
+            (cd "build-mods/$id" && jar cf "$file" fabric.mod.json)
+          }
+
+          # 1. Eine NoRisk-Mod. Sie steht auf der Allowlist und darf nicht entfernt werden.
+          make_mod "nrc-client" "nrc-client" "26.4.4987138-working+fabric.26.3" \
+            "$MODS/nrc-client-26.4.4987138-working+fabric.26.3.jar"
+
+          # 2. Die Voice-Chat-Mod: das offizielle Pack nennt sie "simple-voice-chat", die
+          #    Mod selbst heisst "voicechat". Sie muss ueber ihren Anzeigenamen erkannt
+          #    werden, sonst waere sie eine Verletzung.
+          make_mod "voicechat" "Simple Voice Chat" "1.0.0" \
+            "$MODS/simple-voice-chat-OLnMVWXy.jar"
+
+          # 3. Ein Hack Client im Ordner des Launchers. Er muss erkannt und entfernt werden.
+          make_mod "doomsday" "Doomsday Client" "1.0.0" "$MODS/doomsday-client-1.0.0.jar"
+
+          # 4. Ein zweiter Hack Client, den der Launcher ueber fabric.addMods laedt. Er
+          #    liegt ausserhalb des mods-Ordners - er wird trotzdem geprueft.
+          make_mod "doomsday-add" "Doomsday Add" "1.0.0" \
+            "run/nrc-instance/extra/doomsday-add.jar"
+
+          printf '%s\n' "$PWD/run/nrc-instance/extra/doomsday-add.jar" > run/addmods.txt
+
+          ls -la "$MODS"
+
+      - name: Start the client with the folder of the launcher
+        shell: bash
+        env:
+          SECURECLIENTADDITIONS_REPO_BASE_URL: "http://127.0.0.1:${{ env.MOD_PACK_PORT }}"
+          SECURECLIENTADDITIONS_NO_DOWNLOADS: "true"
+        run: |
+          set -uo pipefail
+
+          rm -f client.log
+
+          # So startet der offizielle NoRisk-Launcher das Spiel: der Loader bekommt den
+          # Ordner mit den Mods des Profils und eine Liste von weiteren Mods.
+          export JAVA_TOOL_OPTIONS="-Dfabric.modsFolder=$PWD/run/nrc-instance/mods/nrc-26.3-fabric -Dfabric.addMods=@$PWD/run/addmods.txt"
+
+          xvfb-run -a ./gradlew --no-daemon runClient 2>&1 | tee client.log &
+          RUN_PID=$!
+
+          FOUND=0
+
+          for _ in $(seq 1 60); do
+            if [ ! -e "run/nrc-instance/mods/nrc-26.3-fabric/doomsday-client-1.0.0.jar" ] \
+               && [ ! -e "run/nrc-instance/extra/doomsday-add.jar" ]; then
+              FOUND=1
+              break
+            fi
+
+            sleep 5
+          done
+
+          pkill -f KnotClient || true
+          pkill -f runClient || true
+          kill "$RUN_PID" 2>/dev/null || true
+
+          {
+            echo "### Client log"
+            echo
+            echo '```'
+            grep -E "Not allowed|Removed not allowed|Secure Client|Configuration|Exception|ERROR" client.log | head -30
+            echo '```'
+            echo
+            echo "### Ende des Logs"
+            echo
+            echo '```'
+            tail -30 client.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$FOUND" -ne 1 ]; then
+            echo "::error title=NoRisk-Layout::Der Hack Client wurde nicht entfernt"
+            grep -E "Not allowed|Removed not allowed|Exception" client.log | head -30
+            exit 1
+          fi
+
+      - name: Check the result
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          MODS="run/nrc-instance/mods/nrc-26.3-fabric"
+
+          # Die Mods des NoRisk-Packs stehen auf der Allowlist und muessen bleiben.
+          if [ ! -e "$MODS/nrc-client-26.4.4987138-working+fabric.26.3.jar" ]; then
+            echo "::error title=NoRisk-Layout::Die NoRisk-Mod wurde entfernt"
+            exit 1
+          fi
+
+          if [ ! -e "$MODS/simple-voice-chat-OLnMVWXy.jar" ]; then
+            echo "::error title=NoRisk-Layout::Die Voice-Chat-Mod wurde entfernt"
+            exit 1
+          fi
+
+          if grep -q "Not allowed Mod: Mod 'nrc-client'" client.log; then
+            echo "::error title=NoRisk-Layout::Die NoRisk-Mod wurde als Verletzung gemeldet"
+            exit 1
+          fi
+
+          if grep -q "Not allowed Mod: Mod 'Simple Voice Chat'" client.log; then
+            echo "::error title=NoRisk-Layout::Die Voice-Chat-Mod wurde als Verletzung gemeldet"
+            exit 1
+          fi
+
+          # Der Hack Client im Ordner des Launchers muss erkannt und entfernt worden sein.
+          if ! grep -q "Not allowed Mod: Mod 'Doomsday Client'" client.log; then
+            echo "::error title=NoRisk-Layout::Der Hack Client im Ordner des Launchers wurde nicht gemeldet"
+            exit 1
+          fi
+
+          if ! grep -q "Removed not allowed Mod:.*nrc-26.3-fabric/doomsday-client-1.0.0.jar" client.log; then
+            echo "::error title=NoRisk-Layout::Der Hack Client wurde nicht aus dem Ordner des Launchers entfernt"
+            exit 1
+          fi
+
+          # Der Hack Client aus fabric.addMods muss genauso erkannt und entfernt werden.
+          if ! grep -q "Not allowed Mod: Mod 'Doomsday Add'" client.log; then
+            echo "::error title=NoRisk-Layout::Der Hack Client aus fabric.addMods wurde nicht gemeldet"
+            exit 1
+          fi
+
+          if ! grep -q "Removed not allowed Mod:.*extra/doomsday-add.jar" client.log; then
+            echo "::error title=NoRisk-Layout::Der Hack Client aus fabric.addMods wurde nicht entfernt"
+            exit 1
+          fi
+
+          if [ -e "$MODS/doomsday-client-1.0.0.jar" ] || [ -e "run/nrc-instance/extra/doomsday-add.jar" ]; then
+            echo "::error title=NoRisk-Layout::Ein Hack Client ist noch da"
+            exit 1
+          fi
+
+          echo "Das Layout des NoRisk-Launchers funktioniert"
+
+      - name: Show what the client did
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          {
+            echo "### Der Ordner des Launchers"
+            echo
+            echo '```'
+            ls -la run/nrc-instance/mods/nrc-26.3-fabric 2>&1 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Entfernung::$(grep -E 'Removed not allowed' client.log | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Ordner::$(ls run/nrc-instance/mods/nrc-26.3-fabric 2>&1 | tr '\n' ' ' | cut -c1-300)"
+
+  packs-test:
+    name: Fabric 26.3 client resource pack and shader test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      GAME_VERSION: "26.3"
+      LOADER_VERSION: "0.20.1"
+      FABRIC_API_VERSION: "0.168.0+26.3"
+      MOD_PACK_PORT: "8101"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build mod
+        shell: bash
+        run: |
+          set -o pipefail
+
+          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            {
+              echo "### Build log"
+              echo
+              echo '```'
+              tail -c 40000 "$RUNNER_TEMP/build.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            exit 1
+          fi
+
+      - name: Install the software renderer
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa
+
+      - name: Serve the mod pack
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cd src/test/resources/sc-modpack-packs
+          nohup python3 -m http.server "${MOD_PACK_PORT}" --bind 127.0.0.1 > "$RUNNER_TEMP/modpack.log" 2>&1 &
+
+          sleep 2
+          curl -sf "http://127.0.0.1:${MOD_PACK_PORT}/main.json" | head -3
+
+      - name: Install resource packs and shaders
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p run/resourcepacks run/shaderpacks
+
+          cp src/test/resources/sc-modpack-packs/allowed-pack.zip run/resourcepacks/
+          cp src/test/resources/sc-modpack-packs/evil-pack.zip run/resourcepacks/
+          cp src/test/resources/sc-modpack-packs/allowed-shader.zip run/shaderpacks/
+          cp src/test/resources/sc-modpack-packs/evil-shader.zip run/shaderpacks/
+
+          # Beide Resource Packs sind ausgewaehlt - nur so werden sie geprueft.
+          cat > run/options.txt <<'EOF'
+          resourcePacks:["file/allowed-pack.zip","file/evil-pack.zip"]
+          EOF
+
+          ls -la run/resourcepacks run/shaderpacks
+
+      - name: Start the client
+        shell: bash
+        env:
+          SECURECLIENTADDITIONS_REPO_BASE_URL: "http://127.0.0.1:${{ env.MOD_PACK_PORT }}"
+          SECURECLIENTADDITIONS_NO_DOWNLOADS: "true"
+        run: |
+          set -uo pipefail
+
+          rm -f client.log
+
+          xvfb-run -a ./gradlew --no-daemon runClient 2>&1 | tee client.log &
+          RUN_PID=$!
+
+          FOUND=0
+
+          for _ in $(seq 1 60); do
+            if [ ! -e run/resourcepacks/evil-pack.zip ] && [ ! -e run/shaderpacks/evil-shader.zip ]; then
+              FOUND=1
+              break
+            fi
+
+            sleep 5
+          done
+
+          pkill -f KnotClient || true
+          pkill -f runClient || true
+          kill "$RUN_PID" 2>/dev/null || true
+
+          {
+            echo "### Client log"
+            echo
+            echo '```'
+            grep -E "Not allowed|Removed not allowed|Secure Client|Configuration|Exception|ERROR" client.log | head -30
+            echo '```'
+            echo
+            echo "### Ende des Logs"
+            echo
+            echo '```'
+            tail -30 client.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$FOUND" -ne 1 ]; then
+            echo "::error title=Resource Packs::Der nicht erlaubte Resource Pack oder Shader wurde nicht entfernt"
+            grep -E "Not allowed|Removed not allowed|Exception" client.log | head -30
+            exit 1
+          fi
+
+      - name: Check the result
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          if [ ! -e run/resourcepacks/allowed-pack.zip ]; then
+            echo "::error title=Resource Packs::Der erlaubte Resource Pack wurde entfernt"
+            exit 1
+          fi
+
+          if [ ! -e run/shaderpacks/allowed-shader.zip ]; then
+            echo "::error title=Resource Packs::Der erlaubte Shader wurde entfernt"
+            exit 1
+          fi
+
+          if ! grep -q "Removed not allowed Resource Pack" client.log; then
+            echo "::error title=Resource Packs::Der nicht erlaubte Resource Pack wurde nicht entfernt"
+            exit 1
+          fi
+
+          if ! grep -q "Removed not allowed Shader" client.log; then
+            echo "::error title=Resource Packs::Der nicht erlaubte Shader wurde nicht entfernt"
+            exit 1
+          fi
+
+          echo "Die Resource Packs und Shader werden richtig geprueft"
+
+      - name: Show what the client did
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          {
+            echo "### Die Ordner"
+            echo
+            echo '```'
+            ls -la run/resourcepacks run/shaderpacks 2>&1 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Entfernung::$(grep -E 'Removed not allowed' client.log | tr '\n' ' | ' | cut -c1-700)"
+
   download-test:
     name: Fabric 26.3 client download test
     runs-on: ubuntu-latest
