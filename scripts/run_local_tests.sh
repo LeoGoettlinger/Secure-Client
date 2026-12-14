@@ -114,6 +114,7 @@ echo "Fuehre die Tests aus ..."
 	com.samplecraft.secureclientadditions.config.ScModPackTest \
 	com.samplecraft.secureclientadditions.config.ConfigPathsTest \
 	com.samplecraft.secureclientadditions.client.ArtefactCheckerTest \
+	com.samplecraft.secureclientadditions.client.ScResetterTest \
 	com.samplecraft.secureclientadditions.ArtefactRulesTest \
 	com.samplecraft.secureclientadditions.FileRemovalTest \
 	com.samplecraft.secureclientadditions.CleanupHelperTest \
