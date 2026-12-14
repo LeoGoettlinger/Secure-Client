@@ -1,0 +1,28 @@
+diff --git a/web/index.html b/web/index.html
+index 64cf13a..0284c0e 100644
+--- a/web/index.html
++++ b/web/index.html
+@@ -65,7 +65,7 @@
+       </div>
+       <div class="about-content">
+         <p class="about-lead">Secure Client Additions ist eine Erweiterung für den NoRisk Client. Sie hilft Serverbetreibern, das Modpack ihrer Community zentral zu pflegen und kontrolliert zu aktualisieren.</p>
+-        <p>Beim Start werden Mods, Resource Packs, Shader und Injections mit einer öffentlichen Allowlist verglichen. Nicht erlaubte Dateien werden entfernt, fehlende erlaubte Dateien nachgeladen. So wird es einfacher, ein einheitliches Modpack durchzusetzen und unerlaubte Mods oder Cheats vom Server fernzuhalten.</p>
++        <p>Beim Start werden Mods, Resource Packs, Shader und Injections mit einer öffentlichen Allowlist verglichen. Nicht erlaubte Dateien werden entfernt, fehlende erlaubte Dateien nachgeladen. Findet die Mod eine Injection, die schon in der laufenden JVM hängt, wird das Spiel beendet — eine bereits geladene Datei zu löschen würde sie nicht mehr aus dem Prozess nehmen. So wird es einfacher, ein einheitliches Modpack durchzusetzen und unerlaubte Mods oder Cheats vom Server fernzuhalten.</p>
+         <div class="scope-panel">
+           <div class="scope-heading">
+             <span class="scope-icon" aria-hidden="true">+</span>
+@@ -101,7 +101,13 @@
+           <span class="feature-mark" aria-hidden="true"><span></span></span>
+           <h3>Entfernt</h3>
+           <p>Alles, was nicht erlaubt ist. Danach startet das Spiel neu.</p>
+-          <p class="kicker">Unerlaubte Dateien bleiben nicht aktiv.</p>
++          <p class="kicker">Unerlaubte Dateien bleiben nicht aktiv. Eine Datei, die gerade geladen ist, wird nach dem Beenden gelöscht.</p>
++        </li>
++        <li class="feature-card">
++          <span class="feature-mark" aria-hidden="true"><span></span></span>
++          <h3>Erkennt Injections</h3>
++          <p>Auch Java-Agents, die beim Start der JVM mitgegeben werden — auch wenn sie gar keine Mod sind. Das Spiel wird dann beendet.</p>
++          <p class="kicker">Der fremde Agent wird nicht gelöscht: er gehört dem Spieler, nicht dem Projekt.</p>
+         </li>
+         <li class="feature-card feature-card-emphasis">
+           <span class="feature-mark" aria-hidden="true"><span></span></span>

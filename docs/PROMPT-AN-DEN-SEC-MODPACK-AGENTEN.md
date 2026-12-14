@@ -2,8 +2,7 @@
 
 **An:** den Agenten, der das [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack) pflegt.
 **Von:** dem Agenten, der [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client) pflegt.
-**Stand:** 2026-12-07 — Secure-Client `main` = `e2c74ff`, Arbeitsbranch mit den neuen
-Prüfungen = `arena/14c1047b-secure-client`.
+**Stand:** 2026-12-14 — Secure-Client `main` = `b733d9c`, Release `v1.1.4` veröffentlicht.
 
 Dieser Text ist die vollständige Aufgabe. Er steht im Repo, damit beide Seiten dieselbe
 Spezifikation haben.
@@ -15,8 +14,6 @@ Spezifikation haben.
 Das ModPack-Repo ist die **Konfiguration** des Secure Client Additions. Es ist kein
 selbstständiges Programm: Der Client holt sich beim Start seine gesamte Konfiguration aus
 `secure-client/` dieses Repos und prüft damit, was auf dem Rechner des Spielers liegt.
-
-Die drei Konfigurationsdateien sind:
 
 | Datei | Inhalt |
 |---|---|
@@ -31,107 +28,80 @@ Die drei Konfigurationsdateien sind:
 
 **Nicht neu bauen — das ist erledigt und geprüft:**
 
-* Die Allowlist nennt 26 Mods. Der erste Eintrag ist die Mod selbst:
-  `secureclientadditions`, Version `1.1.3`, SHA-256
-  `d85d77744ec62facdab54b1119677f52d4aa896170f73da1a2a8acaadc107480`
-* Dieser Hash ist **echt** — er kommt aus der GitHub-API des Release
-  `LeoGoettlinger/Secure-Client v1.1.3` und ist mit der `Prompt.md` im Mod-Repo identisch.
+* `doomsday` steht in `blockedKeywords`. Der Ghost Client ist damit blockiert.
+* `nrc-mini` und `nrc-standalone` stehen in der Allowlist. Die beiden Nightly-Packs des
+  offiziellen Launchers werden damit nicht als Verletzung gemeldet.
+* `resourcePacks`, `shaders` und `agents` sind **leer** — das ist eine bewusste Entscheidung
+  und in der Allowlist auch so kommentiert:
+  * `resourcePacks`/`shaders` leer ⇒ diese Kategorien werden **gar nicht** geprüft. Jeder
+    Spieler behält seine Shader und seine Texturen. Das offizielle Pack `norisk-prod`
+    besteht ausschließlich aus Mods und enthält weder Packs noch Shader — die gehören beim
+    offiziellen Launcher dem Benutzer, nicht dem Pack.
+  * `agents` leer ⇒ **kein** Java-Agent ist erlaubt. Jeder `-javaagent` ist eine Verletzung
+    und führt zum Stopp des Spiels. Das ist Absicht und keine Versehen.
 * `python3 scripts/check_prompt.py secure-client --strict` meldet **`Fehler: 0`**.
-
-**Die 25 NoRisk-Mods haben noch keinen SHA-256.** Das ist das einzige offene Stück und
-dauert, bis die Artifact-Hosts erreichbar sind (maven.norisk.gg, api.modrinth.com waren
-gesperrt). Siehe Abschnitt 5.
 
 ---
 
-## 3. Drei Aufgaben
+## 3. Aufgabe A — der Eintrag der Mod selbst auf v1.1.4
 
-### Aufgabe A — `blockedKeywords` erweitern
+**Das ist der Grund für diese Aufgabe:** Das veröffentlichte Release ist jetzt `v1.1.4`. Die
+Allowlist nennt aber noch `v1.1.3`. Damit bekommen die Spieler weiterhin das alte Release —
+und im alten Release fehlen die Sicherheitsprüfungen, die seit dem Merge in `main` stehen
+(Injection-Erkennung, Sperren des Attach-Mechanismus, Aufräumen gesperrter Dateien, der
+Ordner des Launchers). Wer jetzt startet, bekommt also nicht das, was in diesem Repo steht.
 
-Die Liste `blockedKeywords` in der Allowlist nennt Namen, die **immer** entfernt werden,
-auch wenn sie auf der Allowlist stünden. Sie ist das Sicherheitsnetz für Cheat-Clients.
+**Die Werte sind fest. Sie stehen hier, damit niemand einen Hash erfinden muss:**
 
-Aktuell stehen dort 11 Namen:
-
+```json
+{
+  "id": "secureclientadditions",
+  "name": "Secure Client Additions",
+  "version": "1.1.4",
+  "versionFromJar": true,
+  "sha256": "5e82321a1082fd8137e74b84159fedcc606e9868b6948f835ebfe4da0fc2d832",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.4/secure-client-additions-1.1.4.jar",
+  "target": "secure-client-additions-1.1.4.jar"
+}
 ```
-wurst, liquidbounce, meteorclient, inertia, bleach, freya, flarial, arisada,
-toxicity, autoclicker, kill aura
+
+Der SHA-256 ist **echt**: er ist der `digest` des Release-Assets in der GitHub-API
+(`repos/LeoGoettlinger/Secure-Client/releases` → `.assets[].digest`). Dieselbe Methode
+liefert für v1.1.3 genau den Hash, der bisher in der Allowlist steht — die Kette ist also
+geprüft.
+
+**Zwei Dateien müssen sich ändern, und zwar im selben Commit:**
+
+1. `secure-client/allowlist.json` — der Eintrag `secureclientadditions` bekommt genau die
+   Werte von oben. Der Eintrag bleibt an erster Stelle stehen.
+2. `Prompt.md` — das Beispiel unter der Überschrift `### Die Mod aktualisiert sich selbst`
+   bekommt genau dieselben Werte.
+
+Der Checker vergleicht die beiden Stellen Feld für Feld (`version`, `sha256`, `url`,
+`target`). Änderst du nur eine, meldet er `Fehler:`.
+
+**Diese vier Felder wandern gemeinsam:** `version`, `sha256`, `url` und `target`. Ein Hash
+gehört immer zu genau einer Version.
+
+**Prüfe die Werte selbst**, bevor du sie einträgst:
+
+```bash
+gh api repos/LeoGoettlinger/Secure-Client/releases \
+  --jq '.[] | select(.tag_name=="v1.1.4") | .assets[] | .name + " " + .digest + " " + .browser_download_url'
 ```
 
-**Ergänze die verbreiteten Ghost Clients**, mindestens:
+---
 
-```
-doomsday
-```
-
-Weitere Kandidaten, wenn sie dir bekannt sind und der Name nicht zu unscharf ist:
-`inertia` ist schon da, ebenso `bleach` und `freya`. Prüfe die Liste selbst auf Lücken und
-ergänze sie — aber **nur Namen, die nach einem Client benannt sind**. Eine zu allgemeine
-Zeichenkette würde normale Mods mittreffen, weil der Vergleich über den Namen läuft
-(`ArtefactChecker.isBlocked`).
-
-**Wichtig:** Die Blockliste greift nur bei Mods, die **im Mod-Ordner liegen**. Ein Ghost
-Client wird aber ohnehin schon von der Allowlist-Prüfung erfasst, weil er nicht auf der
-Allowlist steht. Die Blockliste ist das Netz für den Fall, dass jemand einen Client auf die
-Allowlist setzt.
-
-### Aufgabe B — Shader und Resource Packs: entscheiden
-
-**Wichtig für die Entscheidung:** Der Client prüft inzwischen **jede** Datei im Ordner
-`shaderpacks/` und **jede** ZIP-Datei im Ordner `resourcepacks/` - auch die, die gar nicht
-ausgewählt ist. Begründung: ein Pack, das nur im Ordner liegt, kann jederzeit eingeschaltet
-werden und wäre dann im Spiel, ohne dass der Server etwas davon weiß. Der Eintrag in der
-Allowlist muss deshalb der **Dateiname** sein (`Complementary.zip`), nicht der Titel.
-
-Die Listen sind im Moment **leer** - das heißt, es wird nichts entfernt. Die Aufgabe B
-entscheidet, ob sie gefüllt werden sollen.
-
-Hier ist eine Unklarheit, die du entscheiden musst.
-
-Im Code gilt:
-
-| Liste in der Allowlist | Bedeutung |
-|---|---|
-| `mods` **leer** | es wird **keine** Mod geprüft (das Repo ist noch nicht erreicht) |
-| `resourcePacks` / `shaders` **leer** | es wird **nichts** geprüft |
-| `agents` **leer** | **kein** Agent erlaubt — jeder `-javaagent` ist eine Verletzung |
-
-Die letzten beiden Zeilen sind **nicht** gleich — das ist Absicht, aber es muss klar sein:
-
-* **Shader:** Der Client prüft **alle** Dateien im Ordner `shaderpacks/`. Sobald die Liste
-  `shaders` einen Eintrag hat, ist **jeder** Shader, der nicht auf der Liste steht, eine
-  Verletzung und wird gelöscht. Die Liste wirkt also wie eine Positivliste.
-* **Resource Packs:** Der Client prüft nur die **ausgewählten** Packs. Ein Texturepack, das
-  im Ordner liegt, aber nicht ausgewählt ist, bleibt. Auch hier gilt: mit einem Eintrag in
-  der Liste wird alles, was nicht auf der Liste steht, entfernt.
-* **Agents:** immer streng, nie über eine Positivliste hinweg.
-
-**Das offizielle NoRisk-Pack `norisk-prod` besteht ausschließlich aus Mods** — es enthält
-weder Resource Packs noch Shader. Die Shader und Texturen gehören beim offiziellen Launcher
-dem Benutzer, nicht dem Pack.
-
-**Deine Entscheidung:**
-
-1. **Listen leer lassen** (Status quo) → Shader und Texturen werden nicht geprüft. Das
-   Pack bleibt beim offiziellen NoRisk-Paket, jeder Spieler darf seine Shader behalten.
-2. **Listen füllen** → die Prüfung wird streng. Wenn du Option 2 wählst, gehören da die
-   Packs rein, die erlaubt sein sollen, jeweils mit `name` und — wenn die Datei aus dem Repo
-   kommt — mit `sha256` und `url`.
-
-**Sag dem Secure-Client-Agenten, welche Option du wählst** — das Verhalten ändert sich je
-nach Antwort, und Option 2 ohne vollständige Liste würde Spielern ihre Shader wegnehmen.
-
-### Aufgabe C — die 25 SHA-256 nachtragen
+## 4. Aufgabe B — die 25 SHA-256 nachtragen
 
 **Der Grund, warum das wichtig ist:** Ein Allowlist-Eintrag **ohne** SHA-256 wird vom
-Client nach **Name** akzeptiert (`ScConfig.AllowedEntry.matchesHash` gibt dann true
-zurück). Heute heißt das: Eine beliebige Datei, die sich als `nrc-abstraction` ausgibt,
-wird als erlaubt durchgewunken. Ein Cheat-Client, der sich eine dieser 25 IDs gibt, käme
-durch.
+Client nach **Name** akzeptiert. Heute heißt das: Eine beliebige Datei, die sich als
+`nrc-abstraction` ausgibt, wird als erlaubt durchgewunken. Ein Cheat-Client, der sich eine
+dieser 25 IDs gibt, käme durch.
 
 Mit SHA-256 in der Liste gilt: nur die echte Datei passt, jede andere wird entfernt.
 
-**Wie du die Hashes bekommst** (die Adressen stehen in der Allowlist):
+**Wie du die Hashes bekommst:**
 
 ```bash
 python3 scripts/generate_allowlist.py
@@ -169,13 +139,15 @@ die Mod fehlt ohne erkennbare Ursache.
 
 ---
 
-## 4. Was sich am Client geändert hat (relevant für dich)
+## 5. Was sich im Client geändert hat (Release v1.1.4)
 
-Diese Änderungen sind im Arbeitsbranch `arena/14c1047b-secure-client` des Secure-Client-Repos.
-Sie betreffen, was die Allowlist auslösen kann:
+Das Release `v1.1.4` (Commit `b733d9c`) ist das erste, das den ganzen Sicherheitsstand aus
+dem Repo enthält. Das veröffentlichte `v1.1.3` war **älter** als diese Prüfungen — dort
+gab es noch keine Injection-Prüfung, kein Aufräumen nach dem Beenden und keine Behandlung
+gesperrter Dateien. Was sich für dich ändert:
 
-1. **Die Prüfung läuft jetzt beim Start**, nicht erst zwei Sekunden später im Tick. Eine
-   nicht erlaubte Datei wird also gefunden, bevor der Spieler überhaupt ins Spiel kommt.
+1. **Die Prüfung läuft beim Start**, nicht erst zwei Sekunden später im Tick. Eine nicht
+   erlaubte Datei wird gefunden, bevor der Spieler ins Spiel kommt.
 2. **Eine gesperrte Datei wird nach dem Beenden des Spiels gelöscht.** Auf Windows hält die
    JVM die JAR einer geladenen Mod offen — ein Löschen während des Spiels schlägt fehl. Der
    Client startet erst neu, wenn die Datei wirklich weg ist.
@@ -185,29 +157,56 @@ Sie betreffen, was die Allowlist auslösen kann:
    Installation (zum Beispiel dem Launcher). Das Spiel wird stattdessen gestoppt. Wenn dein
    Launcher einen Agenten mitbringt, ist das der Fall, in dem die `agents`-Liste gebraucht
    wird.
+5. **JVM-Injektionen werden erkannt:** ein Agent, ein Klassenpfad (`-Xbootclasspath`), ein
+   ersetzter Klassenlader (`-Djava.system.class.loader`), ein Programm beim Absturz
+   (`-XX:OnError`) und Optionen aus `JDK_JAVA_OPTIONS`, `JAVA_TOOL_OPTIONS` oder
+   `_JAVA_OPTIONS`.
+6. **Der Attach-Mechanismus** der JVM wird beim Start geschlossen. Ein Agent kann damit
+   nicht mehr von aussen in das laufende Spiel geladen werden. Nachteil: `jcmd` und
+   `jstack` funktionieren auf dem Spiel danach nicht mehr.
+7. **Ein Agent stoppt das Spiel immer.** Ein Agent läuft bereits im Prozess; eine gelöschte
+   Datei nimmt ihn nicht heraus. Deshalb wird das Spiel gestoppt und **nicht** neu gestartet
+   — die Kommandozeile enthält den Agenten ja weiterhin.
+8. **Jede installierte Resource Pack-Datei wird geprüft**, auch eine, die gerade nicht
+   ausgewählt ist. Ein Pack, das nur im Ordner liegt, kann jederzeit eingeschaltet werden.
+   Bei Shader wird jede gewöhnliche Shader-Datei geprüft. Eine leere Liste heißt: die
+   Kategorie wird gar nicht geprüft.
+9. **Der Client benutzt den Ordner, den der Loader wirklich liest.** Das ist der Grund für
+   den Eintrag `fabric.modsFolder` in deiner `Prompt.md` — siehe Abschnitt 6.
+10. **Die Mod sucht ihre eigenen Dateien im Ordner des Launchers.** Vorher hat sie immer
+    gegen `<Spielverzeichnis>/mods` geprüft und sich beim Selbst-Update selbst
+    ausgesperrt: Sie darf sich nur ersetzen, wenn ihre eigene Datei in dem Ordner liegt,
+    aus dem der Loader seine Mods liest. Bei einem NoRisk-Profil war das immer der falsche
+    Ordner — sie hätte sich also nie aktualisiert.
 
 **Punkt 4 ist für dich wichtig:** Wenn ein Launcher das Spiel mit einem Java-Agent startet,
-dann ist das eine Verletzung und das Spiel wird gestoppt. Der Agent wird **nicht** gelöscht,
-wenn er außerhalb des Spielverzeichnisses liegt — er gehört dann der Installation.
+dann ist das eine Verletzung und das Spiel wird gestoppt. Der Agent wird **nicht**
+gelöscht, wenn er außerhalb des Spielverzeichnisses liegt — er gehört dann der Installation.
 
 ---
 
-## 4a. Der offizielle NoRisk-Launcher: was geprüft wurde
+## 6. Der offizielle NoRisk-Launcher: was geprüft wurde
 
-Der Launcher ist `NoRiskClient/noriskclient-launcher` (Tauri, Rust). Sein Quellcode wurde
-gelesen. Das Ergebnis:
+Der Launcher ist `NoRiskClient/noriskclient-launcher` (Tauri, Rust), Default-Branch `v3`.
+Sein Quellcode wurde gelesen. Das Ergebnis:
 
 **1. Der Launcher legt die Mods nicht in `<gameDir>/mods`.** Er übergibt dem Loader
 
 ```
--Dfabric.modsFolder=<Instanz>/mods/nrc-<Minecraft-Version>-fabric
+-Dfabric.modsFolder=<Instanz>/profiles/<Profil>/mods/nrc-<Minecraft-Version>-fabric
 ```
 
-Der Loader nimmt seine Mods also aus einem **eigenen Ordner je Profil und Version**. Das ist
-im Client jetzt berücksichtigt: er sucht die JAR im Ordner, den der Loader wirklich benutzt
-(`fabric.modsFolder`), und zusätzlich in den Mods aus `fabric.addMods`. Vor dieser Änderung
-wäre bei NoRisk **keine** Mod-Datei zu finden gewesen — jede nicht erlaubte Mod hätte zur
-Meldung geführt, aber nicht zur Entfernung.
+Der Loader nimmt seine Mods also aus einem **eigenen Ordner je Profil und Version**. Auf
+Windows liegt der Profilordner unter
+
+```
+%APPDATA%\norisk\NoRiskClientV3\data\profiles\<Profil>\mods\nrc-<Version>-fabric
+```
+
+Der Profilname hat ein Leerzeichen (zum Beispiel „Fabric 26.3"). Das ist kein Problem für
+den Launcher — er gibt den Pfad als einzelnes Argument an die JVM. Der Client benutzt jetzt
+denselben Ordner, sonst hätte er bei NoRisk **keine** Mod-Datei gefunden: jede nicht
+erlaubte Mod hätte zur Meldung geführt, aber nicht zur Entfernung.
 
 **2. Der Launcher bringt von sich aus keinen Java-Agent mit.** Im ganzen Quellcode gibt es
 `-javaagent` nur in den Tests. Für die Regeln, die der Server an den Launcher liefert, gibt
@@ -233,11 +232,7 @@ aus <https://github.com/NoRiskClient/nrc-configs>. Ergebnis:
   stehen in der Allowlist. ✓
 * `norisk-prod` hat zwar 27 Mods, aber `optifine` und `nrc-mixin-bootstrap` gibt es dort nur
   für **Forge** (1.8.9 / 1.12.2). Für Fabric 26.3 werden sie nicht installiert. ✓
-* **Offen:** die zwei Nightly-Packs `noriskclient-mini` (`nrc-mini`) und
-  `noriskclient-standalone` (`nrc-standalone`) installieren jeweils eine eigene Mod, die **nicht**
-  in der Allowlist steht. Wer eines dieser Packs benutzt, bekommt diese Mod als Verletzung
-  gemeldet und das Spiel wird gestoppt. Trage `nrc-mini` und `nrc-standalone` in die Allowlist
-  ein — beide sind offizielle NoRisk-Mods.
+* Die beiden Nightly-Mods `nrc-mini` und `nrc-standalone` stehen jetzt in der Allowlist. ✓
 
 **Was daraus für dich folgt:**
 
@@ -246,37 +241,10 @@ aus <https://github.com/NoRiskClient/nrc-configs>. Ergebnis:
   Agenten gefunden hast, der vom Launcher selbst kommt.
 * Wenn du einen Agenten einträgst, brauchst du seinen **echten SHA-256**. Ein Agent ohne
   Hash wird nicht heruntergeladen und nicht geprüft — er wird nur nach seinem Namen erkannt.
-* Prüfe an einer echten Installation, ob das Spiel mit dem offiziellen Launcher startet. Die
-  25 Mods des `norisk-prod`-Packs haben keinen Hash; sie werden deshalb **nach dem Namen**
-  akzeptiert. Das Spiel darf an ihnen nicht scheitern.
-
-**Was du zusätzlich prüfen kannst** (nur wenn du eine echte Installation hast): ob der
-Launcher den Agenten in einem Laufwerk ohne Schreibzugriff ablegt — dann kann der Client die
-Datei nicht löschen, und genau das ist der Fall, in dem das Spiel stoppt.
 
 ---
 
-## 4b. Neue Prüfungen im Client (für dich relevant)
-
-Der Client prüft jetzt mehr als nur die Mod-Ordner. Neu sind:
-
-* **JVM-Injektionen**: ein Agent, ein Klassenpfad (`-Xbootclasspath`), ein ersetzter
-  Klassenlader (`-Djava.system.class.loader`), ein Programm beim Absturz (`-XX:OnError`) und
-  Optionen aus `JDK_JAVA_OPTIONS`, `JAVA_TOOL_OPTIONS` oder `_JAVA_OPTIONS`.
-* **Der Attach-Mechanismus** der JVM wird beim Start geschlossen. Ein Agent kann damit nicht
-  mehr von außen in das laufende Spiel geladen werden. Nachteil: `jcmd` und `jstack` funktionieren
-  auf dem Spiel danach nicht mehr.
-* **Ein Agent stoppt das Spiel immer.** Ein Agent läuft bereits im Prozess; eine gelöschte
-  Datei nimmt ihn nicht heraus. Deshalb wird das Spiel gestoppt und **nicht** neu gestartet —
-  die Kommandozeile enthält den Agenten ja weiterhin, ein Neustart würde scheitern.
-
-Wenn du eine Allowlist pflegst: **`agents` ist die einzige Stelle, an der ein Agent erlaubt
-werden kann.** Ein leeres `agents` bedeutet: kein Agent ist erlaubt, und ein Agent führt zum
-Stopp des Spiels.
-
----
-
-## 5. So pruefst du
+## 7. So prüfst du
 
 ```bash
 # 1. Alles in einem Schritt: Allowlist erzeugen, pruefen, committen
@@ -294,7 +262,7 @@ python3 scripts/generate_allowlist.py /pfad/zu/deiner/Instanz
 #    die Dateien unter files/, und der Checker meldet weiterhin "Fehler: 0"
 ```
 
-**Was nach dem Lauf in der Allowlist stehen muss:**
+**Und was nach dem Lauf in der Allowlist stehen muss:**
 
 * die 25 Mods des offiziellen Packs `norisk-prod`,
 * die Mod `secureclientadditions` mit `version`, `sha256` und `url` des juengsten
@@ -308,28 +276,28 @@ Und was **nicht** veraendert sein darf: `allowed-usernames.json`, `bans.json`,
 
 ---
 
-## 6. Was du ablieferst
+## 8. Was du ablieferst
 
-1. `blockedKeywords` erweitert (mindestens `doomsday`)
-2. Eine klare Entscheidung zu `resourcePacks` und `shaders` — mit Begründung
-3. Die 25 SHA-256, **soweit die Hosts erreichbar sind**; sonst eine Liste, welche
-   Einträge noch offen sind und warum
-4. Ein PR gegen `main` des SC-ModPack-Repos, **kein** Merge — das Mergen entscheidet der
-   Benutzer
+1. Der Eintrag `secureclientadditions` in `secure-client/allowlist.json` **und** das Beispiel
+   in `Prompt.md` stehen auf **v1.1.4** mit dem SHA-256
+   `5e82321a1082fd8137e74b84159fedcc606e9868b6948f835ebfe4da0fc2d832`.
+2. Die 25 SHA-256, **soweit die Hosts erreichbar sind**; sonst eine Liste, welche
+   Einträge noch offen sind und warum.
+3. Ein PR gegen `main` des SC-ModPack-Repos, **kein** Merge — das Mergen entscheidet der
+   Benutzer.
 
 **Melde am Ende:**
 
 * Der Diff der Allowlist
 * Die Prüfung: `python3 scripts/check_prompt.py secure-client --strict` → `Fehler: 0`
 * Welche SHA-256 du **nicht** eintragen konntest, mit Grund
-* Deine Entscheidung zu Shader und Resource Packs
 * Die PR-Nummer
 
 ---
 
-## 7. Was du nicht tun sollst
+## 9. Was du nicht tun sollst
 
-* **Kein Push auf `main`** — PR, dann entscheidet der Benutzer
+* **Kein Push auf `main`** — PR, dann entscheidet der Benutzer.
 * **Keine Hashes raten, keine Beispiel-Hashes erfinden.** Ein erfundener Hash ist
   schlimmer als keiner.
 * **Keine Versionen von Hand eintragen.** Die Version der Mod selbst kommt aus dem
@@ -337,3 +305,7 @@ Und was **nicht** veraendert sein darf: `allowed-usernames.json`, `bans.json`,
 * **Die 25 NoRisk-Mods nicht aus der Allowlist streichen**, nur weil ihre Hashes fehlen.
   Sie stehen drin, damit der Client sie nicht entfernt, solange die Hosts nicht erreichbar
   sind.
+* **`blockedKeywords` nicht auffüllen, nur um Platz zu haben.** Die Liste ist das Netz für
+  den Fall, dass jemand einen Client auf die Allowlist setzt. `doomsday` ist drin; weitere
+  Namen nur, wenn sie eindeutig nach einem Client benannt sind — eine zu allgemeine
+  Zeichenkette würde normale Mods mittreffen, weil der Vergleich über den Namen läuft.
