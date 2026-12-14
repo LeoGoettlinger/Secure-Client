@@ -8,7 +8,7 @@ Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
 Dieses Release ist der zweite Sicherheitsdurchgang. Die Regeln, die entscheiden, was mit
 einer installierten Datei geschieht, liegen jetzt in eigenen Klassen und werden ohne Spiel
-geprueft. Dabei sind drei Fehler gefunden worden, die das Verhalten des Clients aendern.
+geprueft. Dabei sind fuenf Fehler gefunden worden, die das Verhalten des Clients aendern.
 
 ### Behoben
 
@@ -27,6 +27,17 @@ geprueft. Dabei sind drei Fehler gefunden worden, die das Verhalten des Clients 
   gesperrt, wird es erst geloescht und dann durch das neue ersetzt. Schlug das Verschieben
   danach fehl, war die Mod weg - das Spiel startete ohne sie und ohne Schutz. Jetzt wird
   vorher eine Kopie aufbewahrt, die zurueckgelegt wird, falls das Ersetzen nicht gelingt.
+* **Das Intervall aus der Mod-Pack-Konfiguration hatte keine Wirkung.** `checkIntervalSeconds`
+  ist in `Prompt.md` als Intervall fuer erneute Pruefungen beschrieben - die Mod hat aber
+  immer alle fuenf Minuten geprueft, egal was der Administrator eingestellt hat. Jetzt gilt
+  das Intervall aus der Konfiguration; ein laengeres als das eigene wird auf dieses
+  verkuerzt.
+* **Zwei Mods mit demselben Dateinamen teilten sich einen Platz im Zwischenspeicher.** Der
+  Zwischenspeicher der Mods war nur nach dem Dateinamen sortiert. Zwei verschiedene
+  Adressen mit demselben Dateinamen - etwa mit einer Version oder einem Zeichenkette in der
+  Adresse - haben dann dieselbe Datei bekommen. Die zweite Mod wurde dadurch nie installiert,
+  weil ihr Hash nicht passte. Der Name im Zwischenspeicher traegt jetzt einen Fingerabdruck
+  der Adresse.
 
 ### Veraendert
 

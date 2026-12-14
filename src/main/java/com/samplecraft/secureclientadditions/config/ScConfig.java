@@ -18,6 +18,15 @@ import com.google.gson.JsonParser;
  */
 public final class ScConfig {
 	/**
+	 * The longest interval between two checks, in ticks.
+	 *
+	 * <p>Five minutes. The mod pack may ask for a shorter interval - a longer one does not
+	 * make sense, because then a mod that is installed while the game is running would stay
+	 * unnoticed for a long time.</p>
+	 */
+	public static final int MAX_CHECK_INTERVAL_TICKS = 20 * 300;
+
+	/**
 	 * A single entry of the allow list (mod, resource pack, shader or java agent).
 	 *
 	 * <p>The file of an entry comes either from the mod pack repository ({@code file}) or from an
@@ -150,6 +159,19 @@ public final class ScConfig {
 			List<BanEntry> bans,
 			List<ForcedConfig> forcedConfigFiles
 	) {
+		/**
+		 * The number of ticks between two checks of the installed artefacts.
+		 *
+		 * <p>The mod pack decides how often the client checks. A shorter interval than the
+		 * own one is used - otherwise a shorter interval of the administrator would have no
+		 * effect at all, because the own interval is always reached as well.</p>
+		 *
+		 * @return the number of ticks
+		 */
+		public int checkIntervalTicks() {
+			return Math.min(MAX_CHECK_INTERVAL_TICKS, checkIntervalSeconds * 20);
+		}
+
 		public String serverHostPort() {
 			if (serverAddress == null || serverAddress.isBlank()) {
 				return "";

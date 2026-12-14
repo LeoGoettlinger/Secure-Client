@@ -126,8 +126,7 @@ public final class ModPackRepository {
 			return Optional.empty();
 		}
 
-		String name = fileNameOf(absoluteUrl);
-		Path cached = modCacheDir().resolve(name);
+		Path cached = modCacheDir().resolve(cacheNameOf(absoluteUrl));
 
 		// The cache is asked first, so that a mod is downloaded only once.
 		try {
@@ -202,6 +201,43 @@ public final class ModPackRepository {
 		int slash = path.lastIndexOf('/');
 
 		return slash < 0 ? "file" : path.substring(slash + 1);
+	}
+
+	/**
+	 * The name of a file in the mod cache.
+	 *
+	 * <p>The name of the file alone is not enough: two different addresses can carry the
+	 * same file name - for example when the address has a version or a token in it. The
+	 * first file that was downloaded would then be used for the second one as well, and the
+	 * second mod would never be installed because its hash does not match. The name
+	 * therefore carries a fingerprint of the address.</p>
+	 *
+	 * @param url the address of the file
+	 * @return the name of the file in the cache
+	 */
+	public static String cacheNameOf(String url) {
+		String name = fileNameOf(url);
+		String fingerprint = fingerprintOf(url);
+
+		int dot = name.lastIndexOf('.');
+
+		if (dot <= 0) {
+			return name + "-" + fingerprint;
+		}
+
+		return name.substring(0, dot) + "-" + fingerprint + name.substring(dot);
+	}
+
+	/** A short, stable fingerprint of an address. */
+	private static String fingerprintOf(String url) {
+		try {
+			byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+					.digest(url.getBytes(StandardCharsets.UTF_8));
+
+			return java.util.HexFormat.of().formatHex(digest, 0, 6);
+		} catch (java.security.NoSuchAlgorithmException e) {
+			return "000000000000";
+		}
 	}
 
 	/** Returns the cached copy of a repository file, if there is one. */

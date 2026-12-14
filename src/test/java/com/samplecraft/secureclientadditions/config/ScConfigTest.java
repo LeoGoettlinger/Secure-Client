@@ -304,6 +304,32 @@ class ScConfigTest {
 		return config.allowedMods().get(0).targetName();
 	}
 
+	/**
+	 * The mod pack decides how often the client checks the installed files.
+	 *
+	 * <p>A shorter interval must have an effect - otherwise the setting of the
+	 * administrator would be ignored and a mod that is installed while the game is
+	 * running would stay unnoticed for a long time.</p>
+	 */
+	@Test
+	void theIntervalOfTheModPackIsUsed() {
+		assertEquals(20 * 30, configWithInterval(30).checkIntervalTicks());
+		assertEquals(20 * 60, configWithInterval(60).checkIntervalTicks());
+		assertEquals(20 * 300, configWithInterval(300).checkIntervalTicks());
+	}
+
+	/** A longer interval than the own one does not make sense. */
+	@Test
+	void aLongerIntervalIsShortened() {
+		assertEquals(ScConfig.MAX_CHECK_INTERVAL_TICKS, configWithInterval(3600).checkIntervalTicks());
+	}
+
+	/** The configuration of a mod pack with a given interval. */
+	private static ScConfig.Data configWithInterval(int seconds) {
+		return ScConfig.merge("{\"features\":{\"checkIntervalSeconds\":" + seconds + "}}",
+				null, null, null, null);
+	}
+
 	@Test
 	void theDeactivationCanBeSetInTheDeactivationObject() {
 		ScConfig.Data nested = ScConfig.merge("{ \"deactivation\": { \"deactivated\": true } }",

@@ -303,7 +303,8 @@ class ScModPackTest {
 
 		assertTrue(content.isPresent(), "The mod was not downloaded");
 
-		Path cached = repository.modCacheDir().resolve("allowlist.json");
+		Path cached = repository.modCacheDir()
+				.resolve(ModPackRepository.cacheNameOf(address));
 
 		assertTrue(Files.isRegularFile(cached),
 				"The mod is not in the mod cache: " + cached);
@@ -381,6 +382,38 @@ class ScModPackTest {
 
 		assertTrue(Files.isRegularFile(expected), "The file is not in the cache: " + expected);
 		assertEquals("content", Files.readString(expected));
+	}
+
+	/**
+	 * Two different addresses can carry the same file name.
+	 *
+	 * <p>They must not share a place in the cache - otherwise the first file that was
+	 * downloaded would be used for the second one as well, and the second mod would never
+	 * be installed because its hash does not match.</p>
+	 */
+	@Test
+	void twoAddressesWithTheSameNameGetDifferentPlaces() {
+		String first = ModPackRepository.cacheNameOf("https://example.org/mods/mod.jar");
+		String second = ModPackRepository.cacheNameOf("https://other.example.org/mods/mod.jar");
+
+		assertFalse(first.equals(second), "Two addresses share one place in the cache");
+		assertTrue(first.startsWith("mod-"), "The name is not built from the file name: " + first);
+		assertTrue(first.endsWith(".jar"), "The ending is not kept: " + first);
+	}
+
+	@Test
+	void theSameAddressAlwaysGetsTheSamePlace() {
+		String first = ModPackRepository.cacheNameOf("https://example.org/mods/mod.jar");
+		String second = ModPackRepository.cacheNameOf("https://example.org/mods/mod.jar");
+
+		assertEquals(first, second);
+	}
+
+	@Test
+	void aFileWithoutAnEndingStillGetsAName() {
+		String name = ModPackRepository.cacheNameOf("https://example.org/mods/mod");
+
+		assertTrue(name.startsWith("mod-"), "The name is not built from the file name: " + name);
 	}
 
 	private ScConfig.Data readConfig() {
