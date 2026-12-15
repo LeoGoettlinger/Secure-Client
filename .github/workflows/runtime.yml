@@ -582,7 +582,7 @@ jobs:
             done
 
             for _ in $(seq 1 60); do
-              if grep -q "Removed not allowed Mod:.*doomsday-client-1.0.0.jar" "client-attempt-${ATTEMPT}.log"; then
+              if grep -q "Blocked not allowed Mod:.*doomsday-client-1.0.0.jar" "client-attempt-${ATTEMPT}.log"; then
                 REPORTED=1
                 break
               fi
@@ -614,7 +614,7 @@ jobs:
             echo "### Client log"
             echo
             echo '```'
-            grep -E "Not allowed|Removed not allowed|reset to the allowed state|locked|Secure Client|Configuration|doomsday" client.log | head -30
+            grep -E "Not allowed|Blocked not allowed|reset to the allowed state|locked|Secure Client|Configuration|doomsday" client.log | head -30
             echo '```'
             echo
             echo "### Ende des Logs"
@@ -647,17 +647,24 @@ jobs:
             exit 1
           fi
 
+          # Gesperrt heisst umbenannt: die Datei liegt noch da, der Loader nimmt sie
+          # aber nicht mehr mit.
+          if ! ls run/mods/doomsday-client-1.0.0.jar.disabled* >/dev/null 2>&1; then
+            echo "::error title=Hack client::The hack client was not renamed: $(ls run/mods | tr '\n' ' ')"
+            exit 1
+          fi
+
           if ! grep -q "Not allowed Mod" client.log; then
             echo "::error title=Hack client::The hack client was not reported as not allowed"
             exit 1
           fi
 
-          if ! grep -q "Removed not allowed Mod:.*doomsday-client-1.0.0.jar" client.log; then
-            echo "::error title=Hack client::The hack client was not removed"
+          if ! grep -q "Blocked not allowed Mod:.*doomsday-client-1.0.0.jar" client.log; then
+            echo "::error title=Hack client::The hack client was not blocked"
             exit 1
           fi
 
-          echo "The hack client was found and removed"
+          echo "The hack client was found and blocked"
 
       - name: Show what the client did
         if: always()
@@ -675,7 +682,7 @@ jobs:
             echo "### Ausschnitt aus dem Client-Log"
             echo
             echo '```'
-            grep -E "Not allowed|Removed not allowed|Secure Client|Configuration|Mod pack|Exception|ERROR|doomsday" client.log | head -40
+            grep -E "Not allowed|Blocked not allowed|Secure Client|Configuration|Mod pack|Exception|ERROR|doomsday" client.log | head -40
             echo '```'
             echo
             echo "### Die Mods, die der Loader geladen hat"
@@ -689,7 +696,7 @@ jobs:
           # wird von GitHub verworfen - deshalb steht hinter jedem Wert noch ein Text,
           # damit die Zeile nicht leer bleibt.
           echo "::error title=Mods-Ordner::$(ls run/mods 2>&1 | tr '\n' ' ' | cut -c1-200) (leer, wenn die Mod entfernt wurde)"
-          echo "::error title=Entfernung::$(grep -E 'Removed not allowed|is locked|could not be removed|reset to the allowed state|A reset is already' client.log | tr '\n' ' | ' | cut -c1-700) (keine Zeile, wenn nichts entfernt wurde)"
+          echo "::error title=Sperrung::$(grep -E 'Blocked not allowed|is locked|could not be blocked|reset to the allowed state|A reset is already' client.log | tr '\n' ' | ' | cut -c1-700) (keine Zeile, wenn nichts gesperrt wurde)"
           echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log | tr '\n' ' | ' | cut -c1-700) (keine Zeile, wenn nichts gemeldet wurde)"
           echo "::error title=Loader::$(grep -iE 'loading [0-9]+ mods' client.log | tr '\n' ' | ' | cut -c1-400) (der Loader listet die geladenen Mods beim Start)"
           echo "::error title=Ende des Logs::$(tail -3 client.log | tr '\n' ' | ' | cut -c1-600)"
@@ -811,7 +818,7 @@ jobs:
           FOUND=0
 
           for _ in $(seq 1 48); do
-            if grep -q "The violations could not be removed" client.log; then
+            if grep -q "The violations could not be blocked" client.log; then
               FOUND=1
               break
             fi
@@ -827,7 +834,7 @@ jobs:
             echo "### Client log"
             echo
             echo '```'
-            grep -E "Not allowed|could not be removed|SECURE_CLIENT_TEST_AGENT_LOADED|attach|Secure Client|Configuration" client.log | head -30
+            grep -E "Not allowed|could not be blocked|SECURE_CLIENT_TEST_AGENT_LOADED|attach|Secure Client|Configuration" client.log | head -30
             echo '```'
             echo
             echo "### Ende des Logs"
@@ -839,7 +846,7 @@ jobs:
 
           if [ "$FOUND" -ne 1 ]; then
             echo "::error title=Injection::The game was not stopped, although an agent was loaded"
-            grep -E "Not allowed|could not be removed|Exception" client.log | head -30
+            grep -E "Not allowed|could not be blocked|Exception" client.log | head -30
             exit 1
           fi
 
@@ -859,7 +866,7 @@ jobs:
             exit 1
           fi
 
-          if ! grep -q "The violations could not be removed" client.log; then
+          if ! grep -q "The violations could not be blocked" client.log; then
             echo "::error title=Injection::The game was not stopped"
             exit 1
           fi
@@ -883,12 +890,12 @@ jobs:
             echo "### Ausschnitt aus dem Client-Log"
             echo
             echo '```'
-            grep -E "Not allowed|could not be removed|SECURE_CLIENT_TEST_AGENT_LOADED|attach|Secure Client|Configuration" client.log | head -40
+            grep -E "Not allowed|could not be blocked|SECURE_CLIENT_TEST_AGENT_LOADED|attach|Secure Client|Configuration" client.log | head -40
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
           echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log | tr '\n' ' | ' | cut -c1-700)"
-          echo "::error title=Abbruch::$(grep -E 'could not be removed|is stopped' client.log | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Abbruch::$(grep -E 'could not be blocked|is stopped' client.log | tr '\n' ' | ' | cut -c1-700)"
           echo "::error title=Agent::$(grep -E 'SECURE_CLIENT_TEST_AGENT_LOADED|attach mechanism' client.log | tr '\n' ' | ' | cut -c1-700)"
           echo "::error title=Ende des Logs::$(tail -3 client.log | tr '\n' ' | ' | cut -c1-600)"
 
@@ -1057,7 +1064,7 @@ jobs:
             echo "### Client log"
             echo
             echo '```'
-            grep -E "Not allowed|Removed not allowed|Secure Client|Configuration|Exception|ERROR" client.log | head -30
+            grep -E "Not allowed|Blocked not allowed|Secure Client|Configuration|Exception|ERROR" client.log | head -30
             echo '```'
             echo
             echo "### Ende des Logs"
@@ -1069,7 +1076,7 @@ jobs:
 
           if [ "$FOUND" -ne 1 ]; then
             echo "::error title=NoRisk-Layout::Der Hack Client wurde nicht entfernt"
-            grep -E "Not allowed|Removed not allowed|Exception" client.log | head -30
+            grep -E "Not allowed|Blocked not allowed|Exception" client.log | head -30
             exit 1
           fi
 
@@ -1107,7 +1114,7 @@ jobs:
             exit 1
           fi
 
-          if ! grep -q "Removed not allowed Mod:.*nrc-26.3-fabric/doomsday-client-1.0.0.jar" client.log; then
+          if ! grep -q "Blocked not allowed Mod:.*nrc-26.3-fabric/doomsday-client-1.0.0.jar" client.log; then
             echo "::error title=NoRisk-Layout::Der Hack Client wurde nicht aus dem Ordner des Launchers entfernt"
             exit 1
           fi
@@ -1118,13 +1125,21 @@ jobs:
             exit 1
           fi
 
-          if ! grep -q "Removed not allowed Mod:.*extra/doomsday-add.jar" client.log; then
-            echo "::error title=NoRisk-Layout::Der Hack Client aus fabric.addMods wurde nicht entfernt"
+          if ! grep -q "Blocked not allowed Mod:.*extra/doomsday-add.jar" client.log; then
+            echo "::error title=NoRisk-Layout::Der Hack Client aus fabric.addMods wurde nicht gesperrt"
             exit 1
           fi
 
           if [ -e "$MODS/doomsday-client-1.0.0.jar" ] || [ -e "run/nrc-instance/profiles/Fabric 26.3/extra/doomsday-add.jar" ]; then
             echo "::error title=NoRisk-Layout::Ein Hack Client ist noch da"
+            exit 1
+          fi
+
+          # Gesperrt heisst umbenannt: die Dateien liegen noch da, werden aber nicht
+          # mehr geladen.
+          if ! ls "$MODS"/doomsday-client-1.0.0.jar.disabled* >/dev/null 2>&1 \
+             || ! ls "run/nrc-instance/profiles/Fabric 26.3/extra/"doomsday-add.jar.disabled* >/dev/null 2>&1; then
+            echo "::error title=NoRisk-Layout::Ein Hack Client wurde nicht umbenannt: $(ls "$MODS" | tr '\n' ' ')"
             exit 1
           fi
 
@@ -1174,7 +1189,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
           echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log 2>/dev/null | tr '\n' ' | ' | cut -c1-700)"
-          echo "::error title=Entfernung::$(grep -E 'Removed not allowed' client.log 2>/dev/null | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Sperrung::$(grep -E 'Blocked not allowed' client.log 2>/dev/null | tr '\n' ' | ' | cut -c1-700)"
           echo "::error title=Ordner::$(ls run/nrc-instance/profiles/Fabric 26.3/mods/nrc-26.3-fabric 2>&1 | tr '\n' ' ' | cut -c1-300)"
           echo "::error title=Log-Ende::$(tail -c 3000 client.log 2>/dev/null | tr '\n' ' ' | cut -c1-900)"
           echo "::error title=Log-Anfang::$(head -c 2000 client.log 2>/dev/null | tr '\n' ' ' | cut -c1-900)"
@@ -1290,7 +1305,7 @@ jobs:
             echo "### Client log"
             echo
             echo '```'
-            grep -E "Not allowed|Removed not allowed|Secure Client|Configuration|Exception|ERROR" client.log | head -30
+            grep -E "Not allowed|Blocked not allowed|Secure Client|Configuration|Exception|ERROR" client.log | head -30
             echo '```'
             echo
             echo "### Ende des Logs"
@@ -1301,8 +1316,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$FOUND" -ne 1 ]; then
-            echo "::error title=Resource Packs::Der nicht erlaubte Resource Pack oder Shader wurde nicht entfernt"
-            grep -E "Not allowed|Removed not allowed|Exception" client.log | head -30
+            echo "::error title=Resource Packs::Der nicht erlaubte Resource Pack oder Shader wurde nicht gesperrt"
+            grep -E "Not allowed|Blocked not allowed|Exception" client.log | head -30
             exit 1
           fi
 
@@ -1321,13 +1336,21 @@ jobs:
             exit 1
           fi
 
-          if ! grep -q "Removed not allowed Resource Pack" client.log; then
-            echo "::error title=Resource Packs::Der nicht erlaubte Resource Pack wurde nicht entfernt"
+          if ! grep -q "Blocked not allowed Resource Pack" client.log; then
+            echo "::error title=Resource Packs::Der nicht erlaubte Resource Pack wurde nicht gesperrt"
             exit 1
           fi
 
-          if ! grep -q "Removed not allowed Shader" client.log; then
-            echo "::error title=Resource Packs::Der nicht erlaubte Shader wurde nicht entfernt"
+          if ! grep -q "Blocked not allowed Shader" client.log; then
+            echo "::error title=Resource Packs::Der nicht erlaubte Shader wurde nicht gesperrt"
+            exit 1
+          fi
+
+          # Gesperrt heisst umbenannt: die Dateien liegen noch da, werden aber nicht
+          # mehr geladen.
+          if ! ls run/resourcepacks/evil-pack.zip.disabled* >/dev/null 2>&1 \
+             || ! ls run/shaderpacks/evil-shader.zip.disabled* >/dev/null 2>&1; then
+            echo "::error title=Resource Packs::Ein nicht erlaubtes Paket wurde nicht umbenannt: $(ls run/resourcepacks run/shaderpacks | tr '\n' ' ')"
             exit 1
           fi
 
@@ -1348,7 +1371,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
           echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log 2>/dev/null | tr '\n' ' | ' | cut -c1-700)"
-          echo "::error title=Entfernung::$(grep -E 'Removed not allowed' client.log 2>/dev/null | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Sperrung::$(grep -E 'Blocked not allowed' client.log 2>/dev/null | tr '\n' ' | ' | cut -c1-700)"
           echo "::error title=Resource Packs im Log::$(grep -a -i -E 'resource pack|pack.mcmeta|pack_format|incompatible' client.log 2>/dev/null | head -6 | tr '\n' ' ' | cut -c1-900)"
           echo "::error title=Optionen::$(cat run/options.txt 2>/dev/null | tr '\n' ' ' | cut -c1-400)"
           echo "::error title=Log-Ende::$(tail -c 3000 client.log 2>/dev/null | tr '\n' ' ' | cut -c1-900)"
@@ -1796,7 +1819,7 @@ jobs:
             echo "### Client log"
             echo
             echo '```'
-            grep -E "Not allowed|Removed not allowed|Secure Client|Configuration|Exception|ERROR" client.log | head -30
+            grep -E "Not allowed|Blocked not allowed|Secure Client|Configuration|Exception|ERROR" client.log | head -30
             echo '```'
             echo
             echo "### Ende des Logs"
@@ -1808,7 +1831,7 @@ jobs:
 
           if [ "$FOUND" -ne 1 ]; then
             echo "::error title=Gleicher Name::Die nicht erlaubte Mod wurde nicht entfernt"
-            grep -E "Not allowed|Removed not allowed|Exception" client.log | head -30
+            grep -E "Not allowed|Blocked not allowed|Exception" client.log | head -30
             exit 1
           fi
 
@@ -1830,13 +1853,13 @@ jobs:
           fi
 
           # Und es muss genau die Datei der Verletzung entfernt worden sein.
-          if ! grep -q "Removed not allowed Mod:.*zzz-sc-test-falsch.jar" client.log; then
-            echo "::error title=Gleicher Name::Es wurde nicht die Datei der Verletzung entfernt"
-            grep -E "Removed not allowed" client.log | head -10
+          if ! grep -q "Blocked not allowed Mod:.*zzz-sc-test-falsch.jar" client.log; then
+            echo "::error title=Gleicher Name::Es wurde nicht die Datei der Verletzung gesperrt"
+            grep -E "Blocked not allowed" client.log | head -10
             exit 1
           fi
 
-          if grep -q "Removed not allowed Mod:.*aaa-sc-test-echt.jar" client.log; then
+          if grep -q "Blocked not allowed Mod:.*aaa-sc-test-echt.jar" client.log; then
             echo "::error title=Gleicher Name::Die erlaubte Mod wurde entfernt"
             exit 1
           fi
@@ -1964,7 +1987,7 @@ jobs:
             echo "### Client log"
             echo
             echo '```'
-            grep -E "allow list is empty|Could not download|Not allowed|Removed not allowed|Secure Client|Configuration" client.log | head -30
+            grep -E "allow list is empty|Could not download|Not allowed|Blocked not allowed|Secure Client|Configuration" client.log | head -30
             echo '```'
             echo
             echo "### Ende des Logs"
@@ -1985,7 +2008,7 @@ jobs:
         run: |
           set -uo pipefail
 
-          # Ohne Allowlist wird nichts geprueft und nichts entfernt.
+          # Ohne Allowlist wird nichts geprueft und nichts gesperrt.
           if [ ! -e run/mods/sc-test-offline.jar ]; then
             echo "::error title=Offline::Die Mod wurde entfernt, obwohl das ModPack nicht erreichbar war"
             exit 1
