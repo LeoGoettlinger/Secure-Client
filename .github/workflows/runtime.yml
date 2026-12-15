@@ -221,12 +221,20 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check the server log
+        # The step runs even when the server did not start: the log is then the only
+        # place where the reason stands.
+        if: always()
         shell: bash
         run: |
           set -uo pipefail
 
           LOG=server/server.log
           FAILED=0
+
+          if [ ! -f "$LOG" ]; then
+            echo "There is no server log"
+            exit 1
+          fi
 
           check() {
             if grep -qF "$1" "$LOG"; then
@@ -247,6 +255,10 @@ jobs:
           # The interesting lines are published as a notice so that they can be read
           # through the GitHub API.
           echo "::notice title=Server log::$(grep -E 'Secure Client|Mod pack|sc info|sc close|Done \(' "$LOG" | tr '\n' '|' | cut -c1-2000 | sed 's/%/%25/g')"
+
+          # The errors of the server are published as well - a server that does not
+          # start says why only in its log.
+          echo "::notice title=Server errors::$(grep -iE 'error|exception|caused by|failed' "$LOG" | tr '\n' '|' | cut -c1-2000 | sed 's/%/%25/g')"
 
           if grep -q "Failed to load" "$LOG"; then
             echo "The server reported a loading error"

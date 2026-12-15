@@ -60,6 +60,15 @@ public final class ScServer {
 
 	private static final long CONFIG_WAIT_TICKS = 20L * 30L;
 
+	/**
+	 * How long the server waits before it asks again for a report.
+	 *
+	 * <p>The server asks the client when it joins and then in this interval. The client
+	 * answers every challenge at once - a shorter interval would be a loop of questions
+	 * and answers without a new reason.</p>
+	 */
+	private static final long REPORT_INTERVAL_MS = 30_000L;
+
 	private static boolean configResolved;
 	private static long startupTicks;
 
@@ -79,6 +88,9 @@ public final class ScServer {
 		private volatile String reportStatus = "";
 		private volatile String reportDetail = "";
 		private volatile long reportAt;
+
+		/** When the next challenge is sent. */
+		private volatile long nextChallenge;
 
 		PlayerState(UUID uuid, String name, long joinTime) {
 			this.uuid = uuid;
@@ -132,6 +144,16 @@ public final class ScServer {
 		public long reportAt() {
 			return reportAt;
 		}
+
+		/** When the next challenge is sent. */
+		public long nextChallenge() {
+			return nextChallenge;
+		}
+
+		/** Sets the time of the next challenge. */
+		public void nextChallenge(long time) {
+			this.nextChallenge = time;
+		}
 	}
 
 	public static void register() {
@@ -149,20 +171,9 @@ public final class ScServer {
 					state.name, payload.modVersion(), payload.clientVersion());
 		});
 
-		ServerPlayNetworking.registerGlobalReceiver(ChallengePayload.TYPE, (payload, context) -> {
-			// The client answers the challenge with its report. The number is kept, so
-			// that the report can be checked.
-			ServerPlayer player = context.player();
-			PlayerState state = PLAYERS.computeIfAbsent(player.getUUID(),
-					id -> new PlayerState(id, nameOf(player), System.currentTimeMillis()));
-
-			// The challenge of the client is not the challenge of the server: the server
-			// asks with its own random number. The number of the client is only kept for
-			// the log.
-			SecureClientAdditions.LOGGER.info("{} answered the challenge of the server with {}",
-					state.name, payload.nonce());
-		});
-
+		// The challenge goes from the server to the client. The server therefore has no
+		// receiver for it - a receiver would need a codec that is registered for the
+		// other direction, and Fabric refuses that.
 		ServerPlayNetworking.registerGlobalReceiver(ModReportPayload.TYPE, (payload, context) -> {
 			handleReport(context.player(), payload);
 		});
@@ -188,6 +199,8 @@ public final class ScServer {
 				if (ServerPlayNetworking.canSend(player, ChallengePayload.TYPE)) {
 					ChallengeLedger ledger = ledgerOf(player.getUUID());
 					ServerPlayNetworking.send(player, new ChallengePayload(ledger.issue()));
+
+					state.nextChallenge(System.currentTimeMillis() + REPORT_INTERVAL_MS);
 				}
 			}
 		});
@@ -245,6 +258,8 @@ public final class ScServer {
 		long now = System.currentTimeMillis();
 
 		for (PlayerState state : PLAYERS.values()) {
+			askForReport(state, now);
+
 			if (config.isAllowedUsername(state.name())) {
 				continue;
 			}
@@ -456,8 +471,10 @@ public final class ScServer {
 
 		checkReportedMods(player, state, mods);
 
-		// The number is rotated: the client has to prove again that it is there now.
-		rotateChallenge(player);
+		// The number is spent: the client has to prove again that it is there now.
+		// The next challenge comes after the interval - not at once, or the client and
+		// the server would only ask and answer each other.
+		state.nextChallenge(System.currentTimeMillis() + REPORT_INTERVAL_MS);
 	}
 
 	/**
@@ -472,6 +489,32 @@ public final class ScServer {
 
 		ChallengeLedger ledger = ledgerOf(player.getUUID());
 		ServerPlayNetworking.send(player, new ChallengePayload(ledger.issue()));
+	}
+
+	/**
+	 * Asks the player for a report, if the time for it has come.
+	 *
+	 * <p>The challenge is sent when the player joins and then in this interval. The
+	 * client answers every challenge at once - a shorter interval would be a loop of
+	 * questions and answers without a new reason.</p>
+	 *
+	 * @param state the state of the player
+	 * @param now the current time
+	 */
+	private static void askForReport(PlayerState state, long now) {
+		if (state.nextChallenge() <= 0 || now < state.nextChallenge()) {
+			return;
+		}
+
+		ServerPlayer player = ONLINE.get(state.uuid());
+
+		if (player == null) {
+			return;
+		}
+
+		state.nextChallenge(now + REPORT_INTERVAL_MS);
+
+		rotateChallenge(player);
 	}
 
 	/**

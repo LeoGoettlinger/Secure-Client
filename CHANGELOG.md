@@ -52,9 +52,9 @@ der Server sieht, was wirklich in einem Spiel laeuft.
   * Der Report traegt den **Beweis**: den SHA-256 ueber die Zufallszahl und die Liste
     der Mods. Der Server rechnet ihn nach.
   * Die Zufallszahl gilt **genau einmal**. Ein Report, der eine verbrauchte Zahl traegt,
-    ist eine Aufzeichnung und wird abgelehnt. Nach einem angenommenen Report schickt
-    der Server eine neue Challenge - der Client muss wieder beweisen, dass er jetzt da
-    ist.
+    ist eine Aufzeichnung und wird abgelehnt. Der Server fragt beim Beitreiten und dann
+    alle 30 Sekunden nach einem neuen Report - der Client muss immer wieder beweisen,
+    dass er jetzt da ist.
   * Der Server vergleicht die gemeldeten Hashes mit der Allowlist und **protokolliert
     das Verhalten**: ein Report, ein abgelehnter Report, ein Verstoss und eine zwischen
     zwei Reports geaenderte Hash werden gezaehlt und ueber `/sc info` sichtbar.

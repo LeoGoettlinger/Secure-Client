@@ -1,5 +1,5 @@
 diff --git a/Prompt.md b/Prompt.md
-index c44526c..f25d23f 100644
+index c44526c..3d0d8d6 100644
 --- a/Prompt.md
 +++ b/Prompt.md
 @@ -47,11 +47,13 @@ SC-ModPack/
@@ -363,7 +363,7 @@ index c44526c..f25d23f 100644
  
  Der Zielordner ergibt sich aus der Liste, in der der Eintrag steht:
  `mods` -> `mods/`, `resourcePacks` -> `resourcepacks/`, `shaders` -> `shaderpacks/`.
-@@ -722,6 +896,40 @@ Der Server hat **keine Config-Datei**. Er liest dieselben Dateien wie der Client
+@@ -722,6 +896,41 @@ Der Server hat **keine Config-Datei**. Er liest dieselben Dateien wie der Client
    * `/sc info [Spieler]` - zeigt Server- und Secure-Client-Informationen.
  * Es gibt **keine** weiteren Befehle, insbesondere keinen Konfigurationsbefehl.
  
@@ -383,9 +383,10 @@ index c44526c..f25d23f 100644
 +* Der Report traegt den **Beweis**: den SHA-256 ueber die Zufallszahl und die Liste der
 +  Mods. Der Server rechnet ihn nach und vergleicht.
 +* Die Zufallszahl gilt **genau einmal**. Ein Report, der eine schon verbrauchte Zahl
-+  traegt, ist eine Aufzeichnung und wird abgelehnt. Nach einem angenommenen Report
-+  schickt der Server eine **neue** Challenge, damit der Client wieder beweisen muss,
-+  dass er jetzt da ist.
++  traegt, ist eine Aufzeichnung und wird abgelehnt. Der Server fragt beim Beitreiten und
++  dann **alle 30 Sekunden** nach einem neuen Report - so hat der Client immer wieder neu
++  zu beweisen, dass er jetzt da ist. Der Client beantwortet jede Challenge sofort; ohne
++  den Abstand wuerden sich Server und Client nur gegenseitig fragen und antworten.
 +* Der Server vergleicht die gemeldeten Hashes mit der Allowlist. Passt ein Hash nicht,
 +  wird der Report **abgelehnt**.
 +* Der Server **protokolliert das Verhalten**: ein Report, ein abgelehnter Report, ein

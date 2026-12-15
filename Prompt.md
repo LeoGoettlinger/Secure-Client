@@ -912,9 +912,10 @@ und ein Server, der ihn nicht kennt, uebersieht ihn einfach. Der alte Ablauf
 * Der Report traegt den **Beweis**: den SHA-256 ueber die Zufallszahl und die Liste der
   Mods. Der Server rechnet ihn nach und vergleicht.
 * Die Zufallszahl gilt **genau einmal**. Ein Report, der eine schon verbrauchte Zahl
-  traegt, ist eine Aufzeichnung und wird abgelehnt. Nach einem angenommenen Report
-  schickt der Server eine **neue** Challenge, damit der Client wieder beweisen muss,
-  dass er jetzt da ist.
+  traegt, ist eine Aufzeichnung und wird abgelehnt. Der Server fragt beim Beitreiten und
+  dann **alle 30 Sekunden** nach einem neuen Report - so hat der Client immer wieder neu
+  zu beweisen, dass er jetzt da ist. Der Client beantwortet jede Challenge sofort; ohne
+  den Abstand wuerden sich Server und Client nur gegenseitig fragen und antworten.
 * Der Server vergleicht die gemeldeten Hashes mit der Allowlist. Passt ein Hash nicht,
   wird der Report **abgelehnt**.
 * Der Server **protokolliert das Verhalten**: ein Report, ein abgelehnter Report, ein
