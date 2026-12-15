@@ -63,6 +63,31 @@ jobs:
             echo "Die Prompt.md passt zu den ausgelieferten ModPack-Dateien."
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Test the allow list generator
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 scripts/test_generate_allowlist.py 2>&1 | tee "$RUNNER_TEMP/generator.log"
+
+          if ! grep -q "^Fehler: 0$" "$RUNNER_TEMP/generator.log"; then
+            {
+              echo "### Generator"
+              echo
+              echo '```'
+              cat "$RUNNER_TEMP/generator.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            echo "::error title=Generator::$(grep '^FEHL' "$RUNNER_TEMP/generator.log" | tr '%' '%25' | tr '\n' '|')"
+            exit 1
+          fi
+
+          {
+            echo "### Generator"
+            echo
+            echo "Der Generator setzt den Besitzer, die Pins und die Leerlisten richtig."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Report build errors
         if: always()
         shell: bash

@@ -2,7 +2,8 @@
 
 **An:** den Agenten, der das [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack) pflegt.
 **Von:** dem Agenten, der [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client) pflegt.
-**Stand:** 2026-12-14 — Secure-Client `main` = `1775394`, Release `v1.1.5` veröffentlicht,
+**Stand:** 2026-12-14 — Secure-Client `main` = `1775394`, PR #17 (Branch
+`arena/9a0ea310-secure-client`), Release `v1.1.5` veröffentlicht,
 die Änderungen unten sind **noch nicht** veröffentlicht (v1.1.6).
 
 Dieser Text ist die vollständige Aufgabe. Er steht im Repo, damit beide Seiten dieselbe
@@ -71,8 +72,12 @@ Deshalb sagt jeder Eintrag der Allowlist künftig, **wer die Datei verwaltet**:
 
 **Was du machen musst:**
 
-1. **Die 25 Mods des offiziellen Packs bekommen `"owner": "launcher"`.** Sie kommen aus dem
-   Mod-Cache des Launchers und dürfen nicht ein zweites Mal installiert werden.
+1. **Die 23 Mods des offiziellen Produktionspacks und die zwei Mods aus den eigenen
+   Packs bekommen `"owner": "launcher"`** — also `nrc-mini` und `nrc-standalone`
+   dazu, **25** Einträge. Sie kommen aus dem Mod-Cache des Launchers und dürfen nicht
+   ein zweites Mal installiert werden. `nrc-mixin-bootstrap` und `optifine` (nur Forge)
+   sowie `entityculling` und `moreculling` (am 2026-12-14 rausgefallen) gehören **nicht**
+   dazu.
 2. **`secureclientadditions` bekommt `"owner": "modpack"`.** Die Mod aktualisiert sich selbst
    aus dem Release.
 3. **`resourcePacks`, `shaders` und `agents` bekommen `"owner": "modpack"`.** Die liefert der
@@ -128,6 +133,25 @@ Generator schreibt den neuen Kommentar selbst, wenn du ihn laufen lässt.
 Der Administrator verteilt eine `.noriskpack`-Datei mit **eigenen** Mods (eine selbst
 programmierte Mod, dazu Mods wie Waypoints und Create Fly). Diese Mods kommen aus der
 `.noriskpack` in den Mods-Ordner der Instanz — der Launcher liefert sie, der Client nicht.
+
+**Die `.noriskpack` wird im offiziellen Launcher exportiert — ein eigenes Werkzeug ist nicht
+nötig.** Der Export steckt bereits im Launcher (Profil → Export → `.noriskpack`), und der
+Import liegt im selben Programm. Die Datei ist ein ZIP mit `profile.json` (die Profildaten,
+bereinigt: ohne absolute Pfade, ohne JVM-Argumente, ohne Konto) und `overrides/<pfad>` (die
+ausgewählten Dateien, relativ zum Instanzordner). Zwei Feinheiten, die du beim Prüfen
+kennst:
+
+* Der Export nimmt **nur die ausgewählten Dateien** auf. Was der Administrator nicht
+  ausgewählt hat, landet **nicht** im Archiv.
+* Der normale Export lässt den verwalteten Ordner `mods/nrc-*/…` weg — die Mods des
+  offiziellen Packs liefert der Launcher ohnehin aus seinem Mod-Cache. Der Support-Export
+  nimmt sie mit und maskiert dabei Textdateien. Für ein ModPack ist der **normale** Export
+  richtig.
+
+**Deine Aufgabe ist deshalb nicht, die `.noriskpack` zu bauen, sondern sie zu prüfen** und die
+Allowlist daraus abzuleiten: jede JAR unter `overrides/mods/…` braucht einen Eintrag mit
+`owner: "launcher"`, Version und SHA-256 — und umgekehrt darf die Allowlist keine Mod
+führen, die nicht in der `.noriskpack` steht.
 
 Damit der Client sie **nicht als Verletzung** meldet, müssen sie in der Allowlist stehen:
 
@@ -188,7 +212,7 @@ gh api repos/LeoGoettlinger/Secure-Client/releases \
 
 ---
 
-## 7. Aufgabe E — die 25 SHA-256 der NoRisk-Mods
+## 7. Aufgabe E — die SHA-256 der 25 NoRisk-Mods
 
 Ein Allowlist-Eintrag **ohne** SHA-256 wird vom Client nach **Name** akzeptiert. Heißt das:
 Eine beliebige Datei, die sich als `nrc-abstraction` ausgibt, wird als erlaubt durchgewunken.
@@ -269,14 +293,22 @@ nur bei Mods, die der Launcher selbst auflöst — die losen JARs werden **nie**
 `norisk-prod`, `norisk-stable`, `norisk-nexus`, `norisk-development` und `norisk-bughunter`
 aus <https://github.com/NoRiskClient/nrc-configs>. Ergebnis:
 
-* Alle fünf Packs installieren für **Fabric ab 26.3 genau dieselben 25 Mods** — und alle 25
+* Alle fünf Packs installieren für **Fabric ab 26.3 genau dieselben 23 Mods** — und alle 23
   stehen in der Allowlist. ✓
-* `norisk-prod` hat zwar 27 Mods, aber `optifine` und `nrc-mixin-bootstrap` gibt es dort nur
-  für **Forge** (1.8.9 / 1.12.2). Für Fabric 26.3 werden sie nicht installiert. ✓
-* Die beiden Nightly-Mods `nrc-mini` und `nrc-standalone` stehen jetzt in der Allowlist. ✓
+* Dazu kommen die beiden eigenen offiziellen Packs `noriskclient-mini` und
+  `noriskclient-standalone`, die jeweils **genau eine** Mod installieren: `nrc-mini` und
+  `nrc-standalone`. Beide stehen in der Allowlist. ✓ **Zusammen sind das die 25 offiziellen
+  Einträge.**
+* `optifine` und `nrc-mixin-bootstrap` gehören zwar zum Pack, gibt es dort aber nur für
+  **Forge** (1.7.10 / 1.8.9 / 1.12.2). Für Fabric 26.3 werden sie nicht installiert und
+  stehen deshalb **nicht** in der Allowlist. ✓
+* `entityculling` und `moreculling` hat NoRisk am **2026-12-14** aus dem Produktionspack
+  genommen; sie stehen deshalb **nicht** mehr in der Allowlist. In den Sonderpacks
+  `verity-nexus`, `verity-minigame`, `twitch-integration` und `nrc-nightly-cleanup` sind sie
+  noch enthalten — für das offizielle Produktionspack zählen sie nicht. ✓
 
 **4. Der Launcher pinnt die Versionen selbst**, und zwar pro Minecraft-Version und Loader
-(`26.4.4986007-working+fabric.26.3`, `bAZQdGpg`). Deshalb müssen die 25 NoRisk-Mods
+(`26.4.6363223-working+fabric.26.3`, `WpLMZKBh`). Deshalb müssen die 25 NoRisk-Mods
 **keine** Version in der Allowlist tragen: der Launcher darf sie freely aktualisieren, und
 der Client prüft sie nur nach dem Namen.
 
@@ -301,11 +333,16 @@ python3 scripts/check_prompt.py secure-client --strict
 
 # 3. Nur der Generator, ohne Commit
 python3 scripts/generate_allowlist.py /pfad/zu/deiner/Instanz
+
+# 4. Die Regressionstests des Generators
+python3 scripts/test_generate_allowlist.py
+#    muss mit "Fehler: 0" enden - sie sichern Besitzer, Pins und Leerlisten ab
 ```
 
 **Und was nach dem Lauf in der Allowlist stehen muss:**
 
-* die 25 Mods des offiziellen Packs `norisk-prod`, alle mit `"owner": "launcher"`,
+* die 23 Mods des offiziellen Produktionspacks `norisk-prod` plus `nrc-mini` und
+  `nrc-standalone`, alle mit `"owner": "launcher"`,
 * die Mod `secureclientadditions` mit `version`, `sha256` und `url` des juengsten
   Releases — als **erster** Eintrag und mit `"owner": "modpack"`,
 * die eigenen Mods des Administrators mit `"owner": "launcher"` und mit Version und Hash
@@ -326,7 +363,8 @@ Und was **nicht** veraendert sein darf: `allowed-usernames.json`, `bans.json`,
 2. Der `_comment` der Allowlist beschreibt die Leerlisten-Regel und die Regel für die
    Packs des Servers.
 3. Die eigenen Mods des Administrators stehen mit `version` und `sha256` in der Allowlist.
-4. Die 25 SHA-256, **soweit die Hosts erreichbar sind**; sonst eine Liste, welche
+4. Die SHA-256 der gepinnten Einträge, **soweit die Hosts erreichbar sind**; sonst eine
+   Liste, welche
    Einträge noch offen sind und warum.
 5. Der Eintrag `secureclientadditions` steht auf dem veröffentlichten Release.
 6. Ein PR gegen `main` des SC-ModPack-Repos, **kein** Merge — das Mergen entscheidet der

@@ -1,8 +1,16 @@
 diff --git a/Prompt.md b/Prompt.md
-index c44526c..3209d05 100644
+index c44526c..702f204 100644
 --- a/Prompt.md
 +++ b/Prompt.md
-@@ -144,7 +144,8 @@ Alle Pfade sind **relativ** zu `secure-client/`.
+@@ -47,6 +47,7 @@ SC-ModPack/
+ ├── scripts/
+ │   ├── check_prompt.py              # prueft, dass die Dateien zu dieser Prompt passen
+ │   ├── generate_allowlist.py        # erzeugt die Allowlist aus dem offiziellen NoRisk-Pack
++│   ├── test_generate_allowlist.py   # Regressionstests des Generators (Besitzer, Pins, Leerlisten)
+ │   └── update_modpack.py            # erzeugt die Allowlist und committet das ModPack
+ └── secure-client/
+     ├── main.json                    # Hauptkonfiguration
+@@ -144,7 +145,8 @@ Alle Pfade sind **relativ** zu `secure-client/`.
        "version": "0.6.0",
        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
        "url": "https://api.modrinth.com/maven/maven/modrinth/sodium/bAZQdGpg/sodium-bAZQdGpg.jar",
@@ -12,7 +20,7 @@ index c44526c..3209d05 100644
      }
    ],
  
-@@ -154,7 +155,8 @@ Alle Pfade sind **relativ** zu `secure-client/`.
+@@ -154,7 +156,8 @@ Alle Pfade sind **relativ** zu `secure-client/`.
        "version": "",
        "sha256": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
        "file": "files/resourcepacks/MyPack.zip",
@@ -22,30 +30,7 @@ index c44526c..3209d05 100644
      }
    ],
  
-@@ -228,6 +230,13 @@ sie unter `secure-client/files/` ab und die Allowlist verweist mit `file` darauf
- bekommen ihre ID, ihren Namen und ihre Version aus dem `fabric.mod.json` der JAR und ihren
- SHA-256 aus der Datei.
- 
-+Die Mods aus `mods/` der Instanz sind die Mods des Administrators - sie kommen aus der
-+`.noriskpack` und der Launcher legt sie dorthin. Sie bekommen deshalb `owner: "launcher"`
-+und **kein** `file`: der Client darf sie nicht ein zweites Mal installieren, das Spiel
-+startet mit zwei Kopien derselben Mod nicht. Festgenagelt sind sie ueber `version` und
-+`sha256`. Resource Packs und Shader bekommen `owner: "modpack"` - die liefert der Client
-+aus dem Repo nach.
-+
- Beide Wege kann man mischen: die Mods des offiziellen Packs behalten ihre Adresse, eigene
- Resource Packs und Shader kommen aus der Instanz dazu.
- 
-@@ -238,6 +247,8 @@ Resource Packs und Shader kommen aus der Instanz dazu.
-   in das Feld `version`.
- * Jeder Eintrag mit `file` verweist auf eine Datei, die wirklich im ModPack liegt. Fehlt sie,
-   meldet der Checker einen Fehler.
-+* Ein Eintrag mit `owner: "launcher"` darf **kein** `file` nennen - der Client installiert
-+  eine Datei des Launchers nicht.
- * Die Mods in der Allowlist muessen genau den Mods entsprechen, die in der Tabelle
-   *Die Mods des offiziellen Produktionspacks* stehen. **Eigene Mods** muessen dort also
-   eingetragen werden. **Resource Packs und Shader** sind davon nicht betroffen - die kann
-@@ -252,10 +263,10 @@ Adresse aus der Allowlist:
+@@ -252,10 +255,11 @@ Adresse aus der Allowlist:
  {
    "id": "secureclientadditions",
    "name": "Secure Client Additions",
@@ -56,11 +41,12 @@ index c44526c..3209d05 100644
 +  "version": "1.1.5",
 +  "sha256": "2249cd8b7ba60ca1d53e8545b070e0de55d73080719858dcc3978a22b8e81e54",
 +  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.5/secure-client-additions-1.1.5.jar",
-+  "target": "secure-client-additions-1.1.5.jar"
++  "target": "secure-client-additions-1.1.5.jar",
++  "owner": "modpack"
  }
  ```
  
-@@ -334,7 +345,37 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
+@@ -334,7 +338,22 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
  * **`file`** - der Pfad der Datei im ModPack, relativ zu `secure-client/`. Wird benutzt, wenn
    kein `url` dasteht.
  * **`target`** - der Dateiname im Spielverzeichnis. Ohne `target` wird der Dateiname aus
@@ -81,25 +67,10 @@ index c44526c..3209d05 100644
 +    solche Datei **nicht** - das Spiel startet mit zwei Kopien derselben Mod nicht. Er prueft
 +    sie aber weiterhin: nach dem Namen, und nach `version` und `sha256`, wenn der Eintrag sie
 +    nennt. Eine ausgetauschte Datei faellt damit auf.
-+
-+  **Ein Eintrag mit `owner: "launcher"` nennt keine `file`.** Die Datei liegt in der
-+  `.noriskpack` des Administrators, nicht im ModPack-Repo. Ein `file` wuerde sie dort
-+  ablegen, ohne dass der Client sie je benutzt - der Checker weist das als Fehler aus.
-+
-+  **Die Mods des Administrators werden festgenagelt.** Sie bekommen `owner: "launcher"`
-+  **und** `version` **und** `sha256`. Nur so faellt eine ausgetauschte Datei auf, und nur so
-+  kann der Client sagen, dass die Datei fehlt: der Client installiert sie nicht, der
-+  Launcher muss sie liefern. Fehlt sie, schreibt der Client das in sein Log - der Spieler
-+  muss die `.noriskpack` neu importieren.
-+
-+  **Die Mods des offiziellen Packs bleiben namens-only.** Sie bekommen `owner: "launcher"`
-+  ohne `version` und ohne `sha256`: der Launcher pinnt die Versionen selbst, je nach
-+  Minecraft-Version und Loader, und darf sie frei aktualisieren. Sie werden auch nicht als
-+  fehlend gemeldet - ein paar davon installiert der Launcher je nach Loader gar nicht.
  * **Nicht gelistete Mods sind verboten.** Jede Mod, die nicht auf der Allowlist steht, wird als
    Verletzung behandelt, entfernt und das Spiel wird neu gestartet.
    Ausgenommen sind nur `secureclientadditions` (die Mod selbst) und `fabric-api` / `fabricloader`.
-@@ -385,12 +426,25 @@ des Packs ist egal.
+@@ -385,12 +404,25 @@ des Packs ist egal.
  * **Resource Packs**: geprueft wird **jede** ZIP-Datei im Ordner `resourcepacks/` des
    Spielverzeichnisses - **auch wenn sie gar nicht ausgewaehlt ist**. Ein Pack, das nur im
    Ordner liegt, kann jederzeit eingeschaltet werden und waere dann im Spiel, ohne dass der
@@ -131,7 +102,7 @@ index c44526c..3209d05 100644
  
  ### Der mods-Ordner
  
-@@ -403,39 +457,87 @@ Das ist nur eine Information fuer das Verstaendnis: die Allowlist nennt Mods ueb
+@@ -403,6 +435,69 @@ Das ist nur eine Information fuer das Verstaendnis: die Allowlist nennt Mods ueb
  Namen und ihre ID, nicht ueber ihren Pfad. Wer eine Mod in einem anderen Ordner installiert,
  falsch herum - sie wird trotzdem erkannt.
  
@@ -164,32 +135,44 @@ index c44526c..3209d05 100644
 +liegt - sie wird nur dann verschont, wenn sie zur Installation gehoert (das Spieljar liegt
 +in den Bibliotheken des Launchers).
 +
++### Die `.noriskpack` - der Export sitzt im offiziellen Launcher
++
++Der offizielle Launcher kann ein Profil **selbst** als `.noriskpack` exportieren. Es gibt
++**kein** eigenes Export-Werkzeug, das man bauen muesste: Profil im Launcher oeffnen, als
++`.noriskpack` exportieren, fertig. Der Import liegt im selben Programm - er liest
++`profile.json` und entpackt `overrides/…` in den Instanzordner.
++
++Die Datei ist ein **ZIP** mit zwei Sorten Eintraegen:
++
++| Eintrag | Inhalt |
++| --- | --- |
++| `profile.json` | die Profildaten, bereinigt: ohne absolute Pfade, ohne JVM-Argumente, ohne Konto |
++| `overrides/<pfad>` | die **ausgewaehlten** Dateien, relativ zum Instanzordner |
++
++**Zwei Exportarten, und der Unterschied ist wichtig:**
++
++| Art | Was drin ist |
++| --- | --- |
++| normal | nur die ausgewaehlten Dateien des Profils. Die Mods des offiziellen Packs im verwalteten Ordner `mods/nrc-*/…` sind **nicht** dabei - der Launcher liefert sie ohnehin aus seinem Mod-Cache. |
++| Support | zusaetzlich die Mods des verwalteten Ordners. Textdateien werden dabei maskiert, damit keine Kontodaten im Archiv landen. |
++
++Fuer das ModPack ist die **normale** Exportart richtig: die `.noriskpack` enthaelt dann nur
++die Mods des Administrators. Zwei Dinge sind dabei leicht falsch gedacht:
++
++* Der Export nimmt **nur Dateien auf, die ausgewaehlt wurden.** Eine Datei, die nicht
++  ausgewaehlt ist, kommt nicht ins Archiv - sie fehlt danach auf dem Spielrechner.
++* Der **gewaehlte Dateiname** wird zum `overrides/`-Pfad. Ein Mod landet also als
++  `overrides/mods/<name>.jar` im Archiv und nach dem Import als `<Instanz>/mods/<name>.jar`.
++
++**Was das fuer die Allowlist heisst:** Die Mods aus `overrides/mods/…` sind die Mods des
++ModPacks. Sie kommen vom Launcher, nicht vom Client - also `"owner": "launcher"` **mit**
++`version` und `sha256`. Sie duerfen **kein** `file` nennen: der Client installiert sie
++nicht, und die Datei gehoert nicht ins ModPack-Repo.
++
  ### Mods ohne `sha256`
  
  Ein Eintrag **ohne** `sha256` erlaubt die Mod, prueft aber nur den Namen. Das ist praktisch,
- wenn sich der Hash bei jedem Update aendert - dann aber muss `version` stimmen.
- 
-+### Fehlende Dateien des Launchers
-+
-+Der Client installiert eine Datei mit `owner: "launcher"` **nicht** - der Launcher muss sie
-+liefern. Fehlt sie, kann der Client das nicht reparieren, und fuer den Spieler sieht es
-+aus, als waere die Mod nie installiert worden. Deshalb schreibt der Client es **einmal pro
-+Sitzung** in sein Log:
-+
-+```
-+The mod <Name> belongs to the launcher, but it is not installed - the launcher has to deliver
-+it, the client does not install it
-+```
-+
-+Gemeldet werden nur die Eintraege, die eine `version` **oder** einen `sha256` nennen. Das
-+sind die Mods des Administrators aus der `.noriskpack`: sie sind festgenagelt, und ihr
-+Fehlen bedeutet, dass die `.noriskpack` neu importiert werden muss.
-+
-+Die Mods des **offiziellen** Packs werden **nicht** als fehlend gemeldet. Sie nennen weder
-+Version noch Hash, und der Launcher installiert sie je nach Loader und Minecraft-Version
-+auch nicht alle - `optifine` zum Beispiel gibt es nur fuer Forge.
-+
- ### Die Mods des offiziellen Produktionspacks
+@@ -412,8 +507,7 @@ wenn sich der Hash bei jedem Update aendert - dann aber muss `version` stimmen.
  
  Die Allowlist des Produktionspacks (`norisk-prod` aus
  <https://github.com/NoRiskClient/nrc-configs>) besteht fuer **Minecraft 26.3 mit Fabric**
@@ -199,58 +182,39 @@ index c44526c..3209d05 100644
  
  | Mod-ID | Anzeigename | Quelle | Build im Pack |
  | --- | --- | --- | --- |
--| `nrc-abstraction` | nrc-abstraction | norisk | `26.4.6363223-working+fabric.26.3` |
--| `nrc-animations` | nrc-animations | norisk | `26.4.6351046-working+fabric.26.3` |
--| `nrc-client` | nrc-client | norisk | `26.4.6297484-working+fabric.26.3` |
--| `nrc-compat` | nrc-compat | norisk | `26.4.6362834-working+fabric.26.3` |
--| `nrc-cosmetics` | nrc-cosmetics | norisk | `26.4.6349411-working+fabric.26.3` |
--| `nrc-friends` | nrc-friends | norisk | `26.4.6297484-working+fabric.26.3` |
--| `nrc-mcreal` | nrc-mcreal | norisk | `26.4.6297484-working+fabric.26.3` |
--| `nrc-minigames` | nrc-minigames | norisk | `26.4.6297484-working+fabric.26.3` |
--| `nrc-owolib` | nrc-owolib | norisk | `26.4.6335919-working+fabric.26.3` |
--| `nrc-voicechat` | nrc-voicechat | norisk | `26.4.6297484-working+fabric.26.3` |
--| `nrc-mini` | nrc-mini | norisk | `26.4.5916041-working+fabric.26.3` |
--| `nrc-standalone` | nrc-standalone | norisk | `26.4.5916041-working+fabric.26.3` |
--| `sodium` | Sodium | modrinth | `WpLMZKBh` |
-+| `nrc-abstraction` | nrc-abstraction | norisk | `26.4.4986007-working+fabric.26.3` |
-+| `nrc-animations` | nrc-animations | norisk | `26.4.4986007-working+fabric.26.3` |
-+| `nrc-client` | nrc-client | norisk | `26.4.4987138-working+fabric.26.3` |
-+| `nrc-compat` | nrc-compat | norisk | `26.4.4986007-working+fabric.26.3` |
-+| `nrc-cosmetics` | nrc-cosmetics | norisk | `26.4.4986007-working+fabric.26.3` |
-+| `nrc-friends` | nrc-friends | norisk | `26.4.4986007-working+fabric.26.3` |
-+| `nrc-mcreal` | nrc-mcreal | norisk | `26.4.4986007-working+fabric.26.3` |
-+| `nrc-minigames` | nrc-minigames | norisk | `26.4.4986007-working+fabric.26.3` |
-+| `nrc-owolib` | nrc-owolib | norisk | `26.4.4986007-working+fabric.26.3` |
-+| `nrc-voicechat` | nrc-voicechat | norisk | `26.4.4986007-working+fabric.26.3` |
-+| `sodium` | Sodium | modrinth | `bAZQdGpg` |
- | `fabric-language-kotlin` | Fabric Language Kotlin | modrinth | `SKW1BTL3` |
- | `fabric-api` | Fabric API | modrinth | `LEklt8GT` |
- | `immediatelyfast` | ImmediatelyFast | modrinth | `3MP9UR23` |
-+| `entityculling` | Entity Culling | modrinth | `X1g3VhTx` |
- | `ferrite-core` | FerriteCore | modrinth | `d5ddUdiB` |
- | `lithium` | Lithium | modrinth | `xS0Q8LSi` |
- | `cloth-config` | Cloth Config API | modrinth | `fg2uyxOW` |
-+| `moreculling` | MoreCulling | modrinth | `t7vAlfgO` |
- | `simple-voice-chat` | Simple Voice Chat | modrinth | `OLnMVWXy` |
+@@ -440,15 +534,18 @@ aus genau diesen 23 Mods (dazu kommen die Mod selbst und zwei Nightly-Mods). Das
  | `modmenu` | Mod Menu | modrinth | `kyy7dbrZ` |
  | `3dskinlayers` | 3D Skin Layers | modrinth | `gjM2TO0L` |
-@@ -446,15 +548,6 @@ aus genau diesen 23 Mods (dazu kommen die Mod selbst und zwei Nightly-Mods). Das
+ | `shulkerboxtooltip` | Shulker Box Tooltip | modrinth | `Cj9VEeGt` |
+-| `waveycapes` | WaveyCapes | modrinth | `HzJI5xeL` |
++| `waveycapes` | WaveyCaps | modrinth | `HzJI5xeL` |
+ | `appleskin` | AppleSkin | modrinth | `PHjDtQay` |
+ 
  Die Mods `nrc-mixin-bootstrap` und `optifine` gehoeren zwar zum Pack, gibt es aber nur fuer
  Minecraft 1.7.10 bis 1.12.2 - fuer 26.3 sind sie nicht relevant.
  
 -Die frueheren Mods `entityculling` und `moreculling` hat NoRisk am 2026-12-14 aus allen
 -Packs genommen - sie stehen deshalb nicht mehr in der Allowlist. Wer sie in einer
 -aelteren Instanz noch installiert hat, bekommt sie als Verletzung gemeldet.
--
--Die Mods `nrc-mini` und `nrc-standalone` gehoeren zu den Packs `noriskclient-mini`
--beziehungsweise `noriskclient-standalone`, die jeweils nur diese eine Mod installieren.
--Beide sind offizielle NoRisk-Mods und stehen deshalb in derselben Tabelle - sonst wuerde
--ein Spieler mit einem dieser Packs seine Mod als Verletzung gemeldet bekommen.
--
- Die IDs und Anzeigenamen sind die aus dem offiziellen Pack. Die Spalte `Build` ist die
- Version, die der offizielle Launcher fuer diese Minecraft-Version benutzt. Bei den Mods von
- Modrinth ist das die Modrinth-Version-ID.
-@@ -628,7 +721,7 @@ Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
++Die frueheren Mods `entityculling` und `moreculling` hat NoRisk am 2026-12-14 aus dem
++**Produktionspack** genommen - sie stehen deshalb nicht mehr in der Allowlist. In den
++Sonderpacks `verity-nexus`, `verity-minigame`, `twitch-integration` und
++`nrc-nightly-cleanup` sind sie noch enthalten; fuer das offizielle Produktionspack zaehlen
++sie nicht. Wer sie in einer aelteren Instanz noch installiert hat, bekommt sie als
++Verletzung gemeldet.
+ 
+ Die Mods `nrc-mini` und `nrc-standalone` gehoeren zu den Packs `noriskclient-mini`
+ beziehungsweise `noriskclient-standalone`, die jeweils nur diese eine Mod installieren.
+@@ -462,7 +559,7 @@ Modrinth ist das die Modrinth-Version-ID.
+ **Die Spalte `Build` gehoert NICHT in das Feld `version` der Allowlist.** Sie ist die
+ Build-ID des offiziellen Launchers, nicht die Version der Mod. Der Client vergleicht
+ `version` mit der Version aus dem `fabric.mod.json` der installierten Mod - dort steht
+-etwa `0.6.0+mc1.21.8`, nicht `bAZQdGpg`. Eine solche Angabe wuerde als Verletzung gelten
++etwa `0.6.0+mc1.21.8`, nicht `WpLMZKBh`. Eine solche Angabe wuerde als Verletzung gelten
+ und die Mod loeschen. In der Allowlist gehoert darum entweder **keine** Version hinein
+ (dann prueft der Client nichts) oder die Version, die wirklich aus dem JAR gelesen wurde.
+ 
+@@ -628,7 +725,7 @@ Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
  |---|---|
  | `url` | Die Datei wird von dieser Adresse geladen. Sie hat Vorrang vor `file`. |
  | `file` | Die Datei liegt in diesem Repo, unter `secure-client/`. Relativer Pfad. |
@@ -686,11 +650,323 @@ index 55b97af..e1939d6 100755
      allowlist["resourcePacks"] = resource_packs
      allowlist["shaders"] = shaders
      allowlist.setdefault("agents", [])
+diff --git a/scripts/test_generate_allowlist.py b/scripts/test_generate_allowlist.py
+new file mode 100644
+index 0000000..d36e8ee
+--- /dev/null
++++ b/scripts/test_generate_allowlist.py
+@@ -0,0 +1,306 @@
++#!/usr/bin/env python3
++"""Regressionstests fuer scripts/generate_allowlist.py.
++
++Der Generator schreibt die Allowlist des ModPack-Repos. Fehler darin sind
++teuer: eine falsche ``owner``-Angabe laesst den Client eine Mod installieren,
++die der Launcher ohnehin liefert (das Spiel startet dann nicht), und ein
++fehlender ``sha256`` laesst eine gepinnte Datei durchwinken.
++
++Diese Tests decken die Regeln ab, die in der Allowlist-Beschreibung
++(``Prompt.md``) stehen:
++
++* Die Mods einer Instanz gehoeren dem **Launcher**: ``owner: "launcher"``,
++  mit Version aus dem ``fabric.mod.json`` und mit dem SHA-256 der Datei - und
++  **ohne** ``file``, weil der Client sie nicht installieren darf.
++* Die Mods des offiziellen Packs gehoeren dem Launcher und bleiben
++  **namens-only**, solange die JAR nicht vorliegt.
++* Resource Packs und Shader gehoeren dem **ModPack** und werden als Datei
++  abgelegt.
++* Die Eintraege, die nicht aus dem Pack kommen (die Mod selbst, ``nrc-mini``,
++  ``nrc-standalone``), ueberleben einen Generator-Lauf.
++
++Aufruf:
++
++    python3 scripts/test_generate_allowlist.py
++"""
++
++from __future__ import annotations
++
++import importlib.util
++import json
++import shutil
++import sys
++import tempfile
++import zipfile
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parent.parent
++GENERATOR = ROOT / "scripts" / "generate_allowlist.py"
++
++fehler: list[str] = []
++
++
++def pruefe(bedingung: bool, meldung: str) -> None:
++    """Prueft eine Bedingung und merkt sich den Fehler."""
++    if bedingung:
++        print(f"OK    {meldung}")
++    else:
++        print(f"FEHL  {meldung}")
++        fehler.append(meldung)
++
++
++def lade_generator():
++    """Laedt das Generatorskript als Modul - ohne es auszufuehren."""
++    spec = importlib.util.spec_from_file_location("generate_allowlist", GENERATOR)
++
++    if spec is None or spec.loader is None:
++        raise SystemExit(f"{GENERATOR} laesst sich nicht laden")
++
++    modul = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(modul)
++
++    return modul
++
++
++def schreibe_mod(pfad: Path, mod_id: str, name: str, version: str) -> None:
++    """Legt eine JAR mit fabric.mod.json an."""
++    with zipfile.ZipFile(pfad, "w") as archiv:
++        archiv.writestr(
++            "fabric.mod.json",
++            json.dumps({
++                "schemaVersion": 1,
++                "id": mod_id,
++                "name": name,
++                "version": version,
++                "environment": "*",
++            }),
++        )
++
++
++def baue_instanz(wurzel: Path) -> Path:
++    """Baut eine synthetische Spielinstanz mit Mods, Packs und Shadern."""
++    instanz = wurzel / "instance"
++    (instanz / "mods").mkdir(parents=True)
++    (instanz / "resourcepacks").mkdir(parents=True)
++    (instanz / "shaderpacks").mkdir(parents=True)
++
++    # Zwei Mods des Administrators (sie liegen in der .noriskpack) und eine
++    # Datei, die keine Mod ist.
++    schreibe_mod(instanz / "mods" / "waypoints-1.2.3.jar", "waypoints", "Waypoints", "1.2.3")
++    schreibe_mod(instanz / "mods" / "createfly-0.9.jar", "createfly", "Create Fly", "0.9")
++
++    (instanz / "mods" / "not-a-mod.jar").write_bytes(b"kein fabric.mod.json")
++
++    # Ein Resource Pack und ein Shader.
++    with zipfile.ZipFile(instanz / "resourcepacks" / "MyPack.zip", "w") as archiv:
++        archiv.writestr("pack.mcmeta", "{}")
++
++    with zipfile.ZipFile(instanz / "shaderpacks" / "MyShader.zip", "w") as archiv:
++        archiv.writestr("shaders.txt", "")
++
++    return instanz
++
++
++def test_instanz_mods(generator, instanz: Path, ausgabe: Path) -> None:
++    """Die Mods der Instanz gehoeren dem Launcher und sind festgenagelt."""
++    mods = generator.scan_mods(instanz / "mods")
++
++    by_id = {eintrag["id"]: eintrag for eintrag in mods}
++
++    pruefe("waypoints" in by_id, "die Mod der Instanz wird gefunden")
++    pruefe("createfly" in by_id, "die zweite Mod der Instanz wird gefunden")
++    pruefe(len(mods) == 2, "eine Datei ohne fabric.mod.json wird uebersprungen")
++
++    if "waypoints" not in by_id:
++        return
++
++    eintrag = by_id["waypoints"]
++
++    pruefe(eintrag.get("owner") == "launcher",
++           "die Mod der Instanz gehoert dem Launcher")
++    pruefe(eintrag.get("version") == "1.2.3",
++           "die Version kommt aus dem fabric.mod.json")
++    pruefe(eintrag.get("versionFromJar") is True,
++           "die Version ist als 'aus dem JAR' markiert")
++    pruefe(len(eintrag.get("sha256") or "") == 64,
++           "der SHA-256 der Datei steht im Eintrag")
++    pruefe("file" not in eintrag,
++           "die Mod der Instanz nennt keine Datei im ModPack")
++    pruefe("url" not in eintrag,
++           "die Mod der Instanz nennt auch keine Adresse")
++
++
++def test_packs_und_shader(generator, instanz: Path) -> None:
++    """Resource Packs und Shader gehoeren dem ModPack."""
++    packs = generator.scan_folder(instanz / "resourcepacks", "resourcepacks")
++    shader = generator.scan_folder(instanz / "shaderpacks", "shaderpacks")
++
++    pruefe(len(packs) == 1, "das Resource Pack wird gefunden")
++    pruefe(len(shader) == 1, "der Shader wird gefunden")
++
++    if not packs or not shader:
++        return
++
++    pruefe(packs[0].get("owner") == "modpack",
++           "das Resource Pack gehoert dem ModPack")
++    pruefe(packs[0].get("file") == "files/resourcepacks/MyPack.zip",
++           "das Resource Pack nennt seine Datei im ModPack")
++    pruefe(len(packs[0].get("sha256") or "") == 64,
++           "das Resource Pack traegt seinen SHA-256")
++    pruefe(shader[0].get("owner") == "modpack",
++           "der Shader gehoert dem ModPack")
++    pruefe(shader[0].get("file") == "files/shaderpacks/MyShader.zip",
++           "der Shader nennt seine Datei im ModPack")
++
++
++def test_pack_mod_ohne_jar(generator) -> None:
++    """Eine Mod des offiziellen Packs ohne JAR bleibt namens-only."""
++    eintrag = generator.entry_without_jar({
++        "id": "sodium",
++        "name": "Sodium",
++        "url": "https://example.invalid/sodium.jar",
++        "filename": "sodium-0.6.0.jar",
++    })
++
++    pruefe(eintrag.get("owner") == "launcher",
++           "die Mod des offiziellen Packs gehoert dem Launcher")
++    pruefe(eintrag.get("version") == "",
++           "ohne JAR wird keine Version behauptet")
++    pruefe("sha256" not in eintrag,
++           "ohne JAR wird kein SHA-256 behauptet")
++    pruefe("file" not in eintrag,
++           "ohne JAR wird keine Datei im ModPack behauptet")
++
++
++def test_keep_extra_mods(generator) -> None:
++    """Die Eintraege ausserhalb des Packs ueberleben einen Lauf."""
++    vorher = [
++        {"id": "secureclientadditions", "name": "Secure Client Additions",
++         "version": "1.1.5", "sha256": "a" * 64},
++        {"id": "sodium", "name": "Sodium", "version": ""},
++        {"id": "nrc-mini", "name": "nrc-mini", "version": ""},
++        {"id": "nrc-standalone", "name": "nrc-standalone", "version": ""},
++        {"id": "weg", "name": "Weg", "version": ""},
++    ]
++
++    mods = [{"id": "sodium", "name": "Sodium", "version": ""},
++            {"id": "lithium", "name": "Lithium", "version": ""}]
++
++    ergebnis = generator.keep_extra_mods(mods, vorher)
++    ids = [eintrag["id"] for eintrag in ergebnis]
++
++    pruefe("secureclientadditions" in ids, "die Mod selbst bleibt erhalten")
++    pruefe("nrc-mini" in ids, "nrc-mini bleibt erhalten")
++    pruefe("nrc-standalone" in ids, "nrc-standalone bleibt erhalten")
++    pruefe("weg" not in ids, "eine fremde Mod aus der alten Liste fliegt raus")
++    pruefe(ids.count("sodium") == 1, "eine Mod kommt nicht doppelt vor")
++    pruefe(ids.index("secureclientadditions") == 0,
++           "die Mod selbst bleibt an erster Stelle")
++
++    # Der Eintrag aus dem aktuellen Pack gewinnt gegen den alten.
++    alt = [{"id": "sodium", "name": "Sodium", "version": "", "sha256": "b" * 64}]
++    neu = [{"id": "sodium", "name": "Sodium", "version": "", "sha256": "c" * 64}]
++
++    ergebnis = generator.keep_extra_mods(neu, alt)
++
++    pruefe(len(ergebnis) == 1 and ergebnis[0]["sha256"] == "c" * 64,
++           "der aktuelle Eintrag gewinnt gegen den alten")
++
++
++def test_lauf(generator, instanz: Path, wurzel: Path) -> None:
++    """Ein vollstaendiger Lauf erzeugt die erwartete Allowlist."""
++    ausgabe = wurzel / "ausgabe"
++
++    argv = sys.argv
++    sys.argv = ["generate_allowlist.py", str(instanz), "--output", str(ausgabe)]
++
++    try:
++        code = generator.main()
++    finally:
++        sys.argv = argv
++
++    pruefe(code == 0, "der Lauf endet ohne Fehler")
++
++    allowlist = json.loads((ausgabe / "allowlist.json").read_text(encoding="utf-8"))
++    mods = {eintrag["id"]: eintrag for eintrag in allowlist["mods"]}
++
++    pruefe("waypoints" in mods, "die Mod der Instanz steht in der Allowlist")
++    pruefe("createfly" in mods, "die zweite Mod der Instanz steht in der Allowlist")
++
++    if "waypoints" in mods:
++        pruefe(mods["waypoints"].get("owner") == "launcher",
++               "die Mod der Instanz steht als Besitz des Launchers drin")
++        pruefe("file" not in mods["waypoints"],
++               "die Mod der Instanz nennt keine Datei im ModPack")
++
++    packs = {eintrag["name"]: eintrag for eintrag in allowlist["resourcePacks"]}
++    shader = {eintrag["name"]: eintrag for eintrag in allowlist["shaders"]}
++
++    pruefe("MyPack.zip" in packs, "das Resource Pack steht in der Allowlist")
++    pruefe("MyShader.zip" in shader, "der Shader steht in der Allowlist")
++
++    if "MyPack.zip" in packs:
++        pruefe(packs["MyPack.zip"].get("owner") == "modpack",
++               "das Resource Pack steht als Besitz des ModPacks drin")
++
++    # Die Dateien des Launchers duerfen nicht im ModPack liegen.
++    mods_ordner = ausgabe / "files" / "mods"
++
++    if mods_ordner.is_dir():
++        abgelegt = sorted(p.name for p in mods_ordner.iterdir() if p.is_file())
++    else:
++        abgelegt = []
++
++    pruefe("waypoints-1.2.3.jar" not in abgelegt,
++           "die Mod des Launchers wird nicht in das ModPack kopiert")
++    pruefe("createfly-0.9.jar" not in abgelegt,
++           "die zweite Mod des Launchers wird nicht in das ModPack kopiert")
++
++    # Die Packs und Shader des ModPacks werden dagegen sehr wohl abgelegt.
++    pruefe((ausgabe / "files" / "resourcepacks" / "MyPack.zip").is_file(),
++           "das Resource Pack wird in das ModPack kopiert")
++    pruefe((ausgabe / "files" / "shaderpacks" / "MyShader.zip").is_file(),
++           "der Shader wird in das ModPack kopiert")
++
++    # Die Leerlisten: Shader und Resource Packs sind Positivlisten.
++    pruefe(allowlist["shaders"] == [] or all(
++        eintrag.get("owner") == "modpack" for eintrag in allowlist["shaders"]),
++        "jeder Shader gehoert dem ModPack")
++    pruefe(allowlist.get("agents") == [],
++           "die Liste der Agents bleibt leer")
++
++
++def main() -> int:
++    generator = lade_generator()
++
++    with tempfile.TemporaryDirectory(prefix="sc-generator-test-") as temp:
++        wurzel = Path(temp)
++        instanz = baue_instanz(wurzel)
++
++        print("Die Mods der Instanz:")
++        test_instanz_mods(generator, instanz, wurzel)
++
++        print()
++        print("Die Packs und die Shader:")
++        test_packs_und_shader(generator, instanz)
++
++        print()
++        print("Eine Mod des offiziellen Packs ohne JAR:")
++        test_pack_mod_ohne_jar(generator)
++
++        print()
++        print("Die Eintraege ausserhalb des Packs:")
++        test_keep_extra_mods(generator)
++
++        print()
++        print("Ein vollstaendiger Lauf:")
++        test_lauf(generator, instanz, wurzel)
++
++    print()
++    print("Fehler:", len(fehler))
++
++    return 1 if fehler else 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
 diff --git a/secure-client/allowlist.json b/secure-client/allowlist.json
-index a24ae0b..0b6142e 100644
+index a24ae0b..97f7f88 100644
 --- a/secure-client/allowlist.json
 +++ b/secure-client/allowlist.json
-@@ -3,202 +3,232 @@
+@@ -3,15 +3,21 @@
      "Allowlist des Secure Client Additions.",
      "Jeder Eintrag erlaubt eine Mod, ein Resource Pack, einen Shader oder eine Injection.",
      "Pflichtfelder: 'id' (Fabric-Mod-ID) und/oder 'name' (Anzeigename).",
@@ -704,20 +980,20 @@ index a24ae0b..0b6142e 100644
 -    "  Mit einem Eintrag wird die Liste zur Positivliste: alles, was nicht draufsteht, gilt als",
 -    "  Verletzung. Leer heisst: die Kategorie wird nicht geprueft, jeder behaelt seine Shader.",
 -    "  Das offizielle Pack norisk-prod besteht nur aus Mods und enthaelt weder Packs noch Shader.",
--    "blockedKeywords wirkt als Substring auf id und name einer Mod - nur eindeutige Clientnamen",
--    "  eintragen, sonst treffen kurze Woerter normale Mods."
 +    "Sonderregel fuer 'resourcePacks' und 'shaders': diese Listen sind Positivlisten. Ist die",
 +    "  Allowlist gelesen und die Liste leer, ist in der Kategorie NICHTS erlaubt - jede Datei",
 +    "  wird entfernt. Ist das Repository nicht erreichbar, wird nichts geprueft und nichts",
-+    "  entfernt. Traage dort die erlaubten Dateien ein.",
++    "  entfernt. Traege dort die erlaubten Dateien ein.",
 +    "Sonderregel fuer 'mods': ist die Liste leer, wird nichts geprueft - sonst wuerden alle Mods",
 +    "  des Spielers verschwinden.",
 +    "Feld 'owner': wer die Datei verwaltet. 'modpack' (Vorgabe) - der Client laedt und",
 +    "  aktualisiert sie. 'launcher' - der offizielle NoRisk-Launcher liefert die Mod aus seinem",
 +    "  Mod-Cache oder aus dem Mods-Ordner der Instanz; der Client installiert sie nicht",
-+    "  (zwei Kopien derselben Mod verhindern den Start), prueft sie aber weiterhin."
++    "  (zwei Kopien derselben Mod verhindern den Start), prueft sie aber weiterhin.",
+     "blockedKeywords wirkt als Substring auf id und name einer Mod - nur eindeutige Clientnamen",
+     "  eintragen, sonst treffen kurze Woerter normale Mods."
    ],
-   "mods": [
+@@ -19,186 +25,212 @@
      {
        "id": "secureclientadditions",
        "name": "Secure Client Additions",
@@ -736,124 +1012,117 @@ index a24ae0b..0b6142e 100644
        "id": "nrc-abstraction",
        "name": "nrc-abstraction",
        "version": "",
--      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-abstraction/26.4.6363223-working+fabric.26.3/nrc-abstraction-26.4.6363223-working+fabric.26.3.jar",
+       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-abstraction/26.4.6363223-working+fabric.26.3/nrc-abstraction-26.4.6363223-working+fabric.26.3.jar",
 -      "target": "nrc-abstraction-26.4.6363223-working+fabric.26.3.jar"
-+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-abstraction/26.4.4986007-working+fabric.26.3/nrc-abstraction-26.4.4986007-working+fabric.26.3.jar",
-+      "target": "nrc-abstraction-26.4.4986007-working+fabric.26.3.jar",
++      "target": "nrc-abstraction-26.4.6363223-working+fabric.26.3.jar",
 +      "owner": "launcher"
      },
      {
        "id": "nrc-animations",
        "name": "nrc-animations",
        "version": "",
--      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-animations/26.4.6351046-working+fabric.26.3/nrc-animations-26.4.6351046-working+fabric.26.3.jar",
+       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-animations/26.4.6351046-working+fabric.26.3/nrc-animations-26.4.6351046-working+fabric.26.3.jar",
 -      "target": "nrc-animations-26.4.6351046-working+fabric.26.3.jar"
-+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-animations/26.4.4986007-working+fabric.26.3/nrc-animations-26.4.4986007-working+fabric.26.3.jar",
-+      "target": "nrc-animations-26.4.4986007-working+fabric.26.3.jar",
++      "target": "nrc-animations-26.4.6351046-working+fabric.26.3.jar",
 +      "owner": "launcher"
      },
      {
        "id": "nrc-client",
        "name": "nrc-client",
        "version": "",
--      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-client/26.4.6297484-working+fabric.26.3/nrc-client-26.4.6297484-working+fabric.26.3.jar",
+       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-client/26.4.6297484-working+fabric.26.3/nrc-client-26.4.6297484-working+fabric.26.3.jar",
 -      "target": "nrc-client-26.4.6297484-working+fabric.26.3.jar"
-+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-client/26.4.4987138-working+fabric.26.3/nrc-client-26.4.4987138-working+fabric.26.3.jar",
-+      "target": "nrc-client-26.4.4987138-working+fabric.26.3.jar",
++      "target": "nrc-client-26.4.6297484-working+fabric.26.3.jar",
 +      "owner": "launcher"
      },
      {
        "id": "nrc-compat",
        "name": "nrc-compat",
        "version": "",
--      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-compat/26.4.6362834-working+fabric.26.3/nrc-compat-26.4.6362834-working+fabric.26.3.jar",
+       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-compat/26.4.6362834-working+fabric.26.3/nrc-compat-26.4.6362834-working+fabric.26.3.jar",
 -      "target": "nrc-compat-26.4.6362834-working+fabric.26.3.jar"
-+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-compat/26.4.4986007-working+fabric.26.3/nrc-compat-26.4.4986007-working+fabric.26.3.jar",
-+      "target": "nrc-compat-26.4.4986007-working+fabric.26.3.jar",
++      "target": "nrc-compat-26.4.6362834-working+fabric.26.3.jar",
 +      "owner": "launcher"
      },
      {
        "id": "nrc-cosmetics",
        "name": "nrc-cosmetics",
        "version": "",
--      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-cosmetics/26.4.6349411-working+fabric.26.3/nrc-cosmetics-26.4.6349411-working+fabric.26.3.jar",
+       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-cosmetics/26.4.6349411-working+fabric.26.3/nrc-cosmetics-26.4.6349411-working+fabric.26.3.jar",
 -      "target": "nrc-cosmetics-26.4.6349411-working+fabric.26.3.jar"
-+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-cosmetics/26.4.4986007-working+fabric.26.3/nrc-cosmetics-26.4.4986007-working+fabric.26.3.jar",
-+      "target": "nrc-cosmetics-26.4.4986007-working+fabric.26.3.jar",
++      "target": "nrc-cosmetics-26.4.6349411-working+fabric.26.3.jar",
 +      "owner": "launcher"
      },
      {
        "id": "nrc-friends",
        "name": "nrc-friends",
        "version": "",
--      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-friends/26.4.6297484-working+fabric.26.3/nrc-friends-26.4.6297484-working+fabric.26.3.jar",
+       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-friends/26.4.6297484-working+fabric.26.3/nrc-friends-26.4.6297484-working+fabric.26.3.jar",
 -      "target": "nrc-friends-26.4.6297484-working+fabric.26.3.jar"
-+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-friends/26.4.4986007-working+fabric.26.3/nrc-friends-26.4.4986007-working+fabric.26.3.jar",
-+      "target": "nrc-friends-26.4.4986007-working+fabric.26.3.jar",
++      "target": "nrc-friends-26.4.6297484-working+fabric.26.3.jar",
 +      "owner": "launcher"
      },
      {
        "id": "nrc-mcreal",
        "name": "nrc-mcreal",
        "version": "",
--      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-mcreal/26.4.6297484-working+fabric.26.3/nrc-mcreal-26.4.6297484-working+fabric.26.3.jar",
+       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-mcreal/26.4.6297484-working+fabric.26.3/nrc-mcreal-26.4.6297484-working+fabric.26.3.jar",
 -      "target": "nrc-mcreal-26.4.6297484-working+fabric.26.3.jar"
-+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-mcreal/26.4.4986007-working+fabric.26.3/nrc-mcreal-26.4.4986007-working+fabric.26.3.jar",
-+      "target": "nrc-mcreal-26.4.4986007-working+fabric.26.3.jar",
++      "target": "nrc-mcreal-26.4.6297484-working+fabric.26.3.jar",
 +      "owner": "launcher"
      },
      {
        "id": "nrc-minigames",
        "name": "nrc-minigames",
        "version": "",
--      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-minigames/26.4.6297484-working+fabric.26.3/nrc-minigames-26.4.6297484-working+fabric.26.3.jar",
+       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-minigames/26.4.6297484-working+fabric.26.3/nrc-minigames-26.4.6297484-working+fabric.26.3.jar",
 -      "target": "nrc-minigames-26.4.6297484-working+fabric.26.3.jar"
-+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-minigames/26.4.4986007-working+fabric.26.3/nrc-minigames-26.4.4986007-working+fabric.26.3.jar",
-+      "target": "nrc-minigames-26.4.4986007-working+fabric.26.3.jar",
++      "target": "nrc-minigames-26.4.6297484-working+fabric.26.3.jar",
 +      "owner": "launcher"
      },
      {
        "id": "nrc-owolib",
        "name": "nrc-owolib",
        "version": "",
--      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-owolib/26.4.6335919-working+fabric.26.3/nrc-owolib-26.4.6335919-working+fabric.26.3.jar",
+       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-owolib/26.4.6335919-working+fabric.26.3/nrc-owolib-26.4.6335919-working+fabric.26.3.jar",
 -      "target": "nrc-owolib-26.4.6335919-working+fabric.26.3.jar"
-+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-owolib/26.4.4986007-working+fabric.26.3/nrc-owolib-26.4.4986007-working+fabric.26.3.jar",
-+      "target": "nrc-owolib-26.4.4986007-working+fabric.26.3.jar",
++      "target": "nrc-owolib-26.4.6335919-working+fabric.26.3.jar",
 +      "owner": "launcher"
      },
      {
        "id": "nrc-voicechat",
        "name": "nrc-voicechat",
        "version": "",
--      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-voicechat/26.4.6297484-working+fabric.26.3/nrc-voicechat-26.4.6297484-working+fabric.26.3.jar",
+       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-voicechat/26.4.6297484-working+fabric.26.3/nrc-voicechat-26.4.6297484-working+fabric.26.3.jar",
 -      "target": "nrc-voicechat-26.4.6297484-working+fabric.26.3.jar"
--    },
--    {
--      "id": "nrc-mini",
--      "name": "nrc-mini",
--      "version": "",
--      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-mini/26.4.5916041-working+fabric.26.3/nrc-mini-26.4.5916041-working+fabric.26.3.jar",
++      "target": "nrc-voicechat-26.4.6297484-working+fabric.26.3.jar",
++      "owner": "launcher"
+     },
+     {
+       "id": "nrc-mini",
+       "name": "nrc-mini",
+       "version": "",
+       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-mini/26.4.5916041-working+fabric.26.3/nrc-mini-26.4.5916041-working+fabric.26.3.jar",
 -      "target": "nrc-mini-26.4.5916041-working+fabric.26.3.jar"
--    },
--    {
--      "id": "nrc-standalone",
--      "name": "nrc-standalone",
--      "version": "",
--      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-standalone/26.4.5916041-working+fabric.26.3/nrc-standalone-26.4.5916041-working+fabric.26.3.jar",
++      "target": "nrc-mini-26.4.5916041-working+fabric.26.3.jar",
++      "owner": "launcher"
+     },
+     {
+       "id": "nrc-standalone",
+       "name": "nrc-standalone",
+       "version": "",
+       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-standalone/26.4.5916041-working+fabric.26.3/nrc-standalone-26.4.5916041-working+fabric.26.3.jar",
 -      "target": "nrc-standalone-26.4.5916041-working+fabric.26.3.jar"
-+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-voicechat/26.4.4986007-working+fabric.26.3/nrc-voicechat-26.4.4986007-working+fabric.26.3.jar",
-+      "target": "nrc-voicechat-26.4.4986007-working+fabric.26.3.jar",
++      "target": "nrc-standalone-26.4.5916041-working+fabric.26.3.jar",
 +      "owner": "launcher"
      },
      {
        "id": "sodium",
        "name": "Sodium",
        "version": "",
--      "url": "https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
+       "url": "https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
 -      "target": "sodium-WpLMZKBh.jar"
-+      "url": "https://api.modrinth.com/maven/maven/modrinth/sodium/bAZQdGpg/sodium-bAZQdGpg.jar",
-+      "target": "sodium-bAZQdGpg.jar",
++      "target": "sodium-WpLMZKBh.jar",
 +      "owner": "launcher"
      },
      {
@@ -882,14 +1151,6 @@ index a24ae0b..0b6142e 100644
 -      "target": "immediatelyfast-3MP9UR23.jar"
 +      "target": "immediatelyfast-3MP9UR23.jar",
 +      "owner": "launcher"
-+    },
-+    {
-+      "id": "entityculling",
-+      "name": "Entity Culling",
-+      "version": "",
-+      "url": "https://api.modrinth.com/maven/maven/modrinth/entityculling/X1g3VhTx/entityculling-X1g3VhTx.jar",
-+      "target": "entityculling-X1g3VhTx.jar",
-+      "owner": "launcher"
      },
      {
        "id": "ferrite-core",
@@ -916,14 +1177,6 @@ index a24ae0b..0b6142e 100644
        "url": "https://api.modrinth.com/maven/maven/modrinth/cloth-config/fg2uyxOW/cloth-config-fg2uyxOW.jar",
 -      "target": "cloth-config-fg2uyxOW.jar"
 +      "target": "cloth-config-fg2uyxOW.jar",
-+      "owner": "launcher"
-+    },
-+    {
-+      "id": "moreculling",
-+      "name": "MoreCulling",
-+      "version": "",
-+      "url": "https://api.modrinth.com/maven/maven/modrinth/moreculling/t7vAlfgO/moreculling-t7vAlfgO.jar",
-+      "target": "moreculling-t7vAlfgO.jar",
 +      "owner": "launcher"
      },
      {
@@ -982,11 +1235,3 @@ index a24ae0b..0b6142e 100644
      }
    ],
    "resourcePacks": [],
-@@ -214,7 +244,6 @@
-     "flarial",
-     "arisada",
-     "toxicity",
--    "doomsday",
-     "autoclicker",
-     "kill aura"
-   ],

@@ -2,7 +2,8 @@
 
 **An:** den Agenten, der auf dem Rechner des Benutzers läuft (Claude Code, Cursor, o. ä.).
 **Von:** dem Agenten, der [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client) pflegt.
-**Stand:** 2026-12-14 — Secure-Client `main` = `1775394`, Release `v1.1.5` veröffentlicht.
+**Stand:** 2026-12-14 — Secure-Client `main` = `1775394`, PR #17 (Branch
+`arena/9a0ea310-secure-client`), Release `v1.1.5` veröffentlicht.
 Die Änderungen aus PR #17 (`owner`-Feld, Leerlisten-Regel, Server-Packs, Besitz der Mods des
 Administrators) sind **noch nicht** veröffentlicht (v1.1.6). Der Generator setzt den
 Besitzer inzwischen **selbst** — siehe Abschnitt 5.2.
@@ -10,6 +11,28 @@ Besitzer inzwischen **selbst** — siehe Abschnitt 5.2.
 Dieser Text ist die vollständige Aufgabe. Kopiere ihn dem lokalen Agenten **im Ganzen** — er
 enthält den Kontext, den der Agent für die Prüfung braucht, und die Regeln, an die er sich
 halten muss.
+
+**Verhältnis zu `docs/PROMPT-AN-DEN-SEC-MODPACK-AGENTEN.md`:** Beide Texte beschreiben
+dieselben Regeln, aber für **verschiedene** Agenten. Der Prompt an den SC-ModPack-Agenten
+arbeitet **im ModPack-Repo** und ändert dort die Dateien; dieser Prompt hier arbeitet **auf
+dem Rechner des Benutzers** und erzeugt die Allowlist aus der **echten Installation**.
+Zwei Dinge, die daraus folgen:
+
+* Was der eine Agent feststellt, gilt für den anderen — die Zahlen zu den Mods (B4/B5) und
+  die Regeln zum Besitzer (Abschnitt 3) sind in beiden Texten **gleich** und wurden aus
+  denselben Live-Daten abgeleitet.
+* Dieser Prompt ist der **ausführlichere**: er enthält zusätzlich die Rückfragen
+  (Abschnitt 1), die Prüf-Schritte (Abschnitt 2) und den Bericht (Abschnitt 7). Fehlt dem
+  SC-ModPack-Agenten etwas, ist die Quelle dafür dieser Text.
+
+**Zwei Korrekturen gegenüber älteren Fassungen:**
+
+* Der Export der `.noriskpack` **steckt schon im offiziellen Launcher**. Es gibt kein
+  eigenes Export-Werkzeug, das man bauen müsste — der Administrator exportiert im Launcher,
+  der Agent prüft das Ergebnis (B6).
+* Das offizielle **Produktionspack** hat für Fabric 26.3 **23** Mods, nicht 25. Die 25 sind
+  die 23 **plus** `nrc-mini` und `nrc-standalone` aus zwei eigenen offiziellen Packs. Details
+  in B4 und B5.
 
 ---
 
@@ -48,8 +71,11 @@ Stelle genau diese Fragen und arbeite erst weiter, wenn du sie beantwortet hast:
    bei PrismLauncher typischerweise
    `~/.local/share/PrismLauncher/instances/<Instanz>/new`)? Wenn es mehrere Instanzen gibt,
    frage nach der richtigen.
-4. **Gibt es eine `.noriskpack`**, die der Administrator selbst baut (also die eigenen Mods des
-   Administrators)? Wenn ja: Wo liegt sie, und soll sie neu gebaut werden?
+4. **Gibt es eine `.noriskpack`** mit den eigenen Mods des Administrators? Der offizielle
+   Launcher kann ein Profil selbst als `.noriskpack` exportieren — der Export ist also **kein
+   eigenes Werkzeug**, das man bauen müsste. Frage: Liegt eine exportierte `.noriskpack` vor
+   (wo?), und enthält sie die Mods, die der Administrator im Spiel haben will? (Wenn der
+   Administrator sie neu exportieren will, macht er das im Launcher — du baust sie nicht.)
 5. **Soll gepusht werden?** Standard: **nein**. Der Agent committet, der Benutzer pusht.
 
 Wenn eine Frage nicht beantwortet werden kann, arbeite mit dem, was da ist, und melde am Ende
@@ -130,36 +156,47 @@ lädt sie also) — und es gibt **keinen** Hinweis darauf, dass der Launcher sie
 *Konsequenz:* Genau diese Dateien sind der Grund, warum die Allowlist überhaupt existiert.
 Sie müssen **alle** in der Allowlist stehen.
 
-### B4 — Die 25 Mods des offiziellen Packs
+### B4 — Die 23 Mods des offiziellen Produktionspacks
 
 > Für **Fabric ab 26.3** installieren die Packs `norisk-prod`, `norisk-stable`,
-> `norisk-nexus`, `norisk-development` und `norisk-bughunter` **genau dieselben 25 Mods**.
+> `norisk-nexus`, `norisk-development` und `norisk-bughunter` **genau dieselben 23 Mods**.
 
-Die 25 IDs (das ist die **Soll-Liste** — gleiche sie mit dem Cache ab):
+Die 23 IDs (das ist die **Soll-Liste** — gleiche sie mit dem Cache ab):
 ```
 nrc-abstraction, nrc-animations, nrc-client, nrc-compat, nrc-cosmetics,
 nrc-friends, nrc-mcreal, nrc-minigames, nrc-owolib, nrc-voicechat,
-nrc-mixin-bootstrap, sodium, fabric-language-kotlin, fabric-api,
-immediatelyfast, ferrite-core, lithium, cloth-config, optifine,
-simple-voice-chat, modmenu, 3dskinlayers, shulkerboxtooltip, waveycapes,
-appleskin
+sodium, fabric-language-kotlin, fabric-api, immediatelyfast, ferrite-core,
+lithium, cloth-config, simple-voice-chat, modmenu, 3dskinlayers,
+shulkerboxtooltip, waveycapes, appleskin
 ```
 
 *Prüfen:* Vergleiche die Liste mit dem Inhalt des Mod-Caches (B1) und mit dem Ordner aus B2.
 **Abweichungen melden** — nicht stillschweigend übernehmen.
 
-*Hinweis:* `optifine` und `nrc-mixin-bootstrap` gibt es im Produktionspack zusätzlich **nur für
-Forge** (1.8.9 / 1.12.2). Für **Fabric 26.3** werden sie nicht installiert — sie stehen aber
-trotzdem in der Allowlist, damit eine abweichende Installation nicht als Verletzung gemeldet
-wird.
+**Vier Mods, die man leicht falsch mitzählt:**
 
-### B5 — `nrc-mini` und `nrc-standalone` stehen **nicht** im offiziellen Pack
+* `nrc-mixin-bootstrap` und `optifine` gehören zwar zum Pack, es gibt sie aber **nur für
+  Forge** (1.7.10 / 1.8.9 / 1.12.2). Für **Fabric 26.3** werden sie **nicht** installiert —
+  sie gehören deshalb **nicht** in die Allowlist.
+* `entityculling` und `moreculling` hat NoRisk am **2026-12-14** aus dem Produktionspack
+  genommen. Sie stehen **nicht** mehr in der Allowlist. (In den Sonderpacks `verity-nexus`,
+  `verity-minigame`, `twitch-integration` und `nrc-nightly-cleanup` sind sie noch drin — für
+  das offizielle Produktionspack zählen sie nicht.)
 
-> Die beiden Nightly-Packs des offiziellen Launchers sind eigene Mods. Sie stehen in der
-> Allowlist, damit sie nicht als Verletzung gemeldet werden.
+**Die Allowlist des offiziellen Packs hat deshalb 25 Einträge:** die 23 Mods aus B4 **plus**
+`nrc-mini` und `nrc-standalone` aus B5.
+
+### B5 — `nrc-mini` und `nrc-standalone` — zwei eigene offizielle Packs
+
+> Die beiden Packs `noriskclient-mini` und `noriskclient-standalone` des offiziellen
+> Launchers installieren jeweils **genau eine** Mod: `nrc-mini` bzw. `nrc-standalone`.
+> Beide sind **offizielle** NoRisk-Mods.
 
 *Prüfen:* Kommen sie im Cache vor? Wenn ja: welche Version, welcher SHA-256?
-**Sie müssen in der Allowlist bleiben** — ein Generator-Lauf darf sie nicht entfernen.
+**Sie müssen in der Allowlist bleiben** — ein Generator-Lauf darf sie nicht entfernen, und ein
+Spieler mit einem dieser Packs darf seine Mod **nicht** als Verletzung gemeldet bekommen.
+
+*Zusammen mit B4 sind das die **25** offiziellen Einträge der Allowlist.*
 
 ### B6 — Die Mods des Administrators kommen aus der `.noriskpack`
 
@@ -168,6 +205,18 @@ wird.
 > relativ zum Instanzordner entpackt werden). Die Mods des Administrators landen damit in
 > `<Instanz>/mods/*.jar`.
 
+**Der Export steckt schon im offiziellen Launcher — es gibt kein eigenes Werkzeug, das man
+bauen müsste.** Im Launcher lässt sich ein Profil als `.noriskpack` exportieren; der Import
+liegt im selben Programm. Zwei Feinheiten, die man beim Prüfen kennen muss:
+
+* Der Export nimmt **nur die Dateien auf, die ausgewählt wurden.** Eine Datei, die der
+  Administrator nicht ausgewählt hat, landet **nicht** im Archiv — und damit auch nicht auf
+  dem Spielrechner.
+* Es gibt zwei Exportarten. **normal** nimmt nur die ausgewählten Dateien; der verwaltete
+  Ordner `mods/nrc-*/…` (die Mods des offiziellen Packs) ist **nicht** dabei, weil der
+  Launcher sie ohnehin aus seinem Mod-Cache liefert. **Support** nimmt zusätzlich die Mods
+  dieses Ordners und maskiert dabei Textdateien. Für ein ModPack ist **normal** richtig.
+
 *Prüfen:*
 ```bash
 unzip -l "<Pfad zur .noriskpack>" | head -40
@@ -175,6 +224,10 @@ unzip -p "<Pfad zur .noriskpack>" profile.json | head -40
 ```
 
 *Erwartetes Bild:* `profile.json` und Einträge unter `overrides/`, darunter `overrides/mods/…`.
+
+*Wenn dort **keine** `overrides/mods/…` stehen, hat der Administrator keine Mods ausgewählt —
+das ist ein Befund, den du meldest, kein Fehler, den du reparierst. Für ein ModPack **ohne**
+eigene Mods ist das genau richtig.*
 
 ### B7 — Der Launcher bringt **keinen** Java-Agent mit
 
@@ -253,7 +306,8 @@ Jeder Eintrag trägt `owner`:
 | `"modpack"` (Vorgabe) | Das ModPack besitzt die Datei. | Der Client **lädt** sie (von `url` oder `file`), **aktualisiert** sie und **ersetzt** sie, wenn sie fehlt oder der Hash abweicht. |
 | `"launcher"` | Der **Launcher des Spielers** besitzt die Datei (Mod-Cache des offiziellen Packs oder Mods-Ordner der Instanz). | Der Client **installiert sie nicht** — zwei Kopien derselben Mod lassen das Spiel nicht starten. Er **prüft** sie aber weiterhin: nach dem Namen, und nach `version`/`sha256`, wenn der Eintrag sie nennt. |
 
-*Für die 25 Mods des offiziellen Packs (B4):* `"owner": "launcher"`.
+*Für die 23 Mods des offiziellen Produktionspacks (B4) und die beiden Mods aus B5:*
+`"owner": "launcher"`.
 *Für die Mods des Administrators aus der `.noriskpack` (B6):* `"owner": "launcher"` **und**
 **`version` + `sha256`** — damit ist die Datei gepinnt. Eine ausgetauschte JAR fällt damit auf.
 *Für `secureclientadditions` (B9):* `"owner": "modpack"`.
@@ -303,8 +357,10 @@ deliver it, the client does not install it
 
 Gemeldet werden **nur** die Einträge, die eine `version` **oder** einen `sha256` nennen —
 also die Mods des Administrators aus der `.noriskpack`. Die Mods des offiziellen Packs
-werden **nicht** gemeldet: der Launcher installiert sie je nach Loader und Minecraft-Version
-auch nicht alle (`optifine` gibt es nur für Forge).
+werden **nicht** gemeldet: der Launcher installiert sie je nach Loader, Minecraft-Version und
+gewähltem Pack auch nicht alle. Wer das Produktionspack benutzt, hat `nrc-mini` und
+`nrc-standalone` **nicht** installiert — und wer eines der beiden eigenen Packs benutzt, hat
+die 23 Mods des Produktionspacks **nicht** installiert.
 
 **Das ist der wichtigste Hinweis für den Spieler:** Fehlt eine Mod des Administrators im Log,
 muss die `.noriskpack` neu importiert werden. Der Client prüft dann Name, Version und
@@ -481,17 +537,21 @@ die Mod fehlt ohne erkennbare Ursache.
    **Besteht eine Behauptung nicht**, baue die Allowlist nicht nach ihr — melde es.
 4. **Allowlist bauen.** Reihenfolge:
    * zuerst `secureclientadditions` (B9, `"owner": "modpack"`),
-   * dann die **25 Mods des offiziellen Packs** (B4, `"owner": "launcher"`, **ohne** Version
-     und **ohne** Hash),
-   * dann `nrc-mini` und `nrc-standalone` (B5),
+   * dann die **23 Mods des offiziellen Produktionspacks** (B4, `"owner": "launcher"`, **ohne**
+     Version und **ohne** Hash),
+   * dann `nrc-mini` und `nrc-standalone` (B5, `"owner": "launcher"`, ebenfalls ohne Version
+     und ohne Hash),
    * dann die **eigenen Mods des Administrators** (B6, `"owner": "launcher"`, **mit** Version
      und **mit** SHA-256 aus der JAR),
    * dann Resource Packs und Shader, die der Administrator freigibt
      (`"owner": "modpack"`; `file` zeigt auf `files/resourcepacks/…` bzw.
      `files/shaderpacks/…`),
    * `agents` bleibt **leer** (B7).
-5. **`.noriskpack` bauen**, falls es eine gibt (B6, B10). Sie ist ein ZIP mit `profile.json`
-   und `overrides/…`. Wenn du sie nicht sicher bauen kannst, **lass sie liegen** und melde es.
+5. **`.noriskpack` prüfen**, nicht bauen (B6, B10). Sie wird vom Administrator **im offiziellen
+   Launcher** exportiert — der Export steckt schon dort, ein eigenes Werkzeug wäre überflüssig
+   und würde der `.noriskpack` des Launchers nur schaden. Du vergleichst den Inhalt von
+   `overrides/mods/…` mit den Mods in `<Instanz>/mods/` und mit den SHA-256 in der Allowlist.
+   Stimmt etwas nicht, **meldest du es** — du baust die `.noriskpack` nicht nach.
 6. **Prüfen:** `python3 scripts/check_prompt.py secure-client --strict` → `Fehler: 0`.
 7. **Bericht** (Abschnitt 7).
 
@@ -507,7 +567,8 @@ die Mod fehlt ohne erkennbare Ursache.
 2. `secure-client/main.json` — Server-Adresse (leer lassen, wenn es keinen gibt) und die
    Feature-Schalter.
 3. `secure-client/files/…` — die Resource Packs und Shader, die der Client liefern soll.
-4. Die `.noriskpack` des Administrators — **nur**, wenn du sie sicher bauen kannst.
+4. Die `.noriskpack` des Administrators — **geprüft, nicht gebaut.** Du gibst sie nur
+   weiter, wenn sie zur Allowlist passt; sonst meldest du den Widerspruch.
 5. Ein **Commit** im ModPack-Repo. **Kein Push** — das entscheidet der Benutzer.
 
 **Melden** (das ist der wichtigste Teil — der Benutzer will wissen, was **wirklich** da ist):
@@ -535,6 +596,11 @@ die Mod fehlt ohne erkennbare Ursache.
 * **Die 25 offiziellen Mods nicht mit `version`/`sha256` pinnen.** Der Launcher pinnt die
   Versionen selbst; der Client darf sie frei aktualisieren. Gepinnt werden nur die Mods, die
   **der Administrator** liefert.
+* **Keine Mod hinzufügen, die das Produktionspack nicht mehr hat.** `entityculling` und
+  `moreculling` sind am 2026-12-14 rausgefallen, `nrc-mixin-bootstrap` und `optifine` gibt es
+  nur für Forge. Beide Gruppen gehören **nicht** in die Allowlist.
+* **Die `.noriskpack` nicht selbst bauen.** Der Export steckt im offiziellen Launcher; eine
+  von Hand gebaute ZIP kann Profil und Overrides verheeren, ohne dass es auffällt.
 * **Kein Push auf `main`** und kein Push ohne Freigabe. PR/Commit, dann entscheidet der
   Benutzer.
 * **`blockedKeywords` nicht auffüllen, nur um Platz zu haben.**
@@ -555,9 +621,11 @@ die Mod fehlt ohne erkennbare Ursache.
 | Wer prüft einen Cheat-Client? | **Nur** der SCA. Der Launcher prüft die losen JARs in `<Instanz>/mods` **nicht**. |
 | Wo holt der Launcher die Mods her? | Aus seinem **Mod-Cache**, per `fabric.addMods=@<Meta-Datei>`. |
 | Welchen Ordner liest der Loader? | `-Dfabric.modsFolder=<Instanz>/profiles/<Profil>/mods/nrc-<Version>-fabric` — **plus** die losen JARs aus `<Instanz>/mods` über `fabric.addMods`. |
-| Wie viele Mods hat das offizielle Pack (Fabric 26.3)? | **25** — in allen fünf Packs dieselben. |
-| Was ist `nrc-mini` / `nrc-standalone`? | Nightly-Packs des Launchers — **nicht** im offiziellen Pack, aber in der Allowlist. |
+| Wie viele Mods hat das offizielle Produktionspack (Fabric 26.3)? | **23** — in allen fünf Packs (`norisk-prod`, `-stable`, `-nexus`, `-development`, `-bughunter`) dieselben. |
+| Welche Mods stehen **nicht** in der Allowlist? | `entityculling` und `moreculling` (am 2026-12-14 aus dem Produktionspack genommen) sowie `nrc-mixin-bootstrap` und `optifine` (nur Forge 1.7–1.12). |
+| Was ist `nrc-mini` / `nrc-standalone`? | Die beiden eigenen offiziellen Packs `noriskclient-mini` / `noriskclient-standalone` — je **eine** Mod. Zusammen mit den 23 aus dem Produktionspack sind das die **25** offiziellen Einträge. |
 | Was ist `.noriskpack`? | Ein ZIP mit `profile.json` + `overrides/…`; der Import legt die Dateien in den Instanzordner. |
+| Wer exportiert die `.noriskpack`? | Der **Administrator im offiziellen Launcher** — der Export ist dort eingebaut (Profil → Export → `.noriskpack`). Der Agent **prüft** sie, er baut sie nicht. |
 | Wer setzt den `owner`? | **Der Generator.** Mods aus `<Instanz>/mods/` → `launcher` **mit** Version und SHA-256, ohne `file`. Offizielle Mods → `launcher`, nur Name. Resource Packs und Shader → `modpack`. |
 | Was passiert, wenn eine Datei des Launchers fehlt? | Der Client **meldet es einmal im Log** und installiert sie nicht — der Launcher muss sie liefern. |
 | Was bedeutet ein leeres `agents`? | **Kein** Agent erlaubt — jeder `-javaagent` stoppt das Spiel. |

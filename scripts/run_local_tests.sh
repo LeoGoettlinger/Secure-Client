@@ -121,3 +121,9 @@ echo "Fuehre die Tests aus ..."
 	com.samplecraft.secureclientadditions.ModInfoTest \
 	com.samplecraft.secureclientadditions.ModsFolderTest \
 	com.samplecraft.secureclientadditions.JvmInjectionTest
+
+echo
+echo "Pruefe den Generator ..."
+
+python3 scripts/test_generate_allowlist.py
+

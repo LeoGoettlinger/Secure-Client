@@ -47,6 +47,7 @@ SC-ModPack/
 ├── scripts/
 │   ├── check_prompt.py              # prueft, dass die Dateien zu dieser Prompt passen
 │   ├── generate_allowlist.py        # erzeugt die Allowlist aus dem offiziellen NoRisk-Pack
+│   ├── test_generate_allowlist.py   # Regressionstests des Generators (Besitzer, Pins, Leerlisten)
 │   └── update_modpack.py            # erzeugt die Allowlist und committet das ModPack
 └── secure-client/
     ├── main.json                    # Hauptkonfiguration
@@ -257,7 +258,8 @@ Adresse aus der Allowlist:
   "version": "1.1.5",
   "sha256": "2249cd8b7ba60ca1d53e8545b070e0de55d73080719858dcc3978a22b8e81e54",
   "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.5/secure-client-additions-1.1.5.jar",
-  "target": "secure-client-additions-1.1.5.jar"
+  "target": "secure-client-additions-1.1.5.jar",
+  "owner": "modpack"
 }
 ```
 
@@ -462,6 +464,40 @@ Ordner zaehlen als "hier kann der Spieler eine Mod hingelegt haben". Eine Datei,
 liegt - sie wird nur dann verschont, wenn sie zur Installation gehoert (das Spieljar liegt
 in den Bibliotheken des Launchers).
 
+### Die `.noriskpack` - der Export sitzt im offiziellen Launcher
+
+Der offizielle Launcher kann ein Profil **selbst** als `.noriskpack` exportieren. Es gibt
+**kein** eigenes Export-Werkzeug, das man bauen muesste: Profil im Launcher oeffnen, als
+`.noriskpack` exportieren, fertig. Der Import liegt im selben Programm - er liest
+`profile.json` und entpackt `overrides/…` in den Instanzordner.
+
+Die Datei ist ein **ZIP** mit zwei Sorten Eintraegen:
+
+| Eintrag | Inhalt |
+| --- | --- |
+| `profile.json` | die Profildaten, bereinigt: ohne absolute Pfade, ohne JVM-Argumente, ohne Konto |
+| `overrides/<pfad>` | die **ausgewaehlten** Dateien, relativ zum Instanzordner |
+
+**Zwei Exportarten, und der Unterschied ist wichtig:**
+
+| Art | Was drin ist |
+| --- | --- |
+| normal | nur die ausgewaehlten Dateien des Profils. Die Mods des offiziellen Packs im verwalteten Ordner `mods/nrc-*/…` sind **nicht** dabei - der Launcher liefert sie ohnehin aus seinem Mod-Cache. |
+| Support | zusaetzlich die Mods des verwalteten Ordners. Textdateien werden dabei maskiert, damit keine Kontodaten im Archiv landen. |
+
+Fuer das ModPack ist die **normale** Exportart richtig: die `.noriskpack` enthaelt dann nur
+die Mods des Administrators. Zwei Dinge sind dabei leicht falsch gedacht:
+
+* Der Export nimmt **nur Dateien auf, die ausgewaehlt wurden.** Eine Datei, die nicht
+  ausgewaehlt ist, kommt nicht ins Archiv - sie fehlt danach auf dem Spielrechner.
+* Der **gewaehlte Dateiname** wird zum `overrides/`-Pfad. Ein Mod landet also als
+  `overrides/mods/<name>.jar` im Archiv und nach dem Import als `<Instanz>/mods/<name>.jar`.
+
+**Was das fuer die Allowlist heisst:** Die Mods aus `overrides/mods/…` sind die Mods des
+ModPacks. Sie kommen vom Launcher, nicht vom Client - also `"owner": "launcher"` **mit**
+`version` und `sha256`. Sie duerfen **kein** `file` nennen: der Client installiert sie
+nicht, und die Datei gehoert nicht ins ModPack-Repo.
+
 ### Mods ohne `sha256`
 
 Ein Eintrag **ohne** `sha256` erlaubt die Mod, prueft aber nur den Namen. Das ist praktisch,
@@ -475,34 +511,46 @@ aus genau diesen 25 Mods:
 
 | Mod-ID | Anzeigename | Quelle | Build im Pack |
 | --- | --- | --- | --- |
-| `nrc-abstraction` | nrc-abstraction | norisk | `26.4.4986007-working+fabric.26.3` |
-| `nrc-animations` | nrc-animations | norisk | `26.4.4986007-working+fabric.26.3` |
-| `nrc-client` | nrc-client | norisk | `26.4.4987138-working+fabric.26.3` |
-| `nrc-compat` | nrc-compat | norisk | `26.4.4986007-working+fabric.26.3` |
-| `nrc-cosmetics` | nrc-cosmetics | norisk | `26.4.4986007-working+fabric.26.3` |
-| `nrc-friends` | nrc-friends | norisk | `26.4.4986007-working+fabric.26.3` |
-| `nrc-mcreal` | nrc-mcreal | norisk | `26.4.4986007-working+fabric.26.3` |
-| `nrc-minigames` | nrc-minigames | norisk | `26.4.4986007-working+fabric.26.3` |
-| `nrc-owolib` | nrc-owolib | norisk | `26.4.4986007-working+fabric.26.3` |
-| `nrc-voicechat` | nrc-voicechat | norisk | `26.4.4986007-working+fabric.26.3` |
-| `sodium` | Sodium | modrinth | `bAZQdGpg` |
+| `nrc-abstraction` | nrc-abstraction | norisk | `26.4.6363223-working+fabric.26.3` |
+| `nrc-animations` | nrc-animations | norisk | `26.4.6351046-working+fabric.26.3` |
+| `nrc-client` | nrc-client | norisk | `26.4.6297484-working+fabric.26.3` |
+| `nrc-compat` | nrc-compat | norisk | `26.4.6362834-working+fabric.26.3` |
+| `nrc-cosmetics` | nrc-cosmetics | norisk | `26.4.6349411-working+fabric.26.3` |
+| `nrc-friends` | nrc-friends | norisk | `26.4.6297484-working+fabric.26.3` |
+| `nrc-mcreal` | nrc-mcreal | norisk | `26.4.6297484-working+fabric.26.3` |
+| `nrc-minigames` | nrc-minigames | norisk | `26.4.6297484-working+fabric.26.3` |
+| `nrc-owolib` | nrc-owolib | norisk | `26.4.6335919-working+fabric.26.3` |
+| `nrc-voicechat` | nrc-voicechat | norisk | `26.4.6297484-working+fabric.26.3` |
+| `nrc-mini` | nrc-mini | norisk | `26.4.5916041-working+fabric.26.3` |
+| `nrc-standalone` | nrc-standalone | norisk | `26.4.5916041-working+fabric.26.3` |
+| `sodium` | Sodium | modrinth | `WpLMZKBh` |
 | `fabric-language-kotlin` | Fabric Language Kotlin | modrinth | `SKW1BTL3` |
 | `fabric-api` | Fabric API | modrinth | `LEklt8GT` |
 | `immediatelyfast` | ImmediatelyFast | modrinth | `3MP9UR23` |
-| `entityculling` | Entity Culling | modrinth | `X1g3VhTx` |
 | `ferrite-core` | FerriteCore | modrinth | `d5ddUdiB` |
 | `lithium` | Lithium | modrinth | `xS0Q8LSi` |
 | `cloth-config` | Cloth Config API | modrinth | `fg2uyxOW` |
-| `moreculling` | MoreCulling | modrinth | `t7vAlfgO` |
 | `simple-voice-chat` | Simple Voice Chat | modrinth | `OLnMVWXy` |
 | `modmenu` | Mod Menu | modrinth | `kyy7dbrZ` |
 | `3dskinlayers` | 3D Skin Layers | modrinth | `gjM2TO0L` |
 | `shulkerboxtooltip` | Shulker Box Tooltip | modrinth | `Cj9VEeGt` |
-| `waveycapes` | WaveyCapes | modrinth | `HzJI5xeL` |
+| `waveycapes` | WaveyCaps | modrinth | `HzJI5xeL` |
 | `appleskin` | AppleSkin | modrinth | `PHjDtQay` |
 
 Die Mods `nrc-mixin-bootstrap` und `optifine` gehoeren zwar zum Pack, gibt es aber nur fuer
 Minecraft 1.7.10 bis 1.12.2 - fuer 26.3 sind sie nicht relevant.
+
+Die frueheren Mods `entityculling` und `moreculling` hat NoRisk am 2026-12-14 aus dem
+**Produktionspack** genommen - sie stehen deshalb nicht mehr in der Allowlist. In den
+Sonderpacks `verity-nexus`, `verity-minigame`, `twitch-integration` und
+`nrc-nightly-cleanup` sind sie noch enthalten; fuer das offizielle Produktionspack zaehlen
+sie nicht. Wer sie in einer aelteren Instanz noch installiert hat, bekommt sie als
+Verletzung gemeldet.
+
+Die Mods `nrc-mini` und `nrc-standalone` gehoeren zu den Packs `noriskclient-mini`
+beziehungsweise `noriskclient-standalone`, die jeweils nur diese eine Mod installieren.
+Beide sind offizielle NoRisk-Mods und stehen deshalb in derselben Tabelle - sonst wuerde
+ein Spieler mit einem dieser Packs seine Mod als Verletzung gemeldet bekommen.
 
 Die IDs und Anzeigenamen sind die aus dem offiziellen Pack. Die Spalte `Build` ist die
 Version, die der offizielle Launcher fuer diese Minecraft-Version benutzt. Bei den Mods von
@@ -511,7 +559,7 @@ Modrinth ist das die Modrinth-Version-ID.
 **Die Spalte `Build` gehoert NICHT in das Feld `version` der Allowlist.** Sie ist die
 Build-ID des offiziellen Launchers, nicht die Version der Mod. Der Client vergleicht
 `version` mit der Version aus dem `fabric.mod.json` der installierten Mod - dort steht
-etwa `0.6.0+mc1.21.8`, nicht `bAZQdGpg`. Eine solche Angabe wuerde als Verletzung gelten
+etwa `0.6.0+mc1.21.8`, nicht `WpLMZKBh`. Eine solche Angabe wuerde als Verletzung gelten
 und die Mod loeschen. In der Allowlist gehoert darum entweder **keine** Version hinein
 (dann prueft der Client nichts) oder die Version, die wirklich aus dem JAR gelesen wurde.
 

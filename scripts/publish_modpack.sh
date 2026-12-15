@@ -45,7 +45,7 @@ else
 fi
 
 echo "== Uebernehme die Skripte aus dem Mod-Repo"
-for SCRIPT in check_prompt generate_allowlist; do
+for SCRIPT in check_prompt generate_allowlist test_generate_allowlist; do
     if [ -f "$MOD_REPO/scripts/$SCRIPT.py" ]; then
         cp "$MOD_REPO/scripts/$SCRIPT.py" "scripts/$SCRIPT.py"
         echo "   scripts/$SCRIPT.py"
