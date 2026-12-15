@@ -234,7 +234,8 @@ public final class ScConfig {
 		List<String> disabledNoriskFunctions,
 		List<BanEntry> bans,
 		List<ForcedConfig> forcedConfigFiles,
-		boolean allowlistLoaded
+		boolean allowlistLoaded,
+		boolean kickOnNotAllowedMod
 	) {
 		/**
 		 * The number of ticks between two checks of the installed artefacts.
@@ -259,6 +260,20 @@ public final class ScConfig {
 			}
 
 			return serverAddress + ":" + serverPort;
+		}
+
+		/**
+		 * Whether a player is removed from the server when the report of his client names a
+		 * mod of the player that is not allowed.
+		 *
+		 * <p>The client blocks such a mod itself. The server removes the player as well,
+		 * so that a client that lies about its mods does not get further than the first
+		 * report.</p>
+		 *
+		 * @return whether the player is removed
+		 */
+		public boolean kickOnNotAllowedMod() {
+			return kickOnNotAllowedMod;
 		}
 
 		public boolean isAllowedUsername(String username) {
@@ -299,7 +314,8 @@ public final class ScConfig {
 			List.of(), List.of(), List.of(), List.of(), List.of(),
 			true,
 			List.of(), List.of(), List.of(), List.of(),
-			false
+			false,
+			true
 	);
 
 	private ScConfig() {
@@ -375,7 +391,8 @@ public final class ScConfig {
 			functions(functions),
 			banEntries,
 			forcedConfigs(main),
-			allowlistLoaded
+			allowlistLoaded,
+			bool(allow, "kickOnNotAllowedMod", true)
 		);
 	}
 

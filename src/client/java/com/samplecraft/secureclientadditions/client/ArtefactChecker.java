@@ -10,6 +10,7 @@ import com.samplecraft.secureclientadditions.ArtefactOwnership;
 import com.samplecraft.secureclientadditions.ArtefactRules;
 import com.samplecraft.secureclientadditions.FileBlocking;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
+import com.samplecraft.secureclientadditions.config.AdminSettings;
 import com.samplecraft.secureclientadditions.config.ScConfig;
 import com.samplecraft.secureclientadditions.config.SelfUpdate;
 
@@ -116,6 +117,12 @@ public final class ArtefactChecker {
 		List<Violation> violations = new ArrayList<>();
 		List<String> allowed = new ArrayList<>();
 
+		// The block list of the mod pack can be switched off by the administrator of the
+		// client - for example to try out what the client does without it.
+		List<String> blocked = AdminSettings.get().applyBlocklist()
+				? config.blockedKeywords()
+				: List.of();
+
 		// An empty allow list means "nothing is configured yet". Nothing is removed in that
 		// case, otherwise a temporarily unreachable repository would delete every mod.
 		//
@@ -124,7 +131,7 @@ public final class ArtefactChecker {
 		// would not be able to play at all - and the check would not have found a cheat,
 		// it would have broken the game.
 		if (ArtefactRules.checksMods(config)) {
-			checkMods(config, ownership, violations, allowed);
+			checkMods(config, ownership, blocked, violations, allowed);
 		} else if (config.modCheckEnabled()) {
 			SecureClientAdditions.LOGGER.warn("The mod allow list is empty - no mod is checked");
 		}
@@ -136,7 +143,7 @@ public final class ArtefactChecker {
 		// cannot be reached must not take the shader of the player away.
 		if (config.resourcePackCheckEnabled()) {
 			if (ArtefactRules.checksResourcePacks(config)) {
-				checkArtefacts(config, ownership, config.allowedResourcePacks(),
+				checkArtefacts(config, ownership, blocked, config.allowedResourcePacks(),
 						InstalledArtefacts.resourcePacks(), violations, allowed);
 			} else {
 				SecureClientAdditions.LOGGER.warn("The allow list was not read - no resource pack is checked");
@@ -145,8 +152,8 @@ public final class ArtefactChecker {
 
 		if (config.shaderCheckEnabled()) {
 			if (ArtefactRules.checksShaders(config)) {
-				checkArtefacts(config, ownership, config.allowedShaders(), InstalledArtefacts.shaders(),
-						violations, allowed);
+				checkArtefacts(config, ownership, blocked, config.allowedShaders(),
+						InstalledArtefacts.shaders(), violations, allowed);
 			} else {
 				SecureClientAdditions.LOGGER.warn("The allow list was not read - no shader is checked");
 			}
@@ -157,15 +164,15 @@ public final class ArtefactChecker {
 		// case when the mod pack cannot be reached: the agent is the one threat that is
 		// found from the outside, so it is assumed to be there when nothing is known.
 		if (config.injectionCheckEnabled()) {
-			checkArtefacts(config, ownership, config.allowedAgents(), InstalledArtefacts.injections(),
-					violations, allowed);
+			checkArtefacts(config, ownership, blocked, config.allowedAgents(),
+					InstalledArtefacts.injections(), violations, allowed);
 		}
 
 		return new Result(List.copyOf(violations), List.copyOf(allowed));
 	}
 
 	private static void checkMods(ScConfig.Data config, ArtefactOwnership ownership,
-			List<Violation> violations, List<String> allowed) {
+			List<String> blockedKeywords, List<Violation> violations, List<String> allowed) {
 		for (InstalledArtefacts.Artefact artefact : InstalledArtefacts.mods()) {
 			if (isThisMod(artefact)) {
 				// The mod itself is never a violation. It updates itself from the mod pack,
@@ -177,8 +184,10 @@ public final class ArtefactChecker {
 
 			ScConfig.AllowedEntry entry = findEntry(config.allowedMods(), artefact);
 
-			ArtefactRules.Verdict verdict = ArtefactRules.check(config.blockedKeywords(), entry,
+			ArtefactRules.Verdict verdict = ArtefactRules.check(blockedKeywords, entry,
 					artefact.id(), artefact.name(), artefact.version(), artefact.sha256());
+
+			verdict = applyAdminRules(verdict, artefact.id());
 
 			if (verdict == ArtefactRules.Verdict.NOT_ALLOWED && isIgnored(config, artefact)) {
 				// The mod belongs to the game or to the loader and must not be touched.
@@ -247,6 +256,31 @@ public final class ArtefactChecker {
 		};
 	}
 
+	/**
+	 * The rules of the administrator of the client.
+	 *
+	 * <p>The administrator can let a single mod pass and can forbid a single mod by hand.
+	 * The rules only apply to the mods of the player: the files of the launcher stay
+	 * untouched.</p>
+	 *
+	 * @param verdict what the check found
+	 * @param id the id of the artefact
+	 * @return the verdict after the rules of the administrator
+	 */
+	private static ArtefactRules.Verdict applyAdminRules(ArtefactRules.Verdict verdict, String id) {
+		AdminSettings settings = AdminSettings.get();
+
+		if (settings.isBlockedByHand(id)) {
+			return ArtefactRules.Verdict.BLOCKED;
+		}
+
+		if (settings.isAllowedByHand(id) && verdict == ArtefactRules.Verdict.NOT_ALLOWED) {
+			return ArtefactRules.Verdict.ALLOWED;
+		}
+
+		return verdict;
+	}
+
 	/** Whether the artefact is this mod itself. */
 	private static boolean isThisMod(InstalledArtefacts.Artefact artefact) {
 		return SelfUpdate.namesThisMod(artefact.id(), artefact.name());
@@ -305,15 +339,17 @@ public final class ArtefactChecker {
 	}
 
 	private static void checkArtefacts(ScConfig.Data config, ArtefactOwnership ownership,
-			List<ScConfig.AllowedEntry> allowList, List<InstalledArtefacts.Artefact> artefacts,
-			List<Violation> violations, List<String> allowed) {
+			List<String> blockedKeywords, List<ScConfig.AllowedEntry> allowList,
+			List<InstalledArtefacts.Artefact> artefacts, List<Violation> violations, List<String> allowed) {
 		for (InstalledArtefacts.Artefact artefact : artefacts) {
 			ScConfig.AllowedEntry entry = findEntry(allowList, artefact);
 
 			// Die Entscheidung steht in ArtefactRules - sie kann ohne das Spiel geprueft
 			// werden. Hier wird nur festgehalten, was sie ergeben hat.
-			ArtefactRules.Verdict verdict = ArtefactRules.check(config.blockedKeywords(), entry,
+			ArtefactRules.Verdict verdict = ArtefactRules.check(blockedKeywords, entry,
 					artefact.id(), artefact.name(), artefact.version(), artefact.sha256());
+
+			verdict = applyAdminRules(verdict, artefact.id());
 
 			ArtefactOwner owner = ArtefactRules.ownerOf(entry, ownership.ownerOf(artefact.file()), false);
 			ArtefactAction action = actionFor(entry, verdict, owner);

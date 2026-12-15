@@ -46,6 +46,18 @@ public final class ScResetter {
 			return;
 		}
 
+		if (com.samplecraft.secureclientadditions.config.AdminSettings.get().dryRun()) {
+			// The administrator of the client wants to see what would happen - nothing is
+			// changed on the disk.
+			for (ArtefactChecker.Violation violation : result.violations()) {
+				SecureClientAdditions.LOGGER.warn("Testlauf - not allowed {}: {} (nichts wurde geaendert)",
+						violation.kind().label(), violation);
+			}
+
+			resetting.set(false);
+			return;
+		}
+
 		ModPackRepository repository = ScConfigService.get().repository();
 
 		ArtefactChecker.Blocking blocking = blockNotAllowed(result.violations());

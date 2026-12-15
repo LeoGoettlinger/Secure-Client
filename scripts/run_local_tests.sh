@@ -75,6 +75,7 @@ src/client/java/com/samplecraft/secureclientadditions/client/ScSelfUpdate.java"
 
 if ! compile "$OUT" "$STUBS/out" \
 	$(find src/main/java/com/samplecraft/secureclientadditions/config -name '*.java') \
+	$(find src/main/java/com/samplecraft/secureclientadditions/net -name '*.java') \
 	src/main/java/com/samplecraft/secureclientadditions/ArtefactRules.java \
 	src/main/java/com/samplecraft/secureclientadditions/ArtefactOwner.java \
 	src/main/java/com/samplecraft/secureclientadditions/ArtefactAction.java \
@@ -93,6 +94,7 @@ echo "Uebersetze die Tests ..."
 
 if ! compile "$TOUT" "$STUBS/out:$OUT" \
 	$(find src/test/java/com/samplecraft/secureclientadditions/config -name '*.java') \
+	$(find src/test/java/com/samplecraft/secureclientadditions/net -name '*.java') \
 	$(find src/test/java/com/samplecraft/secureclientadditions/client -name '*.java') \
 	src/test/java/com/samplecraft/secureclientadditions/ArtefactRulesTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/ArtefactOwnershipTest.java \
@@ -116,6 +118,7 @@ echo "Fuehre die Tests aus ..."
 	com.samplecraft.secureclientadditions.config.SelfUpdatePlanTest \
 	com.samplecraft.secureclientadditions.config.NoRiskModulesTest \
 	com.samplecraft.secureclientadditions.config.ScModPackTest \
+	com.samplecraft.secureclientadditions.net.ModReportProofTest \
 	com.samplecraft.secureclientadditions.config.ConfigPathsTest \
 	com.samplecraft.secureclientadditions.client.ArtefactCheckerTest \
 	com.samplecraft.secureclientadditions.client.ScResetterTest \

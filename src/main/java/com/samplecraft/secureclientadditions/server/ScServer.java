@@ -6,12 +6,24 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import com.samplecraft.secureclientadditions.ArtefactRules;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.NoRiskModules;
 import com.samplecraft.secureclientadditions.config.ScConfig;
 import com.samplecraft.secureclientadditions.config.ScConfigService;
+import com.samplecraft.secureclientadditions.net.AdminActionPayload;
 import com.samplecraft.secureclientadditions.net.BanPayload;
+import com.samplecraft.secureclientadditions.net.ChallengePayload;
+import com.samplecraft.secureclientadditions.net.CloseGamePayload;
 import com.samplecraft.secureclientadditions.net.HelloPayload;
+import com.samplecraft.secureclientadditions.net.InfoPayload;
+import com.samplecraft.secureclientadditions.net.ModReportPayload;
+import com.samplecraft.secureclientadditions.net.ModReportProof;
 import com.samplecraft.secureclientadditions.net.NoRiskPayload;
 
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -33,6 +45,9 @@ import net.minecraft.server.level.ServerPlayer;
  */
 public final class ScServer {
 	private static final Map<UUID, PlayerState> PLAYERS = new ConcurrentHashMap<>();
+
+	/** The players that are online - the admin menu works with them. */
+	private static final Map<UUID, ServerPlayer> ONLINE = new ConcurrentHashMap<>();
 	private static final long CONFIG_WAIT_TICKS = 20L * 30L;
 
 	private static boolean configResolved;
@@ -51,6 +66,9 @@ public final class ScServer {
 		private volatile String modVersion = "";
 		private volatile String clientVersion = "";
 		private volatile String clientState = "";
+		private volatile String reportStatus = "";
+		private volatile String nonce = "";
+		private volatile long reportAt;
 
 		PlayerState(UUID uuid, String name, long joinTime) {
 			this.uuid = uuid;
@@ -89,6 +107,21 @@ public final class ScServer {
 		public String clientState() {
 			return clientState;
 		}
+
+		/** The status of the last report of the client. */
+		public String reportStatus() {
+			return reportStatus;
+		}
+
+		/** The random number the server sent to the client. */
+		public String nonce() {
+			return nonce;
+		}
+
+		/** When the last report arrived. */
+		public long reportAt() {
+			return reportAt;
+		}
 	}
 
 	public static void register() {
@@ -106,12 +139,40 @@ public final class ScServer {
 					state.name, payload.modVersion(), payload.clientVersion());
 		});
 
+		ServerPlayNetworking.registerGlobalReceiver(ChallengePayload.TYPE, (payload, context) -> {
+			// The client answers the challenge with its report. The number is kept, so
+			// that the report can be checked.
+			ServerPlayer player = context.player();
+			PlayerState state = PLAYERS.computeIfAbsent(player.getUUID(),
+					id -> new PlayerState(id, nameOf(player), System.currentTimeMillis()));
+
+			state.nonce = payload.nonce();
+		});
+
+		ServerPlayNetworking.registerGlobalReceiver(ModReportPayload.TYPE, (payload, context) -> {
+			handleReport(context.player(), payload);
+		});
+
+		ServerPlayNetworking.registerGlobalReceiver(AdminActionPayload.TYPE, (payload, context) -> {
+			handleAdminAction(context.player(), payload);
+		});
+
 		ServerPlayConnectionEvents.JOIN.register((listener, sender, server) -> {
 			ServerPlayer player = listener.getPlayer();
 
 			if (player != null) {
-				PLAYERS.put(player.getUUID(), new PlayerState(player.getUUID(), nameOf(player),
-						System.currentTimeMillis()));
+				PlayerState state = new PlayerState(player.getUUID(), nameOf(player),
+						System.currentTimeMillis());
+
+				PLAYERS.put(player.getUUID(), state);
+				ONLINE.put(player.getUUID(), player);
+
+				// The challenge of the server: the client answers it with the report
+				// about its own installation and with the proof that belongs to it.
+				if (ServerPlayNetworking.canSend(player, ChallengePayload.TYPE)) {
+					state.nonce = java.util.UUID.randomUUID().toString();
+					ServerPlayNetworking.send(player, new ChallengePayload(state.nonce));
+				}
 			}
 		});
 
@@ -120,6 +181,7 @@ public final class ScServer {
 
 			if (player != null) {
 				PLAYERS.remove(player.getUUID());
+				ONLINE.remove(player.getUUID());
 			}
 		});
 
@@ -281,6 +343,348 @@ public final class ScServer {
 
 		ServerPlayNetworking.send(player, new BanPayload(mode, reason, duration, permanent));
 		return true;
+	}
+
+
+	/**
+	 * Reads the report of the client and checks the mods that are really loaded.
+	 *
+	 * <p>The report is only accepted when the proof fits: the proof is the hash of the
+	 * random number of this connection and the list of the mods. A report that was
+	 * recorded for another connection is therefore worthless.</p>
+	 *
+	 * <p>The mods of the player are compared with the allow list of the mod pack. A mod
+	 * of the player that is not allowed is a violation - the player is removed from the
+	 * server.</p>
+	 *
+	 * @param player the player that sent the report
+	 * @param payload the report
+	 */
+	private static void handleReport(ServerPlayer player, ModReportPayload payload) {
+		PlayerState state = PLAYERS.computeIfAbsent(player.getUUID(),
+				id -> new PlayerState(id, nameOf(player), System.currentTimeMillis()));
+
+		JsonObject report = parse(payload.json());
+
+		if (report == null) {
+			SecureClientAdditions.LOGGER.warn("The report of {} could not be read", state.name);
+			return;
+		}
+
+		String nonce = string(report, "nonce");
+		String proof = string(report, "proof");
+		String status = string(report, "status");
+		List<ModReportPayload.ModInfo> mods = mods(report);
+
+		if (!ModReportProof.matches(nonce, mods, proof)) {
+			// The proof does not fit - the report was made up or belongs to another
+			// connection. It is not used.
+			SecureClientAdditions.LOGGER.warn("The report of {} was not accepted - the proof does not fit",
+					state.name);
+			return;
+		}
+
+		if (!nonce.equals(state.nonce)) {
+			SecureClientAdditions.LOGGER.warn("The report of {} does not answer the challenge of this connection",
+					state.name);
+			return;
+		}
+
+		state.reportStatus = status;
+		state.reportAt = System.currentTimeMillis();
+		state.modInstalled = true;
+
+		String modVersion = string(report, "modVersion");
+		String clientVersion = string(report, "clientVersion");
+
+		if (!modVersion.isBlank()) {
+			state.modVersion = modVersion;
+		}
+
+		if (!clientVersion.isBlank()) {
+			state.clientVersion = clientVersion;
+		}
+
+		SecureClientAdditions.LOGGER.info("The report of {} arrived ({} mods, status {})",
+				state.name, mods.size(), status);
+
+		checkReportedMods(player, state, mods);
+	}
+
+	/**
+	 * Compares the reported mods with the allow list of the mod pack.
+	 *
+	 * <p>Only the mods of the player are compared: the files of the launcher are the
+	 * business of the launcher and may be updated at any time.</p>
+	 *
+	 * @param player the player that sent the report
+	 * @param state the state of the player
+	 * @param mods the mods that are loaded
+	 */
+	private static void checkReportedMods(ServerPlayer player, PlayerState state,
+			List<ModReportPayload.ModInfo> mods) {
+		ScConfig.Data config = ScConfigService.get().config();
+
+		if (!config.allowlistLoaded()) {
+			// Without the allow list nothing is checked - a repository that cannot be
+			// reached must not throw players out of the server.
+			return;
+		}
+
+		if (config.isAllowedUsername(state.name)) {
+			// The administrators are not checked.
+			return;
+		}
+
+		for (ModReportPayload.ModInfo mod : mods) {
+			if (!"PLAYER".equals(mod.owner())) {
+				continue;
+			}
+
+			boolean allowed = ArtefactRules.findEntry(config.allowedMods(), mod.id(), mod.name(), "") != null;
+			boolean blocked = ArtefactRules.isBlocked(config.blockedKeywords(), mod.id(), mod.name());
+
+			if (allowed && !blocked) {
+				continue;
+			}
+
+			SecureClientAdditions.LOGGER.warn("{} has the not allowed mod {} in the game", state.name,
+					mod.name() == null || mod.name().isBlank() ? mod.id() : mod.name());
+
+			if (config.kickOnNotAllowedMod()) {
+				player.connection.disconnect(Component.literal(
+						"Secure Client: Die Mod \"" + (mod.name() == null ? mod.id() : mod.name())
+								+ "\" ist auf diesem Server nicht erlaubt. Sie wurde gesperrt und das Spiel "
+								+ "startet neu - bitte verbinde dich danach erneut."));
+
+				PLAYERS.remove(player.getUUID());
+			}
+
+			return;
+		}
+	}
+
+	/**
+	 * Carries out a request of an administrator.
+	 *
+	 * <p>Only a player who is on the list of the administrators may send such a request,
+	 * and only for another player. The check happens here, on the server - a client that
+	 * fakes the request has no effect.</p>
+	 *
+	 * @param player the player that sent the request
+	 * @param payload the request
+	 */
+	private static void handleAdminAction(ServerPlayer player, AdminActionPayload payload) {
+		ScConfig.Data config = ScConfigService.get().config();
+		String name = player.getGameProfile().name();
+
+		if (!config.isAllowedUsername(name)) {
+			SecureClientAdditions.LOGGER.warn("{} tried to use the admin menu - but is not an administrator",
+					name);
+			return;
+		}
+
+		AdminActionPayload.Action action = AdminActionPayload.Action.of(payload.action());
+
+		if (action == null) {
+			return;
+		}
+
+		String targetName = payload.target() == null ? "" : payload.target().trim();
+
+		if (targetName.isEmpty()) {
+			player.sendMessage(Component.literal("Es muss ein Spieler angegeben werden."));
+			return;
+		}
+
+		ServerPlayer target = findPlayer(targetName);
+
+		if (target == null) {
+			player.sendMessage(Component.literal("Der Spieler \"" + targetName + "\" ist nicht online."));
+			return;
+		}
+
+		switch (action) {
+			case CLOSE -> {
+				if (closePlayer(target)) {
+					player.sendMessage(Component.literal("Das Spiel von " + targetName + " wird geschlossen."));
+				} else {
+					player.sendMessage(Component.literal(targetName
+							+ " hat die Secure Client Additions Mod nicht installiert - das Spiel kann nicht "
+							+ "geschlossen werden."));
+				}
+			}
+			case DEACTIVATE -> {
+				if (deactivate(target, "deactivated", "Vom Administrator deaktiviert", "permanent", true)) {
+					player.sendMessage(Component.literal("Das ModPack wurde fuer " + targetName + " deaktiviert."));
+				} else {
+					player.sendMessage(Component.literal(targetName
+							+ " hat die Secure Client Additions Mod nicht installiert - der Spieler kann nicht "
+							+ "deaktiviert werden."));
+				}
+			}
+			case LIST -> {
+				StringBuilder names = new StringBuilder();
+
+				for (String online : onlinePlayers()) {
+					names.append(online).append('\n');
+				}
+
+				if (ServerPlayNetworking.canSend(player, InfoPayload.TYPE)) {
+					ServerPlayNetworking.send(player, new InfoPayload("Secure Client", names.toString()));
+				}
+			}
+			case INFO -> {
+				String message = infoOf(target);
+
+				if (ServerPlayNetworking.canSend(target, InfoPayload.TYPE)) {
+					ServerPlayNetworking.send(target, new InfoPayload("Secure Client", message));
+				}
+
+				player.sendMessage(Component.literal(message));
+			}
+			default -> {
+			}
+		}
+	}
+
+	/**
+	 * Closes the game of a player.
+	 *
+	 * @param player the player whose game is closed
+	 * @return whether the player could be reached
+	 */
+	public static boolean closePlayer(ServerPlayer player) {
+		if (!ServerPlayNetworking.canSend(player, CloseGamePayload.TYPE)) {
+			return false;
+		}
+
+		ServerPlayNetworking.send(player, new CloseGamePayload("Das Spiel wird auf Befehl des Servers geschlossen."));
+		return true;
+	}
+
+
+	/**
+	 * The information about the installation of a player.
+	 *
+	 * <p>The text is shown in the chat of the server and on the screen of the player - the
+	 * admin menu of the client asks for it.</p>
+	 *
+	 * @param player the player
+	 * @return the information
+	 */
+	public static String infoOf(ServerPlayer player) {
+		String name = player.getGameProfile().name();
+		Optional<PlayerState> state = state(player.getUUID());
+
+		boolean installed = state.map(PlayerState::modInstalled).orElse(false);
+		String modVersion = state.map(PlayerState::modVersion).orElse("-");
+		String clientVersion = state.map(PlayerState::clientVersion).orElse("-");
+		String clientState = state.map(PlayerState::clientState).orElse("-");
+		String reportStatus = state.map(PlayerState::reportStatus).orElse("-");
+
+		boolean exempt = ScConfigService.get().config().isAllowedUsername(name);
+
+		return "=== Secure Client ==="
+				+ "\nSpieler: " + name
+				+ "\nUUID: " + player.getUUID()
+				+ "\nSecure Client installiert: " + (installed ? "Ja" : "Nein")
+				+ "\nMod Version: " + modVersion
+				+ "\nClient Version: " + clientVersion
+				+ "\nClient Status: " + clientState
+				+ "\nLetzter Report: " + reportStatus
+				+ "\nAusgenommen von Pruefungen: " + (exempt ? "Ja" : "Nein")
+				+ "\nOnline Spieler: " + PLAYERS.size()
+				+ "\nMod Version (Server): " + SecureClientAdditions.version();
+	}
+
+	/** The player with the given name, if he is online. */
+	private static ServerPlayer findPlayer(String name) {
+		if (name == null || name.isBlank()) {
+			return null;
+		}
+
+		for (ServerPlayer player : ONLINE.values()) {
+			if (player.getGameProfile().name().equalsIgnoreCase(name.trim())) {
+				return player;
+			}
+		}
+
+		return null;
+	}
+
+	/** The names of the players that are online. */
+	public static List<String> onlinePlayers() {
+		List<String> names = new java.util.ArrayList<>();
+
+		for (ServerPlayer player : ONLINE.values()) {
+			names.add(player.getGameProfile().name());
+		}
+
+		java.util.Collections.sort(names);
+		return List.copyOf(names);
+	}
+
+	/** Reads the report of the client. */
+	private static JsonObject parse(String json) {
+		try {
+			JsonElement element = JsonParser.parseString(json);
+
+			return element instanceof JsonObject object ? object : null;
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	/** Reads a text out of the report. */
+	private static String string(JsonObject object, String key) {
+		JsonElement element = object.get(key);
+
+		if (element == null) {
+			return "";
+		}
+
+		try {
+			String value = element.getAsString();
+			return value == null ? "" : value;
+		} catch (Exception e) {
+			return "";
+		}
+	}
+
+	/** Reads the list of the mods out of the report. */
+	private static List<ModReportPayload.ModInfo> mods(JsonObject report) {
+		List<ModReportPayload.ModInfo> mods = new java.util.ArrayList<>();
+		JsonElement element = report.get("mods");
+
+		if (element == null) {
+			return mods;
+		}
+
+		JsonArray array;
+
+		try {
+			array = element.getAsJsonArray();
+		} catch (Exception e) {
+			return mods;
+		}
+
+		if (array == null) {
+			return mods;
+		}
+
+		for (int i = 0; i < array.size(); i++) {
+			JsonElement entry = array.get(i);
+
+			if (!(entry instanceof JsonObject object)) {
+				continue;
+			}
+
+			mods.add(new ModReportPayload.ModInfo(string(object, "id"), string(object, "name"),
+					string(object, "version"), string(object, "sha256"), string(object, "owner")));
+		}
+
+		return mods;
 	}
 
 	public static Optional<PlayerState> state(UUID uuid) {
