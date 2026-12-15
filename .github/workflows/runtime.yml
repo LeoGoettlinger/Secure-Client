@@ -696,7 +696,7 @@ jobs:
           # wird von GitHub verworfen - deshalb steht hinter jedem Wert noch ein Text,
           # damit die Zeile nicht leer bleibt.
           echo "::error title=Mods-Ordner::$(ls run/mods 2>&1 | tr '\n' ' ' | cut -c1-200) (leer, wenn die Mod entfernt wurde)"
-          echo "::error title=Sperrung::$(grep -E 'Blocked not allowed|is locked|could not be blocked|reset to the allowed state|A reset is already' client.log | tr '\n' ' | ' | cut -c1-700) (keine Zeile, wenn nichts gesperrt wurde)"
+          echo "::error title=Sperrung::$(grep -E 'Blocked not allowed|is locked|could not be blocked|set to the allowed state|A reset is already' client.log | tr '\n' ' | ' | cut -c1-700) (keine Zeile, wenn nichts gesperrt wurde)"
           echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log | tr '\n' ' | ' | cut -c1-700) (keine Zeile, wenn nichts gemeldet wurde)"
           echo "::error title=Loader::$(grep -iE 'loading [0-9]+ mods' client.log | tr '\n' ' | ' | cut -c1-400) (der Loader listet die geladenen Mods beim Start)"
           echo "::error title=Ende des Logs::$(tail -3 client.log | tr '\n' ' | ' | cut -c1-600)"
@@ -1166,9 +1166,9 @@ jobs:
           # Mod in einem NoRisk-Profil nie selbst aktualisieren: sie darf sich nur
           # ersetzen, wenn ihre eigene Datei in dem Ordner liegt, aus dem der Loader
           # seine Mods liest.
-          if grep -q "does not lie in the mods folder .*/run/mods" client.log; then
+          if grep -q "The mod is not a file that the loader reads" client.log; then
             echo "::error title=NoRisk-Layout::Das Selbst-Update benutzt den Ordner des Spiels statt den des Launchers"
-            grep -E "does not lie in the mods folder|not updated" client.log | head -5
+            grep -E "The mod is not a file that the loader reads|not updated" client.log | head -5
             exit 1
           fi
 
