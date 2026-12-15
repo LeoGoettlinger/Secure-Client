@@ -16,6 +16,32 @@ Spezifikation haben.
 
 ---
 
+## 0. Der Auftrag in einem Satz
+
+**Wende den Patch `docs/sc-modpack.patch` aus dem Secure-Client-Repo an.** Er enthält den
+**fertigen** Stand: die Allowlist mit dem Besitzer einer Datei, die Administratoren in
+`admins.json`, die Positivlisten, das Selbst-Update auf v1.1.6 und ein README, das nichts
+Falsches mehr verspricht. Er wurde gegen einen frischen Klon von `main` geprüft — er
+lässt sich sauber anwenden, und der Checker mit `--strict` sowie die Regressionstests des
+Generators melden danach **`Fehler: 0`**.
+
+```bash
+git clone https://github.com/LeoGoettlinger/SC-ModPack.git
+cd SC-ModPack
+git apply /pfad/zu/Secure-Client/docs/sc-modpack.patch
+git add -A
+git commit -m "Traegt den Besitz einer Datei ein und stellt auf v1.1.6 um"
+git push origin main
+```
+
+Die Abschnitte unten erklären **warum** — damit du das Ergebnis prüfen kannst, statt es
+blind zu übernehmen. Wenn du den Generator mit Netz laufen lässt, um die Hashes der
+NoRisk-Mods zu holen (Abschnitt 7), dann **hinterher** noch einmal
+`python3 scripts/check_prompt.py secure-client --strict` laufen lassen: es muss
+`Fehler: 0` bleiben.
+
+---
+
 ## 1. Worum es geht
 
 Das ModPack-Repo ist die **Konfiguration** des Secure Client Additions. Es ist kein

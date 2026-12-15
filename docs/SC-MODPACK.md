@@ -10,10 +10,10 @@ Das Verzeichnis `secure-client/` liegt also **nicht** in diesem Repo, sondern in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack). Der Server liest dieselben Dateien
 und hat keine eigene Konfiguration.
 
-## Der Stand liegt auf `main`
+## Der Stand liegt auf `main` — aber noch nicht der von v1.1.6
 
-Der Inhalt ist über **PR #6** in `main` des SC-ModPack-Repos gelandet (Merge-Commit
-`03e693d`). Die Mod liest von `main` und findet dort alles, was sie braucht:
+Der Stand von **PR #6** liegt auf `main` des SC-ModPack-Repos (Merge-Commit `03e693d`).
+Die Mod liest von `main` und findet dort alles, was sie braucht:
 
 | Datei | Stand |
 |---|---|
@@ -21,11 +21,29 @@ Der Inhalt ist über **PR #6** in `main` des SC-ModPack-Repos gelandet (Merge-Co
 | `secure-client/allowlist.json` | 25 Mods des offiziellen Packs `norisk-prod` (26.3/Fabric), alle mit `url` |
 | `secure-client/main.json` | `server.address = play.samplecraft.net`, Port `25565` |
 | `secure-client/allowed-usernames.json` | `Sample_Craft` - Ausnahme von allen Prüfungen |
-| `secure-client/admins.json` | die Administratoren des Servers, mit ihrer UUID |
 | `secure-client/disabled-norisk-functions.json` | leer - die Module werden serverseitig abgeschaltet |
 | `secure-client/files/` | leer - das offizielle Pack besteht nur aus Mods |
 
 `python3 scripts/check_prompt.py secure-client --strict` meldet dort **`Fehler: 0`**.
+
+**Der Stand von v1.1.6 liegt noch nicht dort.** Er steckt im Patch
+`docs/sc-modpack.patch` dieses Repos: der Besitz einer Datei (`owner`), das Sperren
+statt dem Löschen, die Administratoren in `admins.json`, die Positivlisten für die
+Shader und die Resource Packs, das Selbst-Update auf v1.1.6 und ein README, das nichts
+Falsches mehr verspricht. Der Patch wurde gegen einen frischen Klon von `main`
+geprüft: er lässt sich sauber anwenden, und der Checker mit `--strict` sowie die
+Regressionstests des Generators melden dort **`Fehler: 0`**.
+
+Anwenden braucht Schreibrechte auf dem SC-ModPack-Repo:
+
+```bash
+git clone https://github.com/LeoGoettlinger/SC-ModPack.git
+cd SC-ModPack
+git apply /pfad/zu/Secure-Client/docs/sc-modpack.patch
+git add -A
+git commit -m "Traegt den Besitz einer Datei ein und stellt auf v1.1.6 um"
+git push origin main
+```
 
 Für ein späteres Update reicht das Skript in diesem Repo:
 
@@ -33,18 +51,7 @@ Für ein späteres Update reicht das Skript in diesem Repo:
 bash scripts/publish_modpack.sh
 ```
 
-Es holt den Stand vom Branch, prüft ihn und schiebt ihn nach `main`. Wer den Inhalt lieber
-selbst erzeugt, kann stattdessen den Patch verwenden. Er enthält denselben Stand und wurde
-gegen `main` (Commit `15b1404`) geprüft:
-
-```bash
-git clone https://github.com/LeoGoettlinger/SC-ModPack.git
-cd SC-ModPack
-git apply /pfad/zu/Secure-Client/docs/sc-modpack.patch
-git add -A
-git commit -m "Add the Secure Client Additions configuration format"
-git push origin main
-```
+Es holt den Stand vom Branch, prüft ihn und schiebt ihn nach `main`.
 
 Derselbe Patch steht auch als
 [Issue #5](https://github.com/LeoGoettlinger/SC-ModPack/issues/5) im SC-ModPack-Repo und kann
@@ -56,8 +63,8 @@ https://raw.githubusercontent.com/LeoGoettlinger/Secure-Client/main/docs/sc-modp
 
 ## Der offene Punkt: die SHA-256 fehlen
 
-Die 25 Einträge der Allowlist tragen ihre **Adresse**, aber keinen `sha256` und keine
-`version`. Grund: `maven.norisk.gg` und `api.modrinth.com` waren beim Erzeugen gesperrt, die
+Die 25 Einträge der Allowlist (ohne die Mod selbst) tragen ihre **Adresse**, aber keinen
+`sha256` und keine `version`. Grund: `maven.norisk.gg` und `api.modrinth.com` waren beim Erzeugen gesperrt, die
 JARs konnten also nicht geholt werden.
 
 Was das bedeutet:
