@@ -119,6 +119,9 @@ echo "Fuehre die Tests aus ..."
 	com.samplecraft.secureclientadditions.config.NoRiskModulesTest \
 	com.samplecraft.secureclientadditions.config.ScModPackTest \
 	com.samplecraft.secureclientadditions.net.ModReportProofTest \
+	com.samplecraft.secureclientadditions.net.ChallengeLedgerTest \
+	com.samplecraft.secureclientadditions.net.ServerReportAuditTest \
+	com.samplecraft.secureclientadditions.config.ServerAdminsTest \
 	com.samplecraft.secureclientadditions.config.ConfigPathsTest \
 	com.samplecraft.secureclientadditions.client.ArtefactCheckerTest \
 	com.samplecraft.secureclientadditions.client.ScResetterTest \

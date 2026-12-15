@@ -68,8 +68,9 @@ public final class ScConfigService {
 			String usernames = repository.fetchText(ModPackRepository.ALLOWED_USERNAMES_FILE).orElse(null);
 			String functions = repository.fetchText(ModPackRepository.DISABLED_FUNCTIONS_FILE).orElse(null);
 			String bans = repository.fetchText(ModPackRepository.BANS_FILE).orElse(null);
+			String admins = repository.fetchText(ModPackRepository.ADMINS_FILE).orElse(null);
 
-			ScConfig.Data merged = ScConfig.merge(main, allowlist, usernames, functions, bans);
+			ScConfig.Data merged = ScConfig.merge(main, allowlist, usernames, functions, bans, admins);
 			this.config = merged;
 			this.lastFetch = System.currentTimeMillis();
 
@@ -106,6 +107,7 @@ public final class ScConfigService {
 
 		SecureClientAdditions.LOGGER.info("Configuration source: {}", repository.baseUrl());
 		SecureClientAdditions.LOGGER.info("Allowed usernames: {}", data.allowedUsernames().size());
+		SecureClientAdditions.LOGGER.info("Administrators of the server: {}", data.admins().size());
 		SecureClientAdditions.LOGGER.info("Allowed mods: {}, resource packs: {}, shaders: {}",
 				data.allowedMods().size(), data.allowedResourcePacks().size(), data.allowedShaders().size());
 

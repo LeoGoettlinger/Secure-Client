@@ -17,7 +17,9 @@ import com.samplecraft.secureclientadditions.config.NoRiskModules;
 import com.samplecraft.secureclientadditions.config.ScConfig;
 import com.samplecraft.secureclientadditions.config.ScConfigService;
 import com.samplecraft.secureclientadditions.net.AdminActionPayload;
+import com.samplecraft.secureclientadditions.net.AdminReplyPayload;
 import com.samplecraft.secureclientadditions.net.BanPayload;
+import com.samplecraft.secureclientadditions.net.ChallengeLedger;
 import com.samplecraft.secureclientadditions.net.ChallengePayload;
 import com.samplecraft.secureclientadditions.net.CloseGamePayload;
 import com.samplecraft.secureclientadditions.net.HelloPayload;
@@ -25,6 +27,7 @@ import com.samplecraft.secureclientadditions.net.InfoPayload;
 import com.samplecraft.secureclientadditions.net.ModReportPayload;
 import com.samplecraft.secureclientadditions.net.ModReportProof;
 import com.samplecraft.secureclientadditions.net.NoRiskPayload;
+import com.samplecraft.secureclientadditions.net.ServerReportAudit;
 
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -48,6 +51,13 @@ public final class ScServer {
 
 	/** The players that are online - the admin menu works with them. */
 	private static final Map<UUID, ServerPlayer> ONLINE = new ConcurrentHashMap<>();
+
+	/** The random numbers of the challenges - one ledger per player. */
+	private static final Map<UUID, ChallengeLedger> LEDGERS = new ConcurrentHashMap<>();
+
+	/** The audit of the server about the reports of the clients. */
+	private static final ServerReportAudit AUDIT = new ServerReportAudit();
+
 	private static final long CONFIG_WAIT_TICKS = 20L * 30L;
 
 	private static boolean configResolved;
@@ -67,7 +77,7 @@ public final class ScServer {
 		private volatile String clientVersion = "";
 		private volatile String clientState = "";
 		private volatile String reportStatus = "";
-		private volatile String nonce = "";
+		private volatile String reportDetail = "";
 		private volatile long reportAt;
 
 		PlayerState(UUID uuid, String name, long joinTime) {
@@ -113,9 +123,9 @@ public final class ScServer {
 			return reportStatus;
 		}
 
-		/** The random number the server sent to the client. */
-		public String nonce() {
-			return nonce;
+		/** What the audit found in the last report of the client. */
+		public String reportDetail() {
+			return reportDetail;
 		}
 
 		/** When the last report arrived. */
@@ -146,7 +156,11 @@ public final class ScServer {
 			PlayerState state = PLAYERS.computeIfAbsent(player.getUUID(),
 					id -> new PlayerState(id, nameOf(player), System.currentTimeMillis()));
 
-			state.nonce = payload.nonce();
+			// The challenge of the client is not the challenge of the server: the server
+			// asks with its own random number. The number of the client is only kept for
+			// the log.
+			SecureClientAdditions.LOGGER.info("{} answered the challenge of the server with {}",
+					state.name, payload.nonce());
 		});
 
 		ServerPlayNetworking.registerGlobalReceiver(ModReportPayload.TYPE, (payload, context) -> {
@@ -169,9 +183,11 @@ public final class ScServer {
 
 				// The challenge of the server: the client answers it with the report
 				// about its own installation and with the proof that belongs to it.
+				// The number is used once and is rotated after every report, so that a
+				// recorded report cannot be sent a second time.
 				if (ServerPlayNetworking.canSend(player, ChallengePayload.TYPE)) {
-					state.nonce = java.util.UUID.randomUUID().toString();
-					ServerPlayNetworking.send(player, new ChallengePayload(state.nonce));
+					ChallengeLedger ledger = ledgerOf(player.getUUID());
+					ServerPlayNetworking.send(player, new ChallengePayload(ledger.issue()));
 				}
 			}
 		});
@@ -182,6 +198,8 @@ public final class ScServer {
 			if (player != null) {
 				PLAYERS.remove(player.getUUID());
 				ONLINE.remove(player.getUUID());
+				LEDGERS.remove(player.getUUID());
+				AUDIT.forget(player.getUUID().toString());
 			}
 		});
 
@@ -353,6 +371,11 @@ public final class ScServer {
 	 * random number of this connection and the list of the mods. A report that was
 	 * recorded for another connection is therefore worthless.</p>
 	 *
+	 * <p>The random number is used <em>once</em>. A report that carries a number that was
+	 * already spent is a replay and is rejected. After a report was accepted the server
+	 * asks again with a new number, so that the client has to prove again that it is
+	 * there now.</p>
+	 *
 	 * <p>The mods of the player are compared with the allow list of the mod pack. A mod
 	 * of the player that is not allowed is a violation - the player is removed from the
 	 * server.</p>
@@ -381,12 +404,18 @@ public final class ScServer {
 			// connection. It is not used.
 			SecureClientAdditions.LOGGER.warn("The report of {} was not accepted - the proof does not fit",
 					state.name);
+			state.reportStatus = "proof-unfit";
 			return;
 		}
 
-		if (!nonce.equals(state.nonce)) {
-			SecureClientAdditions.LOGGER.warn("The report of {} does not answer the challenge of this connection",
-					state.name);
+		ChallengeLedger ledger = ledgerOf(player.getUUID());
+
+		if (!ledger.consume(nonce)) {
+			// The number was spent already or it is not the number that is expected.
+			// A report that was recorded and sent again ends up here.
+			SecureClientAdditions.LOGGER.warn("The report of {} was not accepted - the number is {}",
+					state.name, ledger.isSpent(nonce) ? "already spent" : "not the expected one");
+			state.reportStatus = "replay";
 			return;
 		}
 
@@ -408,7 +437,51 @@ public final class ScServer {
 		SecureClientAdditions.LOGGER.info("The report of {} arrived ({} mods, status {})",
 				state.name, mods.size(), status);
 
+		// The audit compares the report with the allow list and watches the behaviour
+		// of the player over the time.
+		ScConfig.Data config = ScConfigService.get().config();
+		ServerReportAudit.Result audit = AUDIT.check(player.getUUID().toString(), mods,
+				config.allowedMods(), config.blockedKeywords(), config.allowlistLoaded());
+
+		state.reportDetail = audit.detail();
+
+		if (audit.verdict() == ServerReportAudit.Verdict.REJECTED) {
+			SecureClientAdditions.LOGGER.warn("The report of {} was rejected - {}", state.name, audit.detail());
+			state.reportStatus = "rejected";
+		} else if (audit.verdict() == ServerReportAudit.Verdict.VIOLATION) {
+			SecureClientAdditions.LOGGER.warn("The report of {} names something that is not allowed - {}",
+					state.name, audit.detail());
+			state.reportStatus = "violation";
+		}
+
 		checkReportedMods(player, state, mods);
+
+		// The number is rotated: the client has to prove again that it is there now.
+		rotateChallenge(player);
+	}
+
+	/**
+	 * Asks the client for a new report with a new random number.
+	 *
+	 * @param player the player that shall report again
+	 */
+	private static void rotateChallenge(ServerPlayer player) {
+		if (player == null || !ServerPlayNetworking.canSend(player, ChallengePayload.TYPE)) {
+			return;
+		}
+
+		ChallengeLedger ledger = ledgerOf(player.getUUID());
+		ServerPlayNetworking.send(player, new ChallengePayload(ledger.issue()));
+	}
+
+	/**
+	 * The ledger with the random numbers of a player.
+	 *
+	 * @param uuid the UUID of the player
+	 * @return the ledger
+	 */
+	private static ChallengeLedger ledgerOf(UUID uuid) {
+		return LEDGERS.computeIfAbsent(uuid, id -> new ChallengeLedger());
 	}
 
 	/**
@@ -431,7 +504,7 @@ public final class ScServer {
 			return;
 		}
 
-		if (config.isAllowedUsername(state.name)) {
+		if (config.isAllowedUsername(state.name) || isAdministrator(config, player)) {
 			// The administrators are not checked.
 			return;
 		}
@@ -471,6 +544,12 @@ public final class ScServer {
 	 * and only for another player. The check happens here, on the server - a client that
 	 * fakes the request has no effect.</p>
 	 *
+	 * <p>The list of the administrators names the accounts by their UUID. A name can be
+	 * taken by another player - on a server in offline mode every player may use every
+	 * name - so a request that reaches the other players needs the account, not only the
+	 * name. A list that names its members by name alone still works, but the server
+	 * writes a warning into its log.</p>
+	 *
 	 * @param player the player that sent the request
 	 * @param payload the request
 	 */
@@ -478,60 +557,56 @@ public final class ScServer {
 		ScConfig.Data config = ScConfigService.get().config();
 		String name = player.getGameProfile().name();
 
-		if (!config.isAllowedUsername(name)) {
+		if (!isAdministrator(config, player)) {
 			SecureClientAdditions.LOGGER.warn("{} tried to use the admin menu - but is not an administrator",
 					name);
+			reply(player, "Du bist auf diesem Server kein Administrator.");
 			return;
 		}
 
 		AdminActionPayload.Action action = AdminActionPayload.Action.of(payload.action());
 
 		if (action == null) {
+			reply(player, "Die Aktion \"" + payload.action() + "\" gibt es nicht.");
 			return;
 		}
 
 		String targetName = payload.target() == null ? "" : payload.target().trim();
 
+		if (action == AdminActionPayload.Action.LIST) {
+			reply(player, listOfOnlinePlayers());
+			return;
+		}
+
 		if (targetName.isEmpty()) {
-			player.displayClientMessage(Component.literal("Es muss ein Spieler angegeben werden."), false);
+			reply(player, "Es muss ein Spieler angegeben werden.");
 			return;
 		}
 
 		ServerPlayer target = findPlayer(targetName);
 
 		if (target == null) {
-			player.displayClientMessage(Component.literal("Der Spieler \"" + targetName + "\" ist nicht online."), false);
+			reply(player, "Der Spieler \"" + targetName + "\" ist nicht online.");
 			return;
 		}
 
 		switch (action) {
 			case CLOSE -> {
 				if (closePlayer(target)) {
-					player.displayClientMessage(Component.literal("Das Spiel von " + targetName + " wird geschlossen."), false);
+					reply(player, "Das Spiel von " + targetName + " wird geschlossen.");
 				} else {
-					player.displayClientMessage(Component.literal(targetName
+					reply(player, targetName
 							+ " hat die Secure Client Additions Mod nicht installiert - das Spiel kann nicht "
-							+ "geschlossen werden."), false);
+							+ "geschlossen werden.");
 				}
 			}
 			case DEACTIVATE -> {
 				if (deactivate(target, "deactivated", "Vom Administrator deaktiviert", "permanent", true)) {
-					player.displayClientMessage(Component.literal("Das ModPack wurde fuer " + targetName + " deaktiviert."), false);
+					reply(player, "Das ModPack wurde fuer " + targetName + " deaktiviert.");
 				} else {
-					player.displayClientMessage(Component.literal(targetName
+					reply(player, targetName
 							+ " hat die Secure Client Additions Mod nicht installiert - der Spieler kann nicht "
-							+ "deaktiviert werden."), false);
-				}
-			}
-			case LIST -> {
-				StringBuilder names = new StringBuilder();
-
-				for (String online : onlinePlayers()) {
-					names.append(online).append('\n');
-				}
-
-				if (ServerPlayNetworking.canSend(player, InfoPayload.TYPE)) {
-					ServerPlayNetworking.send(player, new InfoPayload("Secure Client", names.toString()));
+							+ "deaktiviert werden.");
 				}
 			}
 			case INFO -> {
@@ -541,11 +616,78 @@ public final class ScServer {
 					ServerPlayNetworking.send(target, new InfoPayload("Secure Client", message));
 				}
 
-				player.displayClientMessage(Component.literal(message), false);
+				reply(player, message);
 			}
 			default -> {
 			}
 		}
+	}
+
+	/**
+	 * Whether the player may use the powers of an administrator.
+	 *
+	 * <p>The UUID is the proof. A name is only used when the list of the administrators
+	 * names its members by name and not by their UUID.</p>
+	 *
+	 * @param config the configuration of the mod pack
+	 * @param player the player
+	 * @return whether the player is an administrator
+	 */
+	public static boolean isAdministrator(ScConfig.Data config, ServerPlayer player) {
+		if (config == null || player == null) {
+			return false;
+		}
+
+		if (config.isAdmin(player.getUUID())) {
+			return true;
+		}
+
+		if (!config.admins().hasNameOnlyEntries()) {
+			return false;
+		}
+
+		// The list names its members by name. That is weaker - the name can be taken
+		// by another player - but it is what the administrator of the mod pack wrote
+		// down. The server says so in its log.
+		return config.isAdminByName(player.getGameProfile().name());
+	}
+
+	/**
+	 * The names of the players that are online.
+	 *
+	 * @return the names, one per line
+	 */
+	private static String listOfOnlinePlayers() {
+		StringBuilder names = new StringBuilder();
+
+		for (String online : onlinePlayers()) {
+			names.append(online).append('\n');
+		}
+
+		return names.toString();
+	}
+
+	/**
+	 * Sends the answer of the server to the administrator.
+	 *
+	 * <p>The answer does not go into the chat of the player: it belongs to the admin
+	 * menu of the client. A client that does not know the payload simply does not see
+	 * the answer - the action itself is carried out either way.</p>
+	 *
+	 * @param player the administrator
+	 * @param message the answer
+	 */
+	private static void reply(ServerPlayer player, String message) {
+		if (player == null || message == null) {
+			return;
+		}
+
+		if (ServerPlayNetworking.canSend(player, AdminReplyPayload.TYPE)) {
+			ServerPlayNetworking.send(player, new AdminReplyPayload(message));
+			return;
+		}
+
+		SecureClientAdditions.LOGGER.info("The answer for {}: {}", player.getGameProfile().name(), message);
 	}
 
 	/**
@@ -582,20 +724,34 @@ public final class ScServer {
 		String clientVersion = state.map(PlayerState::clientVersion).orElse("-");
 		String clientState = state.map(PlayerState::clientState).orElse("-");
 		String reportStatus = state.map(PlayerState::reportStatus).orElse("-");
+		String reportDetail = state.map(PlayerState::reportDetail).orElse("");
 
-		boolean exempt = ScConfigService.get().config().isAllowedUsername(name);
+		ScConfig.Data config = ScConfigService.get().config();
+		boolean exempt = config.isAllowedUsername(name);
+		boolean admin = isAdministrator(config, player);
 
-		return "=== Secure Client ==="
-				+ "\nSpieler: " + name
-				+ "\nUUID: " + player.getUUID()
-				+ "\nSecure Client installiert: " + (installed ? "Ja" : "Nein")
-				+ "\nMod Version: " + modVersion
-				+ "\nClient Version: " + clientVersion
-				+ "\nClient Status: " + clientState
-				+ "\nLetzter Report: " + reportStatus
-				+ "\nAusgenommen von Pruefungen: " + (exempt ? "Ja" : "Nein")
-				+ "\nOnline Spieler: " + PLAYERS.size()
-				+ "\nMod Version (Server): " + SecureClientAdditions.version();
+		StringBuilder builder = new StringBuilder();
+		builder.append("=== Secure Client ===");
+		builder.append("\nSpieler: ").append(name);
+		builder.append("\nUUID: ").append(player.getUUID());
+		builder.append("\nSecure Client installiert: ").append(installed ? "Ja" : "Nein");
+		builder.append("\nMod Version: ").append(modVersion);
+		builder.append("\nClient Version: ").append(clientVersion);
+		builder.append("\nClient Status: ").append(clientState);
+		builder.append("\nLetzter Report: ").append(reportStatus);
+
+		if (!reportDetail.isBlank()) {
+			builder.append("\nBefund: ").append(reportDetail);
+		}
+
+		builder.append("\nAusgenommen von Pruefungen: ").append(exempt ? "Ja" : "Nein");
+		builder.append("\nAdministrator: ").append(admin ? "Ja" : "Nein");
+		builder.append("\nReports: ").append(AUDIT.reportCount(player.getUUID().toString()));
+		builder.append("\nAbgelehnte Reports: ").append(AUDIT.rejectedReports(player.getUUID().toString()));
+		builder.append("\nOnline Spieler: ").append(PLAYERS.size());
+		builder.append("\nMod Version (Server): ").append(SecureClientAdditions.version());
+
+		return builder.toString();
 	}
 
 	/** The player with the given name, if he is online. */

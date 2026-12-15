@@ -33,6 +33,7 @@ public class ScAdminScreen extends Screen {
 	private int tab;
 	private String selectedPlayer;
 	private List<String> players = List.of();
+	private String serverMessage = "";
 	private ScAdminData data;
 	private HeaderAndFooterLayout layout;
 
@@ -166,6 +167,12 @@ public class ScAdminScreen extends Screen {
 		}
 
 		body.addChild(text("Server", true));
+
+		if (!this.serverMessage.isBlank()) {
+			for (String line : this.serverMessage.split("\n")) {
+				body.addChild(text(line, false));
+			}
+		}
 
 		if (this.selectedPlayer == null) {
 			body.addChild(Button.builder(Component.literal("Online-Spieler des Servers anzeigen"),
@@ -355,6 +362,21 @@ public class ScAdminScreen extends Screen {
 	 */
 	public void setOnlinePlayers(List<String> names) {
 		this.players = names == null ? List.of() : names;
+		this.data = null;
+		this.rebuildWidgets();
+	}
+
+	/**
+	 * The answer of the server to a request of the administrator.
+	 *
+	 * <p>The answer is shown in the menu - it belongs to the administration and not into
+	 * the chat of the game.</p>
+	 *
+	 * @param message the answer
+	 */
+	public void setServerMessage(String message) {
+		this.serverMessage = message == null ? "" : message;
+		this.tab = 3;
 		this.data = null;
 		this.rebuildWidgets();
 	}

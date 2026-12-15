@@ -16,6 +16,7 @@ import com.samplecraft.secureclientadditions.config.NoRiskConfigWriter;
 import com.samplecraft.secureclientadditions.config.ScConfig;
 import com.samplecraft.secureclientadditions.config.ScConfigService;
 import com.samplecraft.secureclientadditions.net.AdminActionPayload;
+import com.samplecraft.secureclientadditions.net.AdminReplyPayload;
 import com.samplecraft.secureclientadditions.net.BanPayload;
 import com.samplecraft.secureclientadditions.net.ChallengePayload;
 import com.samplecraft.secureclientadditions.net.CloseGamePayload;
@@ -57,6 +58,19 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 	private static volatile boolean filesSynced;
 	private static volatile String lastViolation;
 	private static volatile String nonce = "";
+
+	/**
+	 * Whether the current random number was already used for a report.
+	 *
+	 * <p>The server uses every number once. The client therefore remembers that it
+	 * already answered with this number - a second report with the same number would be
+	 * a replay and the server would reject it.</p>
+	 */
+	private static volatile boolean nonceUsed;
+
+	/** The result of the last check - the answer to the challenge of the server. */
+	private static volatile ArtefactChecker.Result lastResult;
+
 	private static int startupTicks;
 	private static int ticksSinceRefresh;
 	private static int ticksSinceCheck;
@@ -244,15 +258,36 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 
 		ClientPlayNetworking.registerGlobalReceiver(ChallengePayload.TYPE, (payload, context) -> {
 			// The server asks for the report about the installation of the client. The
-			// random number belongs to this connection - the report answers it.
+			// random number belongs to this connection - the report answers it. Every
+			// number is used once, so the client answers a new number only once.
 			nonce = payload.nonce() == null ? "" : payload.nonce();
+			nonceUsed = false;
 
 			SecureClientAdditions.LOGGER.info("The server asked for the report of the client");
 
 			Minecraft client = context.client();
 			ScConfig.Data config = ScConfigService.get().config();
 
-			client.execute(() -> sendReport(client, config, null));
+			client.execute(() -> sendReport(client, config, lastResult));
+		});
+
+		ClientPlayNetworking.registerGlobalReceiver(AdminReplyPayload.TYPE, (payload, context) -> {
+			// The answer of the server to a request of the administrator. It belongs to
+			// the admin menu - not into the chat of the game.
+			String message = payload.message() == null ? "" : payload.message();
+
+			SecureClientAdditions.LOGGER.info("The server answered: {}", message);
+
+			Minecraft client = context.client();
+
+			client.execute(() -> {
+				if (client.gui != null && client.gui.screen() instanceof ScAdminScreen admin) {
+					admin.setServerMessage(message);
+					return;
+				}
+
+				client.gui.setScreen(new ScInfoScreen("Secure Client", message));
+			});
 		});
 
 		ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
@@ -386,6 +421,10 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 	private void runChecks(Minecraft client, ScConfig.Data config) {
 		ArtefactChecker.Result result = ArtefactChecker.check(config);
 
+		// The result is kept: the answer to the challenge of the server names the
+		// findings of the last check, even when the check ran a while ago.
+		lastResult = result;
+
 		reportMissingLauncherFiles(config);
 
 		if (result.isClean()) {
@@ -411,6 +450,10 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 	 * report belongs to this connection - and it can compare the mods with the allow list
 	 * of the mod pack.</p>
 	 *
+	 * <p>The random number of the server is used once. A report that was already sent
+	 * with a number is not sent a second time - the server would reject it as a replay
+	 * anyway. The next number comes with the next challenge of the server.</p>
+	 *
 	 * @param client the client
 	 * @param config the configuration of the mod pack
 	 * @param result the result of the check, or {@code null} if it did not run yet
@@ -420,6 +463,12 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 
 		if (number.isEmpty()) {
 			// The server did not ask - there is nothing to answer.
+			return;
+		}
+
+		if (nonceUsed) {
+			// The number was already used for a report. The server uses every number
+			// once, so a second report with it would be a replay.
 			return;
 		}
 
@@ -439,6 +488,8 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 
 		ClientPlayNetworking.send(ModReportPayload.report(username, statusOf(result), SecureClientAdditions.version(),
 				clientVersion(), mods, findings, number, proof));
+
+		nonceUsed = true;
 
 		SecureClientAdditions.LOGGER.info("The report of the client was sent ({} mods, status {})",
 				mods.size(), statusOf(result));

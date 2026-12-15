@@ -105,6 +105,16 @@ public record ModReportPayload(String json) implements CustomPacketPayload {
 	 * @param owner who owns the file of the mod
 	 */
 	public record ModInfo(String id, String name, String version, String sha256, String owner) {
+		/**
+		 * Whether the mod was loaded from a file whose hash is known.
+		 *
+		 * <p>Without a hash the server cannot compare the file with the allow list.</p>
+		 *
+		 * @return whether the hash is known
+		 */
+		public boolean hasHash() {
+			return sha256 != null && !sha256.isBlank();
+		}
 	}
 
 	/**

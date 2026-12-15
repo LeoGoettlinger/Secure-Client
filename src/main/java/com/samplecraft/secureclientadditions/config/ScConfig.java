@@ -235,7 +235,8 @@ public final class ScConfig {
 		List<BanEntry> bans,
 		List<ForcedConfig> forcedConfigFiles,
 		boolean allowlistLoaded,
-		boolean kickOnNotAllowedMod
+		boolean kickOnNotAllowedMod,
+		ServerAdmins admins
 	) {
 		/**
 		 * The number of ticks between two checks of the installed artefacts.
@@ -290,6 +291,41 @@ public final class ScConfig {
 			return false;
 		}
 
+		/**
+		 * Whether the player with the given UUID may use the powers of an administrator
+		 * on the server.
+		 *
+		 * <p>The list of the administrators names the accounts by their UUID. A name
+		 * can be taken by another player - on a server in offline mode every player may
+		 * use every name - so the name alone is not enough for an action that reaches
+		 * the other players.</p>
+		 *
+		 * @param uuid the UUID of the player
+		 * @return whether the player is an administrator
+		 */
+		public boolean isAdmin(java.util.UUID uuid) {
+			return admins != null && admins.isAdmin(uuid);
+		}
+
+		/**
+		 * Whether the player with the given name may use the powers of an administrator.
+		 *
+		 * <p>This is the weak way: the name can be taken by another player. It is only
+		 * used when the list of the administrators names its members by name and not by
+		 * their UUID - the server writes a warning into its log when it happens.</p>
+		 *
+		 * @param username the name of the player
+		 * @return whether the player is an administrator
+		 */
+		public boolean isAdminByName(String username) {
+			return admins != null && admins.isAdminByName(username);
+		}
+
+		/** The list of the administrators of the server. */
+		public ServerAdmins admins() {
+			return admins == null ? ServerAdmins.parse(null) : admins;
+		}
+
 		public BanEntry banFor(String username) {
 			if (username == null) {
 				return null;
@@ -315,7 +351,8 @@ public final class ScConfig {
 			true,
 			List.of(), List.of(), List.of(), List.of(),
 			false,
-			true
+			true,
+			ServerAdmins.parse(null)
 	);
 
 	private ScConfig() {
@@ -327,6 +364,17 @@ public final class ScConfig {
 	 */
 	public static Data merge(String mainJson, String allowlistJson, String allowedUsernamesJson,
 			String disabledFunctionsJson, String bansJson) {
+		return merge(mainJson, allowlistJson, allowedUsernamesJson, disabledFunctionsJson, bansJson, null);
+	}
+
+	/**
+	 * Merges the raw repository files into a single configuration object. Every argument may be
+	 * {@code null}, missing files simply fall back to the default values.
+	 *
+	 * @param adminsJson the file with the administrators of the server
+	 */
+	public static Data merge(String mainJson, String allowlistJson, String allowedUsernamesJson,
+			String disabledFunctionsJson, String bansJson, String adminsJson) {
 		JsonObject main = object(mainJson);
 		JsonObject allow = object(allowlistJson);
 		JsonObject functions = object(disabledFunctionsJson);
@@ -392,7 +440,8 @@ public final class ScConfig {
 			banEntries,
 			forcedConfigs(main),
 			allowlistLoaded,
-			bool(allow, "kickOnNotAllowedMod", true)
+			bool(allow, "kickOnNotAllowedMod", true),
+			ServerAdmins.parse(adminsJson)
 		);
 	}
 
