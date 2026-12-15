@@ -492,6 +492,10 @@ die Mods des Administrators. Zwei Dinge sind dabei leicht falsch gedacht:
   ausgewaehlt ist, kommt nicht ins Archiv - sie fehlt danach auf dem Spielrechner.
 * Der **gewaehlte Dateiname** wird zum `overrides/`-Pfad. Ein Mod landet also als
   `overrides/mods/<name>.jar` im Archiv und nach dem Import als `<Instanz>/mods/<name>.jar`.
+* Beim Import wird jeder Pfadbestandteil **entschaerft**: `..`, `.`, ein Wurzelverzeichnis und
+  ein Laufwerkspraefix fallen weg, der Rest wird bereinigt. Ein Archiv kann also nicht aus dem
+  Instanzordner heraus schreiben - aber es kann **umbenennen**, und dann passt der Name im
+  Spiel nicht mehr zum Namen in der Allowlist.
 
 **Was das fuer die Allowlist heisst:** Die Mods aus `overrides/mods/…` sind die Mods des
 ModPacks. Sie kommen vom Launcher, nicht vom Client - also `"owner": "launcher"` **mit**

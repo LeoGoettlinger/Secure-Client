@@ -216,6 +216,10 @@ liegt im selben Programm. Zwei Feinheiten, die man beim Prüfen kennen muss:
   Ordner `mods/nrc-*/…` (die Mods des offiziellen Packs) ist **nicht** dabei, weil der
   Launcher sie ohnehin aus seinem Mod-Cache liefert. **Support** nimmt zusätzlich die Mods
   dieses Ordners und maskiert dabei Textdateien. Für ein ModPack ist **normal** richtig.
+* Beim Import wird jeder Pfadbestandteil **entschärft**: `..`, `.`, ein Wurzelverzeichnis und
+  ein Laufwerkspräfix fallen weg, der Rest wird bereinigt. Ein von Hand gebautes Archiv kann
+  also nicht aus dem Instanzordner heraus schreiben — aber es kann **umbenennen**: der Name
+  im Spiel weicht dann vom Namen im Archiv ab, und die Allowlist passt nicht mehr.
 
 *Prüfen:*
 ```bash

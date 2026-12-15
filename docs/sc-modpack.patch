@@ -1,5 +1,5 @@
 diff --git a/Prompt.md b/Prompt.md
-index c44526c..702f204 100644
+index c44526c..9009edd 100644
 --- a/Prompt.md
 +++ b/Prompt.md
 @@ -47,6 +47,7 @@ SC-ModPack/
@@ -102,7 +102,7 @@ index c44526c..702f204 100644
  
  ### Der mods-Ordner
  
-@@ -403,6 +435,69 @@ Das ist nur eine Information fuer das Verstaendnis: die Allowlist nennt Mods ueb
+@@ -403,6 +435,73 @@ Das ist nur eine Information fuer das Verstaendnis: die Allowlist nennt Mods ueb
  Namen und ihre ID, nicht ueber ihren Pfad. Wer eine Mod in einem anderen Ordner installiert,
  falsch herum - sie wird trotzdem erkannt.
  
@@ -163,6 +163,10 @@ index c44526c..702f204 100644
 +  ausgewaehlt ist, kommt nicht ins Archiv - sie fehlt danach auf dem Spielrechner.
 +* Der **gewaehlte Dateiname** wird zum `overrides/`-Pfad. Ein Mod landet also als
 +  `overrides/mods/<name>.jar` im Archiv und nach dem Import als `<Instanz>/mods/<name>.jar`.
++* Beim Import wird jeder Pfadbestandteil **entschaerft**: `..`, `.`, ein Wurzelverzeichnis und
++  ein Laufwerkspraefix fallen weg, der Rest wird bereinigt. Ein Archiv kann also nicht aus dem
++  Instanzordner heraus schreiben - aber es kann **umbenennen**, und dann passt der Name im
++  Spiel nicht mehr zum Namen in der Allowlist.
 +
 +**Was das fuer die Allowlist heisst:** Die Mods aus `overrides/mods/…` sind die Mods des
 +ModPacks. Sie kommen vom Launcher, nicht vom Client - also `"owner": "launcher"` **mit**
@@ -172,7 +176,7 @@ index c44526c..702f204 100644
  ### Mods ohne `sha256`
  
  Ein Eintrag **ohne** `sha256` erlaubt die Mod, prueft aber nur den Namen. Das ist praktisch,
-@@ -412,8 +507,7 @@ wenn sich der Hash bei jedem Update aendert - dann aber muss `version` stimmen.
+@@ -412,8 +511,7 @@ wenn sich der Hash bei jedem Update aendert - dann aber muss `version` stimmen.
  
  Die Allowlist des Produktionspacks (`norisk-prod` aus
  <https://github.com/NoRiskClient/nrc-configs>) besteht fuer **Minecraft 26.3 mit Fabric**
@@ -182,7 +186,7 @@ index c44526c..702f204 100644
  
  | Mod-ID | Anzeigename | Quelle | Build im Pack |
  | --- | --- | --- | --- |
-@@ -440,15 +534,18 @@ aus genau diesen 23 Mods (dazu kommen die Mod selbst und zwei Nightly-Mods). Das
+@@ -440,15 +538,18 @@ aus genau diesen 23 Mods (dazu kommen die Mod selbst und zwei Nightly-Mods). Das
  | `modmenu` | Mod Menu | modrinth | `kyy7dbrZ` |
  | `3dskinlayers` | 3D Skin Layers | modrinth | `gjM2TO0L` |
  | `shulkerboxtooltip` | Shulker Box Tooltip | modrinth | `Cj9VEeGt` |
@@ -205,7 +209,7 @@ index c44526c..702f204 100644
  
  Die Mods `nrc-mini` und `nrc-standalone` gehoeren zu den Packs `noriskclient-mini`
  beziehungsweise `noriskclient-standalone`, die jeweils nur diese eine Mod installieren.
-@@ -462,7 +559,7 @@ Modrinth ist das die Modrinth-Version-ID.
+@@ -462,7 +563,7 @@ Modrinth ist das die Modrinth-Version-ID.
  **Die Spalte `Build` gehoert NICHT in das Feld `version` der Allowlist.** Sie ist die
  Build-ID des offiziellen Launchers, nicht die Version der Mod. Der Client vergleicht
  `version` mit der Version aus dem `fabric.mod.json` der installierten Mod - dort steht
@@ -214,7 +218,7 @@ index c44526c..702f204 100644
  und die Mod loeschen. In der Allowlist gehoert darum entweder **keine** Version hinein
  (dann prueft der Client nichts) oder die Version, die wirklich aus dem JAR gelesen wurde.
  
-@@ -628,7 +725,7 @@ Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
+@@ -628,7 +729,7 @@ Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
  |---|---|
  | `url` | Die Datei wird von dieser Adresse geladen. Sie hat Vorrang vor `file`. |
  | `file` | Die Datei liegt in diesem Repo, unter `secure-client/`. Relativer Pfad. |
