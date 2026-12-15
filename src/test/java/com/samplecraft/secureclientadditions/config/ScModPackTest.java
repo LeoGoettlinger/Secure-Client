@@ -90,6 +90,21 @@ class ScModPackTest {
 		assertTrue(repository.fetchText(ModPackRepository.ALLOWED_USERNAMES_FILE).isPresent());
 		assertTrue(repository.fetchText(ModPackRepository.DISABLED_FUNCTIONS_FILE).isPresent());
 		assertTrue(repository.fetchText(ModPackRepository.BANS_FILE).isPresent());
+		assertTrue(repository.fetchText(ModPackRepository.ADMINS_FILE).isPresent());
+	}
+
+	@Test
+	void theAdministratorsOfTheModPackAreRead() {
+		ScConfig.Data config = readConfig();
+
+		// The administrator of the mod pack is recognised by its UUID.
+		assertEquals(1, config.admins().size());
+		assertTrue(config.isAdmin(java.util.UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5")));
+		assertFalse(config.isAdmin(java.util.UUID.fromString("11111111-2222-3333-4444-555555555555")));
+
+		// Every entry names its account - the list has no weak entry that is only
+		// recognised by the name.
+		assertFalse(config.admins().hasNameOnlyEntries());
 	}
 
 	@Test
@@ -420,10 +435,11 @@ class ScModPackTest {
 		ModPackRepository repository = new ModPackRepository();
 
 		return ScConfig.merge(
-				repository.fetchText(ModPackRepository.MAIN_FILE).orElse(null),
-				repository.fetchText(ModPackRepository.ALLOWLIST_FILE).orElse(null),
-				repository.fetchText(ModPackRepository.ALLOWED_USERNAMES_FILE).orElse(null),
-				repository.fetchText(ModPackRepository.DISABLED_FUNCTIONS_FILE).orElse(null),
-				repository.fetchText(ModPackRepository.BANS_FILE).orElse(null));
+			repository.fetchText(ModPackRepository.MAIN_FILE).orElse(null),
+			repository.fetchText(ModPackRepository.ALLOWLIST_FILE).orElse(null),
+			repository.fetchText(ModPackRepository.ALLOWED_USERNAMES_FILE).orElse(null),
+			repository.fetchText(ModPackRepository.DISABLED_FUNCTIONS_FILE).orElse(null),
+			repository.fetchText(ModPackRepository.BANS_FILE).orElse(null),
+			repository.fetchText(ModPackRepository.ADMINS_FILE).orElse(null));
 	}
 }

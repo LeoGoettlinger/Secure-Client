@@ -415,7 +415,7 @@ jobs:
 
           ls -la "$CACHE"
 
-          for FILE in main.json allowlist.json allowed-usernames.json disabled-norisk-functions.json bans.json; do
+          for FILE in main.json allowlist.json allowed-usernames.json admins.json disabled-norisk-functions.json bans.json; do
             if [ -s "$CACHE/$FILE" ]; then
               echo "OK: $FILE was downloaded and cached"
             else

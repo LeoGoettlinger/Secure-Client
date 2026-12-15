@@ -1,9 +1,9 @@
 package com.samplecraft.secureclientadditions.net;
 
 import java.security.SecureRandom;
+import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * The random numbers that the server uses to ask the client for a report.
@@ -151,9 +151,17 @@ public final class ChallengeLedger {
 	/**
 	 * A new random number.
 	 *
+	 * <p>The number is 128 bits of the source of random numbers of the ledger, written
+	 * as hexadecimal text. It is not a UUID: the source of the random numbers is the
+	 * one of the ledger, so that the tests can decide what comes out.</p>
+	 *
 	 * @return the number
 	 */
 	private String newToken() {
-		return UUID.randomUUID().toString();
+		byte[] bytes = new byte[16];
+
+		this.random.nextBytes(bytes);
+
+		return HexFormat.of().formatHex(bytes);
 	}
 }

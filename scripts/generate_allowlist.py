@@ -107,8 +107,20 @@ SELF_MOD_ID = "secureclientadditions"
 # haelt die Mods des offiziellen Packs in seinem eigenen Mod-Cache und legt die Mods
 # eines ModPacks in den Mods-Ordner der Instanz. Der Client darf eine solche Datei
 # nicht selbst installieren - das Spiel startet mit zwei Kopien derselben Mod nicht.
+# Ausserdem umgeht eine solche Datei die Pruefung des Clients vollstaendig - der
+# Launcher darf sie jederzeit aktualisieren.
+#
+# "player" heisst: der Spieler besitzt die Datei. Sie wurde von Hand oder von einem
+# anderen Launcher in das Spiel gelegt. Der Client installiert sie nicht, ersetzt sie
+# nicht und stellt sie nicht wieder her - er darf sie nur melden.
 OWNER_MODPACK = "modpack"
 OWNER_LAUNCHER = "launcher"
+OWNER_PLAYER = "player"
+
+# Alle Besitzer, die die Allowlist kennen darf. Ein unbekannter Besitzer waere ein
+# stiller Fehler: der Client wuerde die Datei behandeln, als gehoerte sie dem
+# ModPack, und sie wuerde heruntergeladen und ersetzt.
+KNOWN_OWNERS = (OWNER_MODPACK, OWNER_LAUNCHER, OWNER_PLAYER)
 
 # Die Mods, die nicht aus dem offiziellen Pack kommen: die Mod selbst und die
 # beiden Nightly-Packs (nrc-mini, nrc-standalone). Der Generator kennt nur das

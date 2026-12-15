@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.security.SecureRandom;
+
 import org.junit.jupiter.api.Test;
 
 /**
@@ -104,5 +106,36 @@ class ChallengeLedgerTest {
 		ledger.consume(nonce);
 
 		assertEquals(1, ledger.spentCount());
+	}
+
+	@Test
+	void theSourceOfRandomNumbersOfTheLedgerIsUsed() {
+		// A source that always returns the same bytes: the ledger has to use it,
+		// otherwise the number would come from somewhere else and the test would not
+		// be able to decide what comes out.
+		SecureRandom fixed = new SecureRandom() {
+			@Override
+			public void nextBytes(byte[] bytes) {
+				java.util.Arrays.fill(bytes, (byte) 0x42);
+			}
+		};
+
+		ChallengeLedger ledger = new ChallengeLedger(fixed);
+
+		String nonce = ledger.issue();
+
+		assertEquals("42424242424242424242424242424242", nonce);
+	}
+
+	@Test
+	void twoLedgersWithTheSameSourceGiveTheSameNumber() {
+		SecureRandom fixed = new SecureRandom() {
+			@Override
+			public void nextBytes(byte[] bytes) {
+				java.util.Arrays.fill(bytes, (byte) 0x07);
+			}
+		};
+
+		assertEquals(new ChallengeLedger(fixed).issue(), new ChallengeLedger(fixed).issue());
 	}
 }

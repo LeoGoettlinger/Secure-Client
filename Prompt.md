@@ -53,6 +53,7 @@ SC-ModPack/
     ├── main.json                    # Hauptkonfiguration
     ├── allowlist.json               # Allowlist
     ├── allowed-usernames.json       # Benutzernamen ohne Pruefungen
+    ├── admins.json                  # Administratoren des Servers, mit UUID
     ├── disabled-norisk-functions.json
     ├── bans.json
     ├── files/                       # die erlaubten Dateien, die es nur lokal gibt
@@ -281,7 +282,7 @@ So funktioniert es:
   beim Start, deshalb ist das unproblematisch.
 * **Die Mod prueft sich nicht selbst.** Die Artefakt-Pruefung erkennt die Mod selbst und
   laesst sie immer zu - sonst wuerde sie beim ersten Start mit einer aelteren Version ihre
-  eigene JAR loeschen, weil der Hash der installierten Datei nicht zum Hash der Allowlist
+  eigene JAR sperren, weil der Hash der installierten Datei nicht zum Hash der Allowlist
   passt. Den Hash prueft das Selbst-Update, und zwar **bevor** etwas installiert wird.
 * Die Mod wird nicht noch einmal unter `files/` abgelegt. Das Spiel startet nicht mit zwei
   Kopien derselben Mod - das Selbst-Update ersetzt die laufende JAR.
@@ -327,7 +328,7 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
   **Wichtig: die Version muss aus dem `fabric.mod.json` der JAR stammen**, denn der Client
   vergleicht sie mit der Version der installierten Mod. Eine Build-ID aus dem offiziellen
   Pack (`bAZQdGpg`, `26.4.4986007-working+fabric.26.3`) steht dort nicht - die Mod
-  wuerde als Verletzung gelten und **geloescht** werden. Lieber keine Version angeben
+  wuerde als Verletzung gelten und **gesperrt** werden. Lieber keine Version angeben
   als eine falsche. `scripts/generate_allowlist.py` traegt nur eine Version ein, die
   wirklich aus dem JAR gelesen wurde, und markiert das mit `versionFromJar`.
 * **`versionFromJar`** - `true`, wenn `version` aus dem `fabric.mod.json` gelesen wurde.
@@ -344,7 +345,7 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
   Log. Das gilt fuer die erzwungenen Konfigurationsdateien (`forcedConfigFiles[].target`) genauso:
   dort darf der Pfad in einen Unterordner des Spielverzeichnisses zeigen, aber nicht aus dem
   Spielverzeichnis heraus.
-* **`owner`** - wer die Datei verwaltet. Zwei Werte:
+* **`owner`** - wer die Datei verwaltet. Drei Werte:
   * `modpack` (Vorgabe): das ModPack besitzt die Datei. Der Client laedt sie aus
     `files/` bzw. von `url`, aktualisiert sie und ersetzt sie, wenn sie fehlt oder nicht mehr
     zum erlaubten Zustand passt.
@@ -354,16 +355,33 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
     solche Datei **nicht** - das Spiel startet mit zwei Kopien derselben Mod nicht. Er prueft
     sie aber weiterhin: nach dem Namen, und nach `version` und `sha256`, wenn der Eintrag sie
     nennt. Eine ausgetauschte Datei faellt damit auf.
-* **Nicht gelistete Mods sind verboten.** Jede Mod, die nicht auf der Allowlist steht, wird als
-  Verletzung behandelt, entfernt und das Spiel wird neu gestartet.
-  Ausgenommen sind nur `secureclientadditions` (die Mod selbst) und `fabric-api` / `fabricloader`.
+  * `player`: der **Spieler** besitzt die Datei. Sie wurde von Hand oder von einem anderen
+    Launcher in das Spiel gelegt. Der Client installiert sie nicht, ersetzt sie nicht und
+    stellt sie nicht wieder her - er darf sie nur melden.
+* **Nicht gelistete Mods sind nicht verboten - sie werden nur gesperrt.** Der Client richtet
+  sich nach dem **Besitzer** der Datei, nicht nach dem Listenstatus allein:
+  * Der Besitz des **Launchers** (`owner: "launcher"`, der Mod-Cache des offiziellen
+    Launchers, dessen eigener Mod-Ordner) umgeht die Pruefung des Clients vollstaendig. Der
+    Launcher darf diese Dateien jederzeit aktualisieren - der Client mischt sich nicht ein.
+  * Der Besitz des **ModPacks** (`owner: "modpack"`) darf repariert werden: eine fehlende
+    oder falsche Datei wird aus `files/` bzw. von `url` neu geholt.
+  * Der Besitz des **Spielers** (`owner: "player"` und alles, was der Allowlist unbekannt
+    ist und im Mods-Ordner des Spiels liegt) wird **gesperrt, aber nie geloescht**. Die Datei
+    wird in `<name>.jar.disabled` umbenannt und damit beim naechsten Start nicht mehr
+    geladen. Sie bleibt auf der Festplatte: der Spieler kann sie zurueckholen, verschieben
+    oder selbst in die Allowlist aufnehmen. Das Zurueckholen geht auch ueber das
+    Admin-Menue (Minus-Taste).
+  * Der Besitz der **Installation** (Java-Runtime, Bibliotheken des Loaders, Agenten des
+    Systems) wird nur gemeldet. Der Client fasst diese Dateien nicht an.
+  * Ausgenommen sind nur `secureclientadditions` (die Mod selbst) und `fabric-api` /
+    `fabricloader`.
 * **Dateinamen mit Versionssuffix** werden ebenfalls erkannt: `sodium-0.6.0.jar` passt auf
   den Eintrag `name: "sodium"`.
 * **`blockedKeywords`** - Keywords, die in ID **oder** Name einer Mod vorkommen. Eine so
   benannte Mod ist immer verboten - auch wenn sie auf der Allowlist steht.
-  Praktisch fuer bekannte Cheat-Clients.
+  Praktisch fuer bekannte Cheat-Clients. Sie wird gesperrt, nicht geloescht.
 * **`restoreMissingFiles`** - wenn `true`, laedt die Mod erlaubte Dateien aus `files/` nach,
-  falls sie fehlen oder einen anderen Hash haben.
+  falls sie fehlen oder einen anderen Hash haben. Das gilt nur fuer Dateien des ModPacks.
 
 ### Agenten und Injektionen
 
@@ -382,13 +400,14 @@ Der Client prueft mehr als nur die Agenten:
 
 Diese Injektionen lassen sich nicht aus einer Datei entfernen - sie stehen in der Kommandozeile
 oder in der Umgebung. Deshalb **stoppt das Spiel**, wenn eine davon gefunden wird. Ein Agent
-stoppt das Spiel **immer**, auch wenn seine Datei geloescht werden konnte: er laeuft bereits im
+stoppt das Spiel **immer**, auch wenn seine Datei gesperrt werden konnte: er laeuft bereits im
 Prozess und laesst sich von aussen nicht mehr entfernen. Das Spiel wird in diesem Fall **nicht**
 neu gestartet, weil die Kommandozeile den Agenten weiterhin nennt.
 
-**Wichtig:** Ein Agent, der ausserhalb des Spielverzeichnisses liegt, wird **nicht** geloescht -
-er gehoert dann der Installation (zum Beispiel dem Launcher). Das Spiel wird gestoppt, der
-Agent bleibt. Soll er erlaubt sein, gehoert er mit echtem SHA-256 in `agents`.
+**Wichtig:** Ein Agent, der ausserhalb des Spielverzeichnisses liegt, wird **nicht** gesperrt
+und **nicht** geloescht - er gehoert dann der Installation (zum Beispiel dem Launcher). Das
+Spiel wird gestoppt, der Agent bleibt. Soll er erlaubt sein, gehoert er mit echtem SHA-256 in
+`agents`.
 
 Zusaetzlich schliesst der Client beim Start den Sockel des Attach-Mechanismus der JVM. Damit
 kann von aussen kein Agent mehr in das laufende Spiel geladen werden. Preis: `jcmd` und
@@ -413,11 +432,16 @@ Spieler ein Server-Pack in den Ordner `resourcepacks/`, ist es eine Datei des Sp
 dann wird sie geprueft wie jede andere.
 
 **Die beiden Listen sind Positivlisten.** Steht ein Shader nicht in der Liste, ist er nicht
-erlaubt und wird entfernt. Eine **leere** Liste heisst deshalb: in dieser Kategorie ist
+erlaubt und wird gesperrt. Eine **leere** Liste heisst deshalb: in dieser Kategorie ist
 **nichts erlaubt**. Das gilt nur, wenn die Allowlist wirklich gelesen wurde - ist das
-Repository nicht erreichbar, wird nichts geprueft und nichts entfernt. Der Unterschied
+Repository nicht erreichbar, wird nichts geprueft und nichts gesperrt. Der Unterschied
 zwischen "leer" und "nicht gelesen" ist wichtig: eine leer gelesene Allowlist darf keine
-Datei des Spielers loeschen.
+Datei des Spielers sperren.
+
+**Gesperrt heisst nicht geloescht.** Ein Shader oder ein Resource Pack des Spielers, das
+nicht erlaubt ist, wird in `<name>.zip.disabled` (bzw. `<name>.disabled`) umbenannt und
+damit beim naechsten Start nicht mehr geladen. Die Datei selbst bleibt auf der Platte und
+kann ueber das Admin-Menue (Minus-Taste) zurueckgeholt werden.
 
 Die Liste der **Mods** ist die Ausnahme: dort heisst eine leere Liste "es wird nichts
 geprueft". Waere sie auch dort eine Positivliste, wuerde eine leere Allowlist alle Mods des
@@ -609,6 +633,55 @@ Der Vergleich ist case-insensitiv.
   Clients geschrieben, unabhaengig vom Benutzernamen.
 * Das Wiederherstellen der erlaubten Dateien aus `files/` - es laeuft, sobald die
   Konfiguration geladen wurde, ebenfalls unabhaengig vom Benutzernamen.
+
+---
+
+## 5a. `admins.json` - Administratoren des Servers
+
+Die Datei `allowed-usernames.json` befreit einen Spieler von den **automatischen
+Pruefungen**. Sie sagt aber nichts darueber, wer auf dem Server **handeln** darf - ein
+Spieler schliessen, ein ModPack deaktivieren, die Liste der Online-Spieler sehen. Das
+steht in `admins.json`:
+
+```json
+{
+  "admins": [
+    {
+      "uuid": "069a79f4-44e9-4726-a5be-fca90e38aaf5",
+      "username": "Sample_Craft"
+    }
+  ]
+}
+```
+
+* **`uuid`** - die UUID des Kontos. Sie ist der eigentliche Nachweis. Ein Name kann
+  von einem anderen Spieler genommen werden (auf einem Server im Offline-Modus darf
+  jeder jeden Namen benutzen, und Mojang gibt einen Namen nach einer Aenderung
+  zurueck) - die UUID gehoert zum Konto und kann niemandem weggenommen werden.
+* **`username`** - optional. Nur der Name, der dem Administrator angezeigt wird. Er
+  wird **nicht** als Nachweis benutzt.
+
+Auch ein reines JSON-Array ist moeglich:
+
+```json
+[ "069a79f4-44e9-4726-a5be-fca90e38aaf5" ]
+```
+
+Die UUID darf mit oder ohne Bindestriche geschrieben werden - der Vergleich ignoriert
+sie.
+
+**Wichtig:** Ein Eintrag **ohne** `uuid` wird nur ueber den Namen erkannt. Das ist
+schwaecher: der Name kann von einem anderen Spieler benutzt werden. Der Server
+schreibt dann eine Warnung in sein Log. Fuern echte Administratoren gehoert deshalb
+immer die UUID in die Datei.
+
+**Leere Liste heisst: niemand darf handeln.** Eine Datei, die nicht gelesen werden
+kann, ist ebenfalls eine leere Liste - nicht "alle duerfen".
+
+Die Rechte aus `admins.json` gelten fuer die **Server**-Aktionen. Das lokale
+Admin-Menue des Clients (Minus-Taste) ist davon getrennt: es zeigt die Daten des
+Clients und erlaubt die lokale Verwaltung (Pruefungen, Sperren zurueckholen,
+Handregeln) - diese Rechte braucht niemandem.
 
 ---
 
@@ -822,6 +895,40 @@ Der Server hat **keine Config-Datei**. Er liest dieselben Dateien wie der Client
   * `/sc close [Spieler]` - schliesst das Spiel des Spielers,
   * `/sc info [Spieler]` - zeigt Server- und Secure-Client-Informationen.
 * Es gibt **keine** weiteren Befehle, insbesondere keinen Konfigurationsbefehl.
+
+### Der Report des Clients
+
+Der Client meldet dem Server, was wirklich in seinem Spiel liegt. Das ist eine
+**Erweiterung** des Protokolls: der Kanal `secureclientadditions:mod_report` ist neu,
+und ein Server, der ihn nicht kennt, uebersieht ihn einfach. Der alte Ablauf
+(`hello`, `ban`, `close_game`, `info`) bleibt genau so bestehen wie vorher.
+
+* Beim Beitreten schickt der Server eine **Challenge** (`secureclientadditions:challenge`)
+  mit einer Zufallszahl.
+* Der Client antwortet mit seinem **Report** (`secureclientadditions:mod_report`). Der
+  Report nennt jede geladene Mod mit ID, Name, Version, **SHA-256** und dem **Besitzer**
+  (`Secure Client`, `Launcher`, `Spieler` oder `Installation`) sowie die Befunde der
+  Pruefung.
+* Der Report traegt den **Beweis**: den SHA-256 ueber die Zufallszahl und die Liste der
+  Mods. Der Server rechnet ihn nach und vergleicht.
+* Die Zufallszahl gilt **genau einmal**. Ein Report, der eine schon verbrauchte Zahl
+  traegt, ist eine Aufzeichnung und wird abgelehnt. Nach einem angenommenen Report
+  schickt der Server eine **neue** Challenge, damit der Client wieder beweisen muss,
+  dass er jetzt da ist.
+* Der Server vergleicht die gemeldeten Hashes mit der Allowlist. Passt ein Hash nicht,
+  wird der Report **abgelehnt**.
+* Der Server **protokolliert das Verhalten**: ein Report, ein abgelehnter Report, ein
+  Verstoss und eine zwischen zwei Reports geaenderte Hash werden mitgezaehlt und
+  ueber `/sc info` sichtbar.
+
+**Was ein Report nicht beweist:** der Client ist der Angreifer, wenn er ein fremdes
+Programm ist. Der Beweis macht den Report **unveraenderlich auf dem Weg**, aber er
+beweist nicht, dass der Client keine nicht erlaubte Mod verschweigt. Dafuer gibt es
+keine Technik, die allein auf dem Client laeuft. Nur das Verhalten des Spielers auf
+dem Server (und die Hashes, die der Client selbst meldet) zeigen, was wirklich laeuft.
+Die Pruefung bleibt deshalb eine **gestaffelte** Sicherung: Allowlist, Blockliste,
+Hemmung des Attach-Mechanismus, Challenge mit einmaliger Zufallszahl, Audit auf dem
+Server.
 
 ---
 
