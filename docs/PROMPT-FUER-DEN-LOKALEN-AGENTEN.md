@@ -2,11 +2,11 @@
 
 **An:** den Agenten, der auf dem Rechner des Benutzers läuft (Claude Code, Cursor, o. ä.).
 **Von:** dem Agenten, der [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client) pflegt.
-**Stand:** 2026-12-14 — Secure-Client `main` = `1775394`, PR #17 (Branch
-`arena/9a0ea310-secure-client`), Release `v1.1.5` veröffentlicht.
+**Stand:** 2026-12-15 — Secure-Client `main` = `d3c4e45`, PR #17 (Branch
+`arena/9a0ea310-secure-client`) **zusammengeführt**, Release `v1.1.6` veröffentlicht.
 Die Änderungen aus PR #17 (`owner`-Feld mit drei Werten, der Client löscht nichts mehr,
 Leerlisten-Regel, Server-Packs, Besitz der Mods des Administrators, `admins.json`) sind
-**noch nicht** veröffentlicht (v1.1.6). Der Generator setzt den Besitzer inzwischen
+**veröffentlicht**. Der Generator setzt den Besitzer inzwischen
 **selbst** — siehe Abschnitt 5.2.
 
 Dieser Text ist die vollständige Aufgabe. Kopiere ihn dem lokalen Agenten **im Ganzen** — er
@@ -270,19 +270,19 @@ kommen hinein.
 *Prüfen:*
 ```bash
 gh api repos/LeoGoettlinger/Secure-Client/releases \
-  --jq '.[] | select(.tag_name=="v1.1.5") | .assets[] | .name + " " + .digest'
+  --jq '.[] | select(.tag_name=="v1.1.6") | .assets[] | .name + " " + .digest'
 ```
 
-Für **v1.1.5** sind die Werte fest:
+Für **v1.1.6** sind die Werte fest:
 ```json
 {
   "id": "secureclientadditions",
   "name": "Secure Client Additions",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "versionFromJar": true,
-  "sha256": "2249cd8b7ba60ca1d53e8545b070e0de55d73080719858dcc3978a22b8e81e54",
-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.5/secure-client-additions-1.1.5.jar",
-  "target": "secure-client-additions-1.1.5.jar",
+  "sha256": "fdf20cbf548a1bc5a3b67e06dc2ce7e63ed7a5bbeb936907133faa1895e71d04",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.6/secure-client-additions-1.1.6.jar",
+  "target": "secure-client-additions-1.1.6.jar",
   "owner": "modpack"
 }
 ```

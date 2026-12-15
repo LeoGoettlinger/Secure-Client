@@ -1,5 +1,5 @@
 diff --git a/Prompt.md b/Prompt.md
-index c44526c..3d0d8d6 100644
+index c44526c..2fc361d 100644
 --- a/Prompt.md
 +++ b/Prompt.md
 @@ -47,11 +47,13 @@ SC-ModPack/
@@ -44,10 +44,10 @@ index c44526c..3d0d8d6 100644
 -  "sha256": "5e82321a1082fd8137e74b84159fedcc606e9868b6948f835ebfe4da0fc2d832",
 -  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.4/secure-client-additions-1.1.4.jar",
 -  "target": "secure-client-additions-1.1.4.jar"
-+  "version": "1.1.5",
-+  "sha256": "2249cd8b7ba60ca1d53e8545b070e0de55d73080719858dcc3978a22b8e81e54",
-+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.5/secure-client-additions-1.1.5.jar",
-+  "target": "secure-client-additions-1.1.5.jar",
++  "version": "1.1.6",
++  "sha256": "fdf20cbf548a1bc5a3b67e06dc2ce7e63ed7a5bbeb936907133faa1895e71d04",
++  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.6/secure-client-additions-1.1.6.jar",
++  "target": "secure-client-additions-1.1.6.jar",
 +  "owner": "modpack"
  }
  ```
@@ -1204,7 +1204,7 @@ index 0000000..314d849
 +  ]
 +}
 diff --git a/secure-client/allowlist.json b/secure-client/allowlist.json
-index a24ae0b..97f7f88 100644
+index a24ae0b..53e643f 100644
 --- a/secure-client/allowlist.json
 +++ b/secure-client/allowlist.json
 @@ -3,15 +3,21 @@
@@ -1239,14 +1239,14 @@ index a24ae0b..97f7f88 100644
        "id": "secureclientadditions",
        "name": "Secure Client Additions",
 -      "version": "1.1.4",
-+      "version": "1.1.5",
++      "version": "1.1.6",
        "versionFromJar": true,
 -      "sha256": "5e82321a1082fd8137e74b84159fedcc606e9868b6948f835ebfe4da0fc2d832",
 -      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.4/secure-client-additions-1.1.4.jar",
 -      "target": "secure-client-additions-1.1.4.jar"
-+      "sha256": "2249cd8b7ba60ca1d53e8545b070e0de55d73080719858dcc3978a22b8e81e54",
-+      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.5/secure-client-additions-1.1.5.jar",
-+      "target": "secure-client-additions-1.1.5.jar",
++      "sha256": "fdf20cbf548a1bc5a3b67e06dc2ce7e63ed7a5bbeb936907133faa1895e71d04",
++      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.6/secure-client-additions-1.1.6.jar",
++      "target": "secure-client-additions-1.1.6.jar",
 +      "owner": "modpack"
      },
      {
