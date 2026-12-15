@@ -493,34 +493,34 @@ public final class ScServer {
 		String targetName = payload.target() == null ? "" : payload.target().trim();
 
 		if (targetName.isEmpty()) {
-			player.sendMessage(Component.literal("Es muss ein Spieler angegeben werden."));
+			player.displayClientMessage(Component.literal("Es muss ein Spieler angegeben werden."), false);
 			return;
 		}
 
 		ServerPlayer target = findPlayer(targetName);
 
 		if (target == null) {
-			player.sendMessage(Component.literal("Der Spieler \"" + targetName + "\" ist nicht online."));
+			player.displayClientMessage(Component.literal("Der Spieler \"" + targetName + "\" ist nicht online."), false);
 			return;
 		}
 
 		switch (action) {
 			case CLOSE -> {
 				if (closePlayer(target)) {
-					player.sendMessage(Component.literal("Das Spiel von " + targetName + " wird geschlossen."));
+					player.displayClientMessage(Component.literal("Das Spiel von " + targetName + " wird geschlossen."), false);
 				} else {
-					player.sendMessage(Component.literal(targetName
+					player.displayClientMessage(Component.literal(targetName
 							+ " hat die Secure Client Additions Mod nicht installiert - das Spiel kann nicht "
-							+ "geschlossen werden."));
+							+ "geschlossen werden."), false);
 				}
 			}
 			case DEACTIVATE -> {
 				if (deactivate(target, "deactivated", "Vom Administrator deaktiviert", "permanent", true)) {
-					player.sendMessage(Component.literal("Das ModPack wurde fuer " + targetName + " deaktiviert."));
+					player.displayClientMessage(Component.literal("Das ModPack wurde fuer " + targetName + " deaktiviert."), false);
 				} else {
-					player.sendMessage(Component.literal(targetName
+					player.displayClientMessage(Component.literal(targetName
 							+ " hat die Secure Client Additions Mod nicht installiert - der Spieler kann nicht "
-							+ "deaktiviert werden."));
+							+ "deaktiviert werden."), false);
 				}
 			}
 			case LIST -> {
@@ -541,7 +541,7 @@ public final class ScServer {
 					ServerPlayNetworking.send(target, new InfoPayload("Secure Client", message));
 				}
 
-				player.sendMessage(Component.literal(message));
+				player.displayClientMessage(Component.literal(message), false);
 			}
 			default -> {
 			}
