@@ -233,6 +233,17 @@ def main() -> int:
                 check(entry["url"].startswith("https://"),
                       f"Allowlist-Adresse ist sicher: {kind}/{name}")
 
+            # Der Besitzer sagt, wer die Datei verwaltet. "modpack" - der Client
+            # laedt und aktualisiert sie. "launcher" - der offizielle NoRisk-Launcher
+            # liefert sie, der Client installiert sie nicht. "player" - der Spieler
+            # besitzt sie, der Client meldet sie nur. Ein unbekannter Besitzer
+            # waere ein stiller Fehler: der Client wuerde die Datei behandeln, als
+            # gehoerte sie dem ModPack.
+            owner = entry.get("owner") or "modpack"
+
+            check(owner in ("modpack", "launcher", "player"),
+                  f"Allowlist-Besitzer ist bekannt: {kind}/{name} ({owner})")
+
             # Der Client laedt eine Datei nur, wenn die Allowlist ihren SHA-256 nennt.
             # Ohne Hash wird die Datei nicht geladen - der Eintrag waere damit
             # wirkungslos.
@@ -290,6 +301,61 @@ def main() -> int:
     # 4. the administrator
     check("Sample_Craft" in usernames.get("usernames", []), "Sample_Craft ist ausgenommen")
     check("Sample_Craft" in prompt, "Sample_Craft ist dokumentiert")
+
+    # 4b. the specification has to describe the rules that the client uses
+    #
+    # Der Besitzer einer Datei, die Positivliste der Shader und der Resource Packs
+    # und der Unterschied zwischen "leer" und "nicht gelesen" sind Verhalten des
+    # Clients. Steht das nicht in der Prompt.md, arbeitet der naechste Agent gegen
+    # eine veraltete Beschreibung.
+    check("`owner`" in prompt, "der Besitzer einer Datei ist dokumentiert")
+    check("launcher" in prompt and "modpack" in prompt and "player" in prompt,
+          "alle drei Besitzer sind dokumentiert")
+
+    check(re.search(r"Positivliste", prompt) is not None,
+          "die Positivliste der Shader und der Resource Packs ist dokumentiert")
+
+    check(re.search(r"nicht geprueft", prompt) is not None,
+          "der Unterschied zwischen einer leeren und einer nicht gelesenen Allowlist "
+          "ist dokumentiert")
+
+    # Die alte Regel "jede nicht gelistete Mod wird entfernt" ist abgeschafft. Der
+    # Client sperrt fremde Dateien, aber er loescht sie nie. Steht die alte Regel
+    # noch in der Prompt.md, arbeitet der naechste Agent gegen eine veraltete
+    # Beschreibung und laesst den Client loeschen, was er nicht loeschen darf.
+    check(re.search(r"Nicht gelistete Mods sind nicht verboten", prompt) is not None,
+          "die Sperre statt der Loeschung ist dokumentiert")
+
+    check(re.search(r"\.jar\.disabled", prompt) is not None,
+          "die .disabled-Umbenennung ist dokumentiert")
+
+    check(re.search(r"nie geloescht", prompt) is not None,
+          "das Verbot des Loeschens ist dokumentiert")
+
+    check(re.search(r"admins\.json", prompt) is not None,
+          "die Liste der Administratoren ist dokumentiert")
+
+    check(re.search(r"UUID", prompt) is not None,
+          "die UUID als Nachweis der Administratoren ist dokumentiert")
+
+    # Der Client laedt eine Datei mit dem Besitzer "launcher" nicht. Ein solcher
+    # Eintrag darf deshalb keine Datei im ModPack nennen - sie wuerde dort liegen,
+    # ohne dass der Client sie je benutzt.
+    for kind in ("mods", "resourcePacks", "shaders", "agents"):
+        for entry in allowlist.get(kind, []):
+            name = entry.get("id") or entry.get("name") or "?"
+
+            if (entry.get("owner") or "modpack") == "launcher" and entry.get("file"):
+                check(False,
+                      f"Allowlist-Eintrag des Launchers nennt eine Datei im ModPack: "
+                      f"{kind}/{name} ({entry['file']}) - der Client installiert sie nicht")
+
+            # Auch eine Datei des Spielers installiert der Client nicht.
+            if (entry.get("owner") or "modpack") == "player" and entry.get("file"):
+                check(False,
+                      f"Allowlist-Eintrag des Spielers nennt eine Datei im ModPack: "
+                      f"{kind}/{name} ({entry['file']}) - der Client installiert sie nicht")
+
 
     # 5. the modules of the prompt have to be the ones of the mod
     table = re.search(r"## 6\..*?\n\| Enum \| Modul \|\n\| --- \| --- \|\n((?:\| `.*\n)+)",

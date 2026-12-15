@@ -6,6 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -282,6 +286,98 @@ class ArtefactRulesTest {
 	void anEntryWithoutAVersionAcceptsEveryVersion() {
 		assertEquals(ArtefactRules.Verdict.ALLOWED, ArtefactRules.check(List.of(), entry("sodium"),
 				"sodium", "Sodium", "9.9.9", "abc"));
+	}
+
+	/**
+	 * A file that the launcher owns is still checked.
+	 *
+	 * <p>Der Besitzer entscheidet darueber, wer die Datei installiert - nicht darueber,
+	 * ob sie geprueft wird. Eine ausgetauschte Datei eines Spielers muss auffallen,
+	 * auch wenn der Launcher sie verwaltet.</p>
+	 */
+	@Test
+	void aLauncherOwnedFileIsStillChecked() {
+		ScConfig.AllowedEntry launcher = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				"abc", "0.6.0", null, null, null, ScConfig.OWNER_LAUNCHER);
+
+		assertEquals(ArtefactRules.Verdict.HASH_MISMATCH, ArtefactRules.check(List.of(), launcher,
+				"sodium", "Sodium", "0.6.0", "def"));
+
+		assertEquals(ArtefactRules.Verdict.VERSION_MISMATCH, ArtefactRules.check(List.of(), launcher,
+				"sodium", "Sodium", "0.5.0", "abc"));
+
+		assertEquals(ArtefactRules.Verdict.ALLOWED, ArtefactRules.check(List.of(), launcher,
+				"sodium", "Sodium", "0.6.0", "abc"));
+	}
+
+	/**
+	 * The list of the mods keeps the rule that an empty list checks nothing.
+	 *
+	 * <p>Waere die Liste der Mods eine Positivliste, wuerde eine leere Allowlist alle
+	 * Mods des Spielers loeschen - auch die des ModPacks. Das Spiel waere dann nicht
+	 * mehr spielbar.</p>
+	 */
+	@Test
+	void anEmptyModListChecksNothing() {
+		assertFalse(ArtefactRules.checksMods(ScConfig.DEFAULTS));
+	}
+
+	/**
+	 * The list of the shaders and of the resource packs is a positive list.
+	 *
+	 * <p>Ist die Allowlist gelesen, wird auch eine leere Liste geprueft: der
+	 * Administrator erlaubt dann keinen Shader. Ist die Allowlist nicht erreichbar,
+	 * wird nichts geprueft.</p>
+	 */
+	@Test
+	void anEmptyShaderListChecksEverythingWhenTheAllowListWasRead() {
+		ScConfig.Data read = ScConfig.merge(null, "{ \"shaders\": [] }", null, null, null);
+
+		assertTrue(read.allowlistLoaded());
+		assertTrue(ArtefactRules.checksShaders(read),
+				"Eine gelesene Allowlist mit leerer Shader-Liste heisst 'kein Shader erlaubt'");
+		assertTrue(ArtefactRules.checksResourcePacks(read));
+
+		ScConfig.Data notRead = ScConfig.merge(null, null, null, null, null);
+
+		assertFalse(notRead.allowlistLoaded());
+		assertFalse(ArtefactRules.checksShaders(notRead),
+				"Ohne Allowlist wird kein Shader geprueft");
+		assertFalse(ArtefactRules.checksResourcePacks(notRead));
+	}
+
+	/**
+	 * A file in the mods folder belongs to the player - also when it calls itself
+	 * "minecraft".
+	 *
+	 * <p>Der offizielle NoRisk-Launcher gibt dem Loader einen eigenen Ordner, legt die
+	 * Mods eines ModPacks aber in den Mods-Ordner des Spiels. Beide Ordner muessen
+	 * gelten, sonst wuerde eine so benannte Mod der Installation zugerechnet und nicht
+	 * geprueft.</p>
+	 */
+	@Test
+	void aFileInAModsFolderBelongsToThePlayer() throws IOException {
+		Path game = Files.createTempDirectory("secure-client");
+		Path loader = game.resolve("mods").resolve("nrc-26.3-fabric");
+		Files.createDirectories(loader);
+
+		Path inGameFolder = game.resolve("mods").resolve("minecraft.jar");
+		Files.write(inGameFolder, "cheat".getBytes(StandardCharsets.UTF_8));
+
+		Path inLoaderFolder = loader.resolve("java.jar");
+		Files.write(inLoaderFolder, "cheat".getBytes(StandardCharsets.UTF_8));
+
+		Path inTheLauncher = game.resolve("mod_cache").resolve("mixinextras.jar");
+		Files.createDirectories(inTheLauncher.getParent());
+		Files.write(inTheLauncher, "game".getBytes(StandardCharsets.UTF_8));
+
+		assertTrue(ArtefactRules.isPlayerModFile(inGameFolder, loader, game.resolve("mods")),
+				"Eine Datei im Mods-Ordner des Spiels gehoert dem Spieler");
+		assertTrue(ArtefactRules.isPlayerModFile(inLoaderFolder, loader, game.resolve("mods")),
+				"Eine Datei im Ordner des Loaders gehoert dem Spieler");
+		assertFalse(ArtefactRules.isPlayerModFile(inTheLauncher, loader, game.resolve("mods")),
+				"Eine Datei im Mod-Cache des Launchers gehoert nicht dem Spieler");
+		assertFalse(ArtefactRules.isPlayerModFile(null, loader, game.resolve("mods")));
 	}
 
 	/** An allow list entry that only names a mod. */

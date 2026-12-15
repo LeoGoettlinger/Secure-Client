@@ -1,0 +1,15 @@
+{
+  "_comment": [
+    "Administratoren des Servers.",
+    "Sie duerfen im Admin-Menue des Clients andere Spieler schliessen, ModPacks deaktivieren und die Liste der Online-Spieler sehen.",
+    "Der Nachweis ist die UUID des Kontos - ein Name kann von einem anderen Spieler genommen werden.",
+    "Ein Eintrag ohne 'uuid' wird nur ueber den Namen erkannt. Das ist schwaecher, und der Server schreibt dann eine Warnung in sein Log.",
+    "Leere Liste heisst: niemand darf auf dem Server handeln."
+  ],
+  "admins": [
+    {
+      "uuid": "069a79f4-44e9-4726-a5be-fca90e38aaf5",
+      "username": "Sample_Craft"
+    }
+  ]
+}

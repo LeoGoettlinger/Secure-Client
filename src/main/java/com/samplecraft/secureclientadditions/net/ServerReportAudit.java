@@ -1,0 +1,285 @@
+package com.samplecraft.secureclientadditions.net;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import com.samplecraft.secureclientadditions.ArtefactRules;
+import com.samplecraft.secureclientadditions.config.ScConfig;
+
+/**
+ * The audit of the server about the reports of the clients.
+ *
+ * <p>The server receives the report of a client - the list of the mods that are really
+ * loaded, with their version and their hash. This class compares the report with the
+ * allow list of the mod pack and watches the behaviour of the player over the time.</p>
+ *
+ * <p>Three things are checked:</p>
+ *
+ * <ul>
+ *   <li>The mods of the <em>player</em> are compared with the allow list. A mod that is
+ *       not allowed and a mod on the block list are a violation.</li>
+ *   <li>The hashes are compared with the allow list. A different hash means that the
+ *       file was exchanged - the report is rejected in that case, because the client then
+ *       does not run the file that the mod pack allows.</li>
+ *   <li>The reports of the same player are compared with each other. A mod that changes
+ *       its hash between two reports is a sign that a file was exchanged while the game
+ *       runs. The behaviour is written down, so that the administrator can see it.</li>
+ * </ul>
+ *
+ * <p>The class is pure: it needs neither Minecraft nor a network. Every decision it
+ * takes can therefore be tested on its own.</p>
+ */
+public final class ServerReportAudit {
+	/** What the server does with a report. */
+	public enum Verdict {
+		/** The report fits and is used. */
+		ACCEPTED("angenommen"),
+
+		/** The report was rejected - for example because a hash does not fit. */
+		REJECTED("abgelehnt"),
+
+		/** The report was accepted, but it names something that is not allowed. */
+		VIOLATION("Verstoss");
+
+		private final String label;
+
+		Verdict(String label) {
+			this.label = label;
+		}
+
+		public String label() {
+			return this.label;
+		}
+	}
+
+	/** One finding of the audit. */
+	public record Finding(String modId, String modName, String reason, boolean fatal) {
+	}
+
+	/** The result of the audit of one report. */
+	public record Result(Verdict verdict, List<Finding> findings, String detail) {
+	}
+
+	/** The state the server keeps about one player. */
+	private static final class PlayerState {
+		private final Map<String, String> hashes = new LinkedHashMap<>();
+		private int reports;
+		private int rejected;
+		private int violations;
+		private int changedHashes;
+	}
+
+	private final Map<String, PlayerState> players = new LinkedHashMap<>();
+
+	/**
+	 * Checks a report of a player.
+	 *
+	 * @param player the UUID of the player
+	 * @param mods the mods that the client reported
+	 * @param allowList the allow list of the mod pack
+	 * @param blockedKeywords the block list of the mod pack
+	 * @param allowListLoaded whether the allow list could be read at all
+	 * @return what the server does with the report
+	 */
+	public synchronized Result check(String player, List<ModReportPayload.ModInfo> mods,
+			List<ScConfig.AllowedEntry> allowList, List<String> blockedKeywords,
+			boolean allowListLoaded) {
+		PlayerState state = this.players.computeIfAbsent(player == null ? "" : player,
+				key -> new PlayerState());
+
+		state.reports++;
+
+		List<Finding> findings = new ArrayList<>();
+
+		if (!allowListLoaded) {
+			// Without the allow list nothing can be compared. The report is used, but
+			// it does not prove anything - the server writes that into its log.
+			return new Result(Verdict.ACCEPTED, findings, "keine Allowlist geladen");
+		}
+
+		for (ModReportPayload.ModInfo mod : safe(mods)) {
+			boolean blocked = ArtefactRules.isBlocked(blockedKeywords, mod.id(), mod.name());
+
+			if (blocked) {
+				findings.add(new Finding(mod.id(), mod.name(), "steht auf der Blockliste", true));
+				continue;
+			}
+
+			ScConfig.AllowedEntry entry = ArtefactRules.findEntry(allowList, mod.id(), mod.name(), "");
+
+			if (entry != null) {
+				continue;
+			}
+
+			// Only the files of the player are a violation. The files of the launcher
+			// belong to the launcher and may be updated at any time.
+			boolean fatal = isPlayerFile(mod);
+
+			findings.add(new Finding(mod.id(), mod.name(), "nicht auf der Allowlist", fatal));
+		}
+
+		for (Finding finding : findings) {
+			if (finding.fatal()) {
+				state.violations++;
+			}
+		}
+
+		if (!findings.isEmpty()) {
+			return new Result(Verdict.VIOLATION, findings, describe(findings));
+		}
+
+		// The hashes of the mods have to fit. A different hash means that the file was
+		// exchanged.
+		List<Finding> tampered = new ArrayList<>();
+
+		for (ModReportPayload.ModInfo mod : safe(mods)) {
+			ScConfig.AllowedEntry entry = ArtefactRules.findEntry(allowList, mod.id(), mod.name(), "");
+
+			if (entry == null || !entry.hasHash() || !mod.hasHash()) {
+				continue;
+			}
+
+			if (!entry.sha256().equalsIgnoreCase(mod.sha256())) {
+				tampered.add(new Finding(mod.id(), mod.name(),
+						"Hash weicht von der Allowlist ab", true));
+			}
+		}
+
+		if (!tampered.isEmpty()) {
+			state.rejected++;
+			return new Result(Verdict.REJECTED, tampered, describe(tampered));
+		}
+
+		// The behaviour over the time: a mod that changes its hash between two reports
+		// was exchanged while the game runs.
+		List<Finding> changed = new ArrayList<>();
+
+		for (ModReportPayload.ModInfo mod : safe(mods)) {
+			if (!mod.hasHash()) {
+				continue;
+			}
+
+			String key = key(mod);
+			String known = state.hashes.put(key, mod.sha256());
+
+			if (known != null && !known.equalsIgnoreCase(mod.sha256())) {
+				state.changedHashes++;
+				changed.add(new Finding(mod.id(), mod.name(),
+						"Hash hat sich zwischen zwei Reports geaendert", false));
+			}
+		}
+
+		if (!changed.isEmpty()) {
+			// The report itself fits - the behaviour is only written down.
+			return new Result(Verdict.ACCEPTED, changed, describe(changed));
+		}
+
+		return new Result(Verdict.ACCEPTED, findings, "");
+	}
+
+	/**
+	 * The number of the reports of a player that were rejected.
+	 *
+	 * @param player the UUID of the player
+	 * @return how many reports of the player were rejected
+	 */
+	public synchronized int rejectedReports(String player) {
+		PlayerState state = this.players.get(player == null ? "" : player);
+		return state == null ? 0 : state.rejected;
+	}
+
+	/**
+	 * The number of the reports of a player.
+	 *
+	 * @param player the UUID of the player
+	 * @return the number of the reports
+	 */
+	public synchronized int reportCount(String player) {
+		PlayerState state = this.players.get(player == null ? "" : player);
+		return state == null ? 0 : state.reports;
+	}
+
+	/**
+	 * The number of the violations of a player.
+	 *
+	 * @param player the UUID of the player
+	 * @return the number of the violations
+	 */
+	public synchronized int violationCount(String player) {
+		PlayerState state = this.players.get(player == null ? "" : player);
+		return state == null ? 0 : state.violations;
+	}
+
+	/**
+	 * The number of the mods that changed their hash between two reports.
+	 *
+	 * @param player the UUID of the player
+	 * @return the number of the changes
+	 */
+	public synchronized int changedHashCount(String player) {
+		PlayerState state = this.players.get(player == null ? "" : player);
+		return state == null ? 0 : state.changedHashes;
+	}
+
+	/**
+	 * Forgets a player - for example when he leaves the server.
+	 *
+	 * @param player the UUID of the player
+	 */
+	public synchronized void forget(String player) {
+		this.players.remove(player == null ? "" : player);
+	}
+
+	private static List<ModReportPayload.ModInfo> safe(List<ModReportPayload.ModInfo> mods) {
+		return mods == null ? List.of() : mods;
+	}
+
+	private static String describe(List<Finding> findings) {
+		StringBuilder builder = new StringBuilder();
+
+		for (Finding finding : findings) {
+			if (builder.length() > 0) {
+				builder.append("; ");
+			}
+
+			builder.append(finding.modName() == null || finding.modName().isBlank()
+					? finding.modId() : finding.modName())
+				.append(": ").append(finding.reason());
+		}
+
+		return builder.toString();
+	}
+
+	/**
+	 * Whether the mod belongs to the player.
+	 *
+	 * <p>The client writes the owner of every file into the report. The files of the
+	 * launcher belong to the launcher and may be updated at any time - a difference is
+	 * therefore not a violation of the player.</p>
+	 *
+	 * @param mod the mod of the report
+	 * @return whether the file belongs to the player
+	 */
+	public static boolean isPlayerFile(ModReportPayload.ModInfo mod) {
+		if (mod == null || mod.owner() == null || mod.owner().isBlank()) {
+			return false;
+		}
+
+		String owner = mod.owner().trim().toLowerCase(Locale.ROOT);
+
+		return owner.equals("player") || owner.equals("spieler");
+	}
+
+	private static String key(ModReportPayload.ModInfo mod) {
+		String id = mod.id();
+
+		if (id == null || id.isBlank()) {
+			id = mod.name();
+		}
+
+		return id == null ? "" : id.toLowerCase(Locale.ROOT);
+	}
+}

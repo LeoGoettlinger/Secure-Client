@@ -47,11 +47,13 @@ SC-ModPack/
 ├── scripts/
 │   ├── check_prompt.py              # prueft, dass die Dateien zu dieser Prompt passen
 │   ├── generate_allowlist.py        # erzeugt die Allowlist aus dem offiziellen NoRisk-Pack
+│   ├── test_generate_allowlist.py   # Regressionstests des Generators (Besitzer, Pins, Leerlisten)
 │   └── update_modpack.py            # erzeugt die Allowlist und committet das ModPack
 └── secure-client/
     ├── main.json                    # Hauptkonfiguration
     ├── allowlist.json               # Allowlist
     ├── allowed-usernames.json       # Benutzernamen ohne Pruefungen
+    ├── admins.json                  # Administratoren des Servers, mit UUID
     ├── disabled-norisk-functions.json
     ├── bans.json
     ├── files/                       # die erlaubten Dateien, die es nur lokal gibt
@@ -144,7 +146,8 @@ Alle Pfade sind **relativ** zu `secure-client/`.
       "version": "0.6.0",
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "url": "https://api.modrinth.com/maven/maven/modrinth/sodium/bAZQdGpg/sodium-bAZQdGpg.jar",
-      "target": "sodium-bAZQdGpg.jar"
+      "target": "sodium-bAZQdGpg.jar",
+      "owner": "launcher"
     }
   ],
 
@@ -154,7 +157,8 @@ Alle Pfade sind **relativ** zu `secure-client/`.
       "version": "",
       "sha256": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
       "file": "files/resourcepacks/MyPack.zip",
-      "target": "MyPack.zip"
+      "target": "MyPack.zip",
+      "owner": "modpack"
     }
   ],
 
@@ -252,10 +256,11 @@ Adresse aus der Allowlist:
 {
   "id": "secureclientadditions",
   "name": "Secure Client Additions",
-  "version": "1.1.4",
-  "sha256": "5e82321a1082fd8137e74b84159fedcc606e9868b6948f835ebfe4da0fc2d832",
-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.4/secure-client-additions-1.1.4.jar",
-  "target": "secure-client-additions-1.1.4.jar"
+  "version": "1.1.5",
+  "sha256": "2249cd8b7ba60ca1d53e8545b070e0de55d73080719858dcc3978a22b8e81e54",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.5/secure-client-additions-1.1.5.jar",
+  "target": "secure-client-additions-1.1.5.jar",
+  "owner": "modpack"
 }
 ```
 
@@ -277,7 +282,7 @@ So funktioniert es:
   beim Start, deshalb ist das unproblematisch.
 * **Die Mod prueft sich nicht selbst.** Die Artefakt-Pruefung erkennt die Mod selbst und
   laesst sie immer zu - sonst wuerde sie beim ersten Start mit einer aelteren Version ihre
-  eigene JAR loeschen, weil der Hash der installierten Datei nicht zum Hash der Allowlist
+  eigene JAR sperren, weil der Hash der installierten Datei nicht zum Hash der Allowlist
   passt. Den Hash prueft das Selbst-Update, und zwar **bevor** etwas installiert wird.
 * Die Mod wird nicht noch einmal unter `files/` abgelegt. Das Spiel startet nicht mit zwei
   Kopien derselben Mod - das Selbst-Update ersetzt die laufende JAR.
@@ -323,7 +328,7 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
   **Wichtig: die Version muss aus dem `fabric.mod.json` der JAR stammen**, denn der Client
   vergleicht sie mit der Version der installierten Mod. Eine Build-ID aus dem offiziellen
   Pack (`bAZQdGpg`, `26.4.4986007-working+fabric.26.3`) steht dort nicht - die Mod
-  wuerde als Verletzung gelten und **geloescht** werden. Lieber keine Version angeben
+  wuerde als Verletzung gelten und **gesperrt** werden. Lieber keine Version angeben
   als eine falsche. `scripts/generate_allowlist.py` traegt nur eine Version ein, die
   wirklich aus dem JAR gelesen wurde, und markiert das mit `versionFromJar`.
 * **`versionFromJar`** - `true`, wenn `version` aus dem `fabric.mod.json` gelesen wurde.
@@ -340,16 +345,43 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
   Log. Das gilt fuer die erzwungenen Konfigurationsdateien (`forcedConfigFiles[].target`) genauso:
   dort darf der Pfad in einen Unterordner des Spielverzeichnisses zeigen, aber nicht aus dem
   Spielverzeichnis heraus.
-* **Nicht gelistete Mods sind verboten.** Jede Mod, die nicht auf der Allowlist steht, wird als
-  Verletzung behandelt, entfernt und das Spiel wird neu gestartet.
-  Ausgenommen sind nur `secureclientadditions` (die Mod selbst) und `fabric-api` / `fabricloader`.
+* **`owner`** - wer die Datei verwaltet. Drei Werte:
+  * `modpack` (Vorgabe): das ModPack besitzt die Datei. Der Client laedt sie aus
+    `files/` bzw. von `url`, aktualisiert sie und ersetzt sie, wenn sie fehlt oder nicht mehr
+    zum erlaubten Zustand passt.
+  * `launcher`: der **Launcher des Spielers** besitzt die Datei. Der offizielle
+    NoRisk-Launcher haelt die Mods des offiziellen Packs in einem eigenen Mod-Cache und legt
+    die Mods eines ModPacks in den Mods-Ordner der Instanz. Der Client installiert eine
+    solche Datei **nicht** - das Spiel startet mit zwei Kopien derselben Mod nicht. Er prueft
+    sie aber weiterhin: nach dem Namen, und nach `version` und `sha256`, wenn der Eintrag sie
+    nennt. Eine ausgetauschte Datei faellt damit auf.
+  * `player`: der **Spieler** besitzt die Datei. Sie wurde von Hand oder von einem anderen
+    Launcher in das Spiel gelegt. Der Client installiert sie nicht, ersetzt sie nicht und
+    stellt sie nicht wieder her - er darf sie nur melden.
+* **Nicht gelistete Mods sind nicht verboten - sie werden nur gesperrt.** Der Client richtet
+  sich nach dem **Besitzer** der Datei, nicht nach dem Listenstatus allein:
+  * Der Besitz des **Launchers** (`owner: "launcher"`, der Mod-Cache des offiziellen
+    Launchers, dessen eigener Mod-Ordner) umgeht die Pruefung des Clients vollstaendig. Der
+    Launcher darf diese Dateien jederzeit aktualisieren - der Client mischt sich nicht ein.
+  * Der Besitz des **ModPacks** (`owner: "modpack"`) darf repariert werden: eine fehlende
+    oder falsche Datei wird aus `files/` bzw. von `url` neu geholt.
+  * Der Besitz des **Spielers** (`owner: "player"` und alles, was der Allowlist unbekannt
+    ist und im Mods-Ordner des Spiels liegt) wird **gesperrt, aber nie geloescht**. Die Datei
+    wird in `<name>.jar.disabled` umbenannt und damit beim naechsten Start nicht mehr
+    geladen. Sie bleibt auf der Festplatte: der Spieler kann sie zurueckholen, verschieben
+    oder selbst in die Allowlist aufnehmen. Das Zurueckholen geht auch ueber das
+    Admin-Menue (Minus-Taste).
+  * Der Besitz der **Installation** (Java-Runtime, Bibliotheken des Loaders, Agenten des
+    Systems) wird nur gemeldet. Der Client fasst diese Dateien nicht an.
+  * Ausgenommen sind nur `secureclientadditions` (die Mod selbst) und `fabric-api` /
+    `fabricloader`.
 * **Dateinamen mit Versionssuffix** werden ebenfalls erkannt: `sodium-0.6.0.jar` passt auf
   den Eintrag `name: "sodium"`.
 * **`blockedKeywords`** - Keywords, die in ID **oder** Name einer Mod vorkommen. Eine so
   benannte Mod ist immer verboten - auch wenn sie auf der Allowlist steht.
-  Praktisch fuer bekannte Cheat-Clients.
+  Praktisch fuer bekannte Cheat-Clients. Sie wird gesperrt, nicht geloescht.
 * **`restoreMissingFiles`** - wenn `true`, laedt die Mod erlaubte Dateien aus `files/` nach,
-  falls sie fehlen oder einen anderen Hash haben.
+  falls sie fehlen oder einen anderen Hash haben. Das gilt nur fuer Dateien des ModPacks.
 
 ### Agenten und Injektionen
 
@@ -368,13 +400,14 @@ Der Client prueft mehr als nur die Agenten:
 
 Diese Injektionen lassen sich nicht aus einer Datei entfernen - sie stehen in der Kommandozeile
 oder in der Umgebung. Deshalb **stoppt das Spiel**, wenn eine davon gefunden wird. Ein Agent
-stoppt das Spiel **immer**, auch wenn seine Datei geloescht werden konnte: er laeuft bereits im
+stoppt das Spiel **immer**, auch wenn seine Datei gesperrt werden konnte: er laeuft bereits im
 Prozess und laesst sich von aussen nicht mehr entfernen. Das Spiel wird in diesem Fall **nicht**
 neu gestartet, weil die Kommandozeile den Agenten weiterhin nennt.
 
-**Wichtig:** Ein Agent, der ausserhalb des Spielverzeichnisses liegt, wird **nicht** geloescht -
-er gehoert dann der Installation (zum Beispiel dem Launcher). Das Spiel wird gestoppt, der
-Agent bleibt. Soll er erlaubt sein, gehoert er mit echtem SHA-256 in `agents`.
+**Wichtig:** Ein Agent, der ausserhalb des Spielverzeichnisses liegt, wird **nicht** gesperrt
+und **nicht** geloescht - er gehoert dann der Installation (zum Beispiel dem Launcher). Das
+Spiel wird gestoppt, der Agent bleibt. Soll er erlaubt sein, gehoert er mit echtem SHA-256 in
+`agents`.
 
 Zusaetzlich schliesst der Client beim Start den Sockel des Attach-Mechanismus der JVM. Damit
 kann von aussen kein Agent mehr in das laufende Spiel geladen werden. Preis: `jcmd` und
@@ -390,12 +423,30 @@ des Packs ist egal.
 * **Resource Packs**: geprueft wird **jede** ZIP-Datei im Ordner `resourcepacks/` des
   Spielverzeichnisses - **auch wenn sie gar nicht ausgewaehlt ist**. Ein Pack, das nur im
   Ordner liegt, kann jederzeit eingeschaltet werden und waere dann im Spiel, ohne dass der
-  Server etwas davon weiss. Ausserdem werden die Packs geprueft, die das Spiel selbst
-  heruntergeladen hat (`downloaded/`), wenn sie ausgewaehlt sind.
+  Server etwas davon weiss.
 
-Ist eine der beiden Listen **leer**, wird diese Kategorie gar nicht geprueft und es wird
-nichts entfernt. Das ist der Normalfall: die Listen sind leer, bis eine installierte
-Instanz Resource Packs und Shader hat.
+**Die Packs, die der Server schickt, werden nicht geprueft.** Sie liegen im Ordner
+`downloads/` des Spiels und gehoeren dem Server, nicht dem Spieler: ein Server, der ein
+Pack schickt, darf nicht durch die Pruefung eines Clients kaputtgemacht werden. Kopiert ein
+Spieler ein Server-Pack in den Ordner `resourcepacks/`, ist es eine Datei des Spielers - und
+dann wird sie geprueft wie jede andere.
+
+**Die beiden Listen sind Positivlisten.** Steht ein Shader nicht in der Liste, ist er nicht
+erlaubt und wird gesperrt. Eine **leere** Liste heisst deshalb: in dieser Kategorie ist
+**nichts erlaubt**. Das gilt nur, wenn die Allowlist wirklich gelesen wurde - ist das
+Repository nicht erreichbar, wird nichts geprueft und nichts gesperrt. Der Unterschied
+zwischen "leer" und "nicht gelesen" ist wichtig: eine leer gelesene Allowlist darf keine
+Datei des Spielers sperren.
+
+**Gesperrt heisst nicht geloescht.** Ein Shader oder ein Resource Pack des Spielers, das
+nicht erlaubt ist, wird in `<name>.zip.disabled` (bzw. `<name>.disabled`) umbenannt und
+damit beim naechsten Start nicht mehr geladen. Die Datei selbst bleibt auf der Platte und
+kann ueber das Admin-Menue (Minus-Taste) zurueckgeholt werden.
+
+Die Liste der **Mods** ist die Ausnahme: dort heisst eine leere Liste "es wird nichts
+geprueft". Waere sie auch dort eine Positivliste, wuerde eine leere Allowlist alle Mods des
+Spielers loeschen - auch die Mods des ModPacks selbst. Das Spiel waere dann nicht mehr
+spielbar, und die Pruefung haette keinen Cheat gefunden, sondern die Installation zerstoert.
 
 ### Der mods-Ordner
 
@@ -407,6 +458,73 @@ auf einen anderen Ordner zeigen - der offizielle NoRisk-Launcher macht genau das
 Das ist nur eine Information fuer das Verstaendnis: die Allowlist nennt Mods ueber ihren
 Namen und ihre ID, nicht ueber ihren Pfad. Wer eine Mod in einem anderen Ordner installiert,
 falsch herum - sie wird trotzdem erkannt.
+
+**Woher die Mods im offiziellen Launcher kommen.** Der offizielle NoRisk-Launcher laedt
+jede Mod **einmal** in seinen eigenen Mod-Cache und laesst den Loader sie von dort lesen:
+
+| Mod | Ort | Wie der Loader sie bekommt |
+| --- | --- | --- |
+| Mods des offiziellen Packs | Mod-Cache des Launchers | `fabric.addMods` |
+| Mods des ModPacks (`.noriskpack`) | `<Instanz>/mods/*.jar` | `fabric.addMods` |
+| Mods, die der Spieler selbst hinlegt | `<Instanz>/mods/*.jar` | `fabric.addMods` |
+| der Ordner `nrc-<Version>-fabric` | `<Instanz>/mods/nrc-<Version>-fabric` | `fabric.modsFolder` |
+
+Der Launcher laedt die lose JARs aus `<Instanz>/mods` **ohne jede Pruefung** - sie sollen
+sich wie eine Mod verhalten, die der Spieler selbst hinzugefuegt hat. Der Client ist damit
+das einzige, was einen Cheat-Client in diesem Ordner aufspueren kann.
+
+**Zwei Kopien derselben Mod verhindern den Start des Spiels.** Deshalb installiert der
+Client eine Datei mit `owner: "launcher"` **nicht** selbst - der Launcher liefert sie
+schon. Ein Eintrag ohne `owner` gehoert dem ModPack und wird vom Client installiert.
+
+**Die Mod selbst aktualisiert sich auch dann**, wenn sie der Launcher aus dem Mods-Ordner
+der Instanz geliefert hat: der Client ersetzt die Datei, aus der er selbst geladen wurde,
+wenn sie der Loader auch liest. Ein Mod aus einer Entwicklungsumgebung wird nie angefasst.
+
+**Ein Ordner reicht nicht.** Die Mods des Spiels liegen beim offiziellen Launcher im
+Mods-Ordner der Instanz, die Mods des Loaders in einem eigenen Ordner darunter. Beide
+Ordner zaehlen als "hier kann der Spieler eine Mod hingelegt haben". Eine Datei, die sich
+`minecraft` oder `java` nennt, wird deshalb **geprueft**, wenn sie in einem dieser Ordner
+liegt - sie wird nur dann verschont, wenn sie zur Installation gehoert (das Spieljar liegt
+in den Bibliotheken des Launchers).
+
+### Die `.noriskpack` - der Export sitzt im offiziellen Launcher
+
+Der offizielle Launcher kann ein Profil **selbst** als `.noriskpack` exportieren. Es gibt
+**kein** eigenes Export-Werkzeug, das man bauen muesste: Profil im Launcher oeffnen, als
+`.noriskpack` exportieren, fertig. Der Import liegt im selben Programm - er liest
+`profile.json` und entpackt `overrides/…` in den Instanzordner.
+
+Die Datei ist ein **ZIP** mit zwei Sorten Eintraegen:
+
+| Eintrag | Inhalt |
+| --- | --- |
+| `profile.json` | die Profildaten, bereinigt: ohne absolute Pfade, ohne JVM-Argumente, ohne Konto |
+| `overrides/<pfad>` | die **ausgewaehlten** Dateien, relativ zum Instanzordner |
+
+**Zwei Exportarten, und der Unterschied ist wichtig:**
+
+| Art | Was drin ist |
+| --- | --- |
+| normal | nur die ausgewaehlten Dateien des Profils. Die Mods des offiziellen Packs im verwalteten Ordner `mods/nrc-*/…` sind **nicht** dabei - der Launcher liefert sie ohnehin aus seinem Mod-Cache. |
+| Support | zusaetzlich die Mods des verwalteten Ordners. Textdateien werden dabei maskiert, damit keine Kontodaten im Archiv landen. |
+
+Fuer das ModPack ist die **normale** Exportart richtig: die `.noriskpack` enthaelt dann nur
+die Mods des Administrators. Zwei Dinge sind dabei leicht falsch gedacht:
+
+* Der Export nimmt **nur Dateien auf, die ausgewaehlt wurden.** Eine Datei, die nicht
+  ausgewaehlt ist, kommt nicht ins Archiv - sie fehlt danach auf dem Spielrechner.
+* Der **gewaehlte Dateiname** wird zum `overrides/`-Pfad. Ein Mod landet also als
+  `overrides/mods/<name>.jar` im Archiv und nach dem Import als `<Instanz>/mods/<name>.jar`.
+* Beim Import wird jeder Pfadbestandteil **entschaerft**: `..`, `.`, ein Wurzelverzeichnis und
+  ein Laufwerkspraefix fallen weg, der Rest wird bereinigt. Ein Archiv kann also nicht aus dem
+  Instanzordner heraus schreiben - aber es kann **umbenennen**, und dann passt der Name im
+  Spiel nicht mehr zum Namen in der Allowlist.
+
+**Was das fuer die Allowlist heisst:** Die Mods aus `overrides/mods/…` sind die Mods des
+ModPacks. Sie kommen vom Launcher, nicht vom Client - also `"owner": "launcher"` **mit**
+`version` und `sha256`. Sie duerfen **kein** `file` nennen: der Client installiert sie
+nicht, und die Datei gehoert nicht ins ModPack-Repo.
 
 ### Mods ohne `sha256`
 
@@ -421,34 +539,46 @@ aus genau diesen 25 Mods:
 
 | Mod-ID | Anzeigename | Quelle | Build im Pack |
 | --- | --- | --- | --- |
-| `nrc-abstraction` | nrc-abstraction | norisk | `26.4.4986007-working+fabric.26.3` |
-| `nrc-animations` | nrc-animations | norisk | `26.4.4986007-working+fabric.26.3` |
-| `nrc-client` | nrc-client | norisk | `26.4.4987138-working+fabric.26.3` |
-| `nrc-compat` | nrc-compat | norisk | `26.4.4986007-working+fabric.26.3` |
-| `nrc-cosmetics` | nrc-cosmetics | norisk | `26.4.4986007-working+fabric.26.3` |
-| `nrc-friends` | nrc-friends | norisk | `26.4.4986007-working+fabric.26.3` |
-| `nrc-mcreal` | nrc-mcreal | norisk | `26.4.4986007-working+fabric.26.3` |
-| `nrc-minigames` | nrc-minigames | norisk | `26.4.4986007-working+fabric.26.3` |
-| `nrc-owolib` | nrc-owolib | norisk | `26.4.4986007-working+fabric.26.3` |
-| `nrc-voicechat` | nrc-voicechat | norisk | `26.4.4986007-working+fabric.26.3` |
-| `sodium` | Sodium | modrinth | `bAZQdGpg` |
+| `nrc-abstraction` | nrc-abstraction | norisk | `26.4.6363223-working+fabric.26.3` |
+| `nrc-animations` | nrc-animations | norisk | `26.4.6351046-working+fabric.26.3` |
+| `nrc-client` | nrc-client | norisk | `26.4.6297484-working+fabric.26.3` |
+| `nrc-compat` | nrc-compat | norisk | `26.4.6362834-working+fabric.26.3` |
+| `nrc-cosmetics` | nrc-cosmetics | norisk | `26.4.6349411-working+fabric.26.3` |
+| `nrc-friends` | nrc-friends | norisk | `26.4.6297484-working+fabric.26.3` |
+| `nrc-mcreal` | nrc-mcreal | norisk | `26.4.6297484-working+fabric.26.3` |
+| `nrc-minigames` | nrc-minigames | norisk | `26.4.6297484-working+fabric.26.3` |
+| `nrc-owolib` | nrc-owolib | norisk | `26.4.6335919-working+fabric.26.3` |
+| `nrc-voicechat` | nrc-voicechat | norisk | `26.4.6297484-working+fabric.26.3` |
+| `nrc-mini` | nrc-mini | norisk | `26.4.5916041-working+fabric.26.3` |
+| `nrc-standalone` | nrc-standalone | norisk | `26.4.5916041-working+fabric.26.3` |
+| `sodium` | Sodium | modrinth | `WpLMZKBh` |
 | `fabric-language-kotlin` | Fabric Language Kotlin | modrinth | `SKW1BTL3` |
 | `fabric-api` | Fabric API | modrinth | `LEklt8GT` |
 | `immediatelyfast` | ImmediatelyFast | modrinth | `3MP9UR23` |
-| `entityculling` | Entity Culling | modrinth | `X1g3VhTx` |
 | `ferrite-core` | FerriteCore | modrinth | `d5ddUdiB` |
 | `lithium` | Lithium | modrinth | `xS0Q8LSi` |
 | `cloth-config` | Cloth Config API | modrinth | `fg2uyxOW` |
-| `moreculling` | MoreCulling | modrinth | `t7vAlfgO` |
 | `simple-voice-chat` | Simple Voice Chat | modrinth | `OLnMVWXy` |
 | `modmenu` | Mod Menu | modrinth | `kyy7dbrZ` |
 | `3dskinlayers` | 3D Skin Layers | modrinth | `gjM2TO0L` |
 | `shulkerboxtooltip` | Shulker Box Tooltip | modrinth | `Cj9VEeGt` |
-| `waveycapes` | WaveyCapes | modrinth | `HzJI5xeL` |
+| `waveycapes` | WaveyCaps | modrinth | `HzJI5xeL` |
 | `appleskin` | AppleSkin | modrinth | `PHjDtQay` |
 
 Die Mods `nrc-mixin-bootstrap` und `optifine` gehoeren zwar zum Pack, gibt es aber nur fuer
 Minecraft 1.7.10 bis 1.12.2 - fuer 26.3 sind sie nicht relevant.
+
+Die frueheren Mods `entityculling` und `moreculling` hat NoRisk am 2026-12-14 aus dem
+**Produktionspack** genommen - sie stehen deshalb nicht mehr in der Allowlist. In den
+Sonderpacks `verity-nexus`, `verity-minigame`, `twitch-integration` und
+`nrc-nightly-cleanup` sind sie noch enthalten; fuer das offizielle Produktionspack zaehlen
+sie nicht. Wer sie in einer aelteren Instanz noch installiert hat, bekommt sie als
+Verletzung gemeldet.
+
+Die Mods `nrc-mini` und `nrc-standalone` gehoeren zu den Packs `noriskclient-mini`
+beziehungsweise `noriskclient-standalone`, die jeweils nur diese eine Mod installieren.
+Beide sind offizielle NoRisk-Mods und stehen deshalb in derselben Tabelle - sonst wuerde
+ein Spieler mit einem dieser Packs seine Mod als Verletzung gemeldet bekommen.
 
 Die IDs und Anzeigenamen sind die aus dem offiziellen Pack. Die Spalte `Build` ist die
 Version, die der offizielle Launcher fuer diese Minecraft-Version benutzt. Bei den Mods von
@@ -457,7 +587,7 @@ Modrinth ist das die Modrinth-Version-ID.
 **Die Spalte `Build` gehoert NICHT in das Feld `version` der Allowlist.** Sie ist die
 Build-ID des offiziellen Launchers, nicht die Version der Mod. Der Client vergleicht
 `version` mit der Version aus dem `fabric.mod.json` der installierten Mod - dort steht
-etwa `0.6.0+mc1.21.8`, nicht `bAZQdGpg`. Eine solche Angabe wuerde als Verletzung gelten
+etwa `0.6.0+mc1.21.8`, nicht `WpLMZKBh`. Eine solche Angabe wuerde als Verletzung gelten
 und die Mod loeschen. In der Allowlist gehoert darum entweder **keine** Version hinein
 (dann prueft der Client nichts) oder die Version, die wirklich aus dem JAR gelesen wurde.
 
@@ -503,6 +633,55 @@ Der Vergleich ist case-insensitiv.
   Clients geschrieben, unabhaengig vom Benutzernamen.
 * Das Wiederherstellen der erlaubten Dateien aus `files/` - es laeuft, sobald die
   Konfiguration geladen wurde, ebenfalls unabhaengig vom Benutzernamen.
+
+---
+
+## 5a. `admins.json` - Administratoren des Servers
+
+Die Datei `allowed-usernames.json` befreit einen Spieler von den **automatischen
+Pruefungen**. Sie sagt aber nichts darueber, wer auf dem Server **handeln** darf - ein
+Spieler schliessen, ein ModPack deaktivieren, die Liste der Online-Spieler sehen. Das
+steht in `admins.json`:
+
+```json
+{
+  "admins": [
+    {
+      "uuid": "069a79f4-44e9-4726-a5be-fca90e38aaf5",
+      "username": "Sample_Craft"
+    }
+  ]
+}
+```
+
+* **`uuid`** - die UUID des Kontos. Sie ist der eigentliche Nachweis. Ein Name kann
+  von einem anderen Spieler genommen werden (auf einem Server im Offline-Modus darf
+  jeder jeden Namen benutzen, und Mojang gibt einen Namen nach einer Aenderung
+  zurueck) - die UUID gehoert zum Konto und kann niemandem weggenommen werden.
+* **`username`** - optional. Nur der Name, der dem Administrator angezeigt wird. Er
+  wird **nicht** als Nachweis benutzt.
+
+Auch ein reines JSON-Array ist moeglich:
+
+```json
+[ "069a79f4-44e9-4726-a5be-fca90e38aaf5" ]
+```
+
+Die UUID darf mit oder ohne Bindestriche geschrieben werden - der Vergleich ignoriert
+sie.
+
+**Wichtig:** Ein Eintrag **ohne** `uuid` wird nur ueber den Namen erkannt. Das ist
+schwaecher: der Name kann von einem anderen Spieler benutzt werden. Der Server
+schreibt dann eine Warnung in sein Log. Fuern echte Administratoren gehoert deshalb
+immer die UUID in die Datei.
+
+**Leere Liste heisst: niemand darf handeln.** Eine Datei, die nicht gelesen werden
+kann, ist ebenfalls eine leere Liste - nicht "alle duerfen".
+
+Die Rechte aus `admins.json` gelten fuer die **Server**-Aktionen. Das lokale
+Admin-Menue des Clients (Minus-Taste) ist davon getrennt: es zeigt die Daten des
+Clients und erlaubt die lokale Verwaltung (Pruefungen, Sperren zurueckholen,
+Handregeln) - diese Rechte braucht niemandem.
 
 ---
 
@@ -716,6 +895,41 @@ Der Server hat **keine Config-Datei**. Er liest dieselben Dateien wie der Client
   * `/sc close [Spieler]` - schliesst das Spiel des Spielers,
   * `/sc info [Spieler]` - zeigt Server- und Secure-Client-Informationen.
 * Es gibt **keine** weiteren Befehle, insbesondere keinen Konfigurationsbefehl.
+
+### Der Report des Clients
+
+Der Client meldet dem Server, was wirklich in seinem Spiel liegt. Das ist eine
+**Erweiterung** des Protokolls: der Kanal `secureclientadditions:mod_report` ist neu,
+und ein Server, der ihn nicht kennt, uebersieht ihn einfach. Der alte Ablauf
+(`hello`, `ban`, `close_game`, `info`) bleibt genau so bestehen wie vorher.
+
+* Beim Beitreten schickt der Server eine **Challenge** (`secureclientadditions:challenge`)
+  mit einer Zufallszahl.
+* Der Client antwortet mit seinem **Report** (`secureclientadditions:mod_report`). Der
+  Report nennt jede geladene Mod mit ID, Name, Version, **SHA-256** und dem **Besitzer**
+  (`Secure Client`, `Launcher`, `Spieler` oder `Installation`) sowie die Befunde der
+  Pruefung.
+* Der Report traegt den **Beweis**: den SHA-256 ueber die Zufallszahl und die Liste der
+  Mods. Der Server rechnet ihn nach und vergleicht.
+* Die Zufallszahl gilt **genau einmal**. Ein Report, der eine schon verbrauchte Zahl
+  traegt, ist eine Aufzeichnung und wird abgelehnt. Der Server fragt beim Beitreiten und
+  dann **alle 30 Sekunden** nach einem neuen Report - so hat der Client immer wieder neu
+  zu beweisen, dass er jetzt da ist. Der Client beantwortet jede Challenge sofort; ohne
+  den Abstand wuerden sich Server und Client nur gegenseitig fragen und antworten.
+* Der Server vergleicht die gemeldeten Hashes mit der Allowlist. Passt ein Hash nicht,
+  wird der Report **abgelehnt**.
+* Der Server **protokolliert das Verhalten**: ein Report, ein abgelehnter Report, ein
+  Verstoss und eine zwischen zwei Reports geaenderte Hash werden mitgezaehlt und
+  ueber `/sc info` sichtbar.
+
+**Was ein Report nicht beweist:** der Client ist der Angreifer, wenn er ein fremdes
+Programm ist. Der Beweis macht den Report **unveraenderlich auf dem Weg**, aber er
+beweist nicht, dass der Client keine nicht erlaubte Mod verschweigt. Dafuer gibt es
+keine Technik, die allein auf dem Client laeuft. Nur das Verhalten des Spielers auf
+dem Server (und die Hashes, die der Client selbst meldet) zeigen, was wirklich laeuft.
+Die Pruefung bleibt deshalb eine **gestaffelte** Sicherung: Allowlist, Blockliste,
+Hemmung des Attach-Mechanismus, Challenge mit einmaliger Zufallszahl, Audit auf dem
+Server.
 
 ---
 

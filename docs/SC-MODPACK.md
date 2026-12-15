@@ -20,6 +20,8 @@ Der Inhalt ist über **PR #6** in `main` des SC-ModPack-Repos gelandet (Merge-Co
 | `Prompt.md` | 636 Zeilen, die vollständige Spezifikation |
 | `secure-client/allowlist.json` | 25 Mods des offiziellen Packs `norisk-prod` (26.3/Fabric), alle mit `url` |
 | `secure-client/main.json` | `server.address = play.samplecraft.net`, Port `25565` |
+| `secure-client/allowed-usernames.json` | `Sample_Craft` - Ausnahme von allen Prüfungen |
+| `secure-client/admins.json` | die Administratoren des Servers, mit ihrer UUID |
 | `secure-client/disabled-norisk-functions.json` | leer - die Module werden serverseitig abgeschaltet |
 | `secure-client/files/` | leer - das offizielle Pack besteht nur aus Mods |
 
@@ -133,12 +135,16 @@ Vermerk für jede gesetzte Version.
    NoRisk-Instanz erfassbar.
 3. **Ausnahmen** in `secure-client/allowed-usernames.json`. `Sample_Craft` ist fest
    eingetragen und darf nicht entfernt werden.
-4. **NoRisk-Module** in `secure-client/disabled-norisk-functions.json`, z. B. `ZoomModule`.
+4. **Administratoren** in `secure-client/admins.json`. Die Datei nennt die Spieler, die auf
+   dem Server handeln dürfen — einen anderen Spieler schließen, das ModPack deaktivieren.
+   Der Nachweis ist die **UUID** des Kontos, nicht der Name: ein Name kann von einem anderen
+   Spieler benutzt werden. Eine leere Liste heißt: niemand darf handeln.
+5. **NoRisk-Module** in `secure-client/disabled-norisk-functions.json`, z. B. `ZoomModule`.
    Der NoRisk Client ist ein Utility-Client, deshalb geht es um Module und nicht um Cheats.
    Das ist die Konfiguration des **Servers**: er schickt beim Beitreten das offizielle
    `module_deactivate`-Payload, und die genannten Module sind in dieser Sitzung abgeschaltet.
    Der Client hat keine eigene Liste.
-5. **Sperren** in `secure-client/bans.json`.
+6. **Sperren** in `secure-client/bans.json`.
 
 Die vollständige Spezifikation steht in [`Prompt.md`](../Prompt.md) dieses Repos und in
 `Prompt.md` des SC-ModPack-Repos.

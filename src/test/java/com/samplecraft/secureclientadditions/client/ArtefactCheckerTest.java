@@ -10,36 +10,43 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.samplecraft.secureclientadditions.ArtefactAction;
+import com.samplecraft.secureclientadditions.ArtefactOwner;
+import com.samplecraft.secureclientadditions.config.ScConfig;
+
 import org.junit.jupiter.api.Test;
 
 /**
- * Tests the removal of the files that are not allowed.
+ * Tests the blocking of the files that are not allowed.
  *
- * <p>The removal is the sharpest tool of the client: it deletes files on the computer of the
- * player. A mistake deletes the wrong file - for example a mod that is allowed - and the
- * game may not even start afterwards.</p>
+ * <p>A file of the player is never deleted: it is renamed, so that the loader does not take
+ * it the next time the game starts. The file of the launcher and the file of the mod pack
+ * are never touched at all.</p>
  */
 class ArtefactCheckerTest {
 	@Test
-	void theFileOfTheViolationIsRemoved() throws IOException {
+	void theFileOfTheViolationIsBlockedAndNotDeleted() throws IOException {
 		Path directory = Files.createTempDirectory("secure-client");
 		Path file = directory.resolve("hack-client.jar");
 		Files.write(file, "hack".getBytes(StandardCharsets.UTF_8));
 
-		ArtefactChecker.Removal removal = ArtefactChecker.removeViolations(
-				List.of(violation(InstalledArtefacts.Kind.MOD, "Hack Client", "hackclient", file)),
+		ArtefactChecker.Blocking blocking = ArtefactChecker.blockViolations(
+				List.of(violation(InstalledArtefacts.Kind.MOD, "Hack Client", "hackclient", file,
+						ArtefactOwner.PLAYER, ArtefactAction.BLOCK)),
 				List.of(artefact(InstalledArtefacts.Kind.MOD, "Hack Client", "hackclient", file)));
 
-		assertEquals(List.of(file), removal.removed());
-		assertTrue(removal.pending().isEmpty());
-		assertTrue(removal.blocked().isEmpty());
-		assertFalse(Files.exists(file), "The file was not removed");
+		assertEquals(List.of(file), blocking.blocked());
+		assertTrue(blocking.pending().isEmpty());
+		assertTrue(blocking.failed().isEmpty());
+		assertFalse(Files.exists(file), "The file was not renamed");
+		assertTrue(Files.exists(directory.resolve("hack-client.jar.disabled")),
+				"The file was deleted instead of being renamed");
 	}
 
 	/**
 	 * Two mods can have the same name and belong to different files.
 	 *
-	 * <p>The file of the mod that is allowed must not be deleted because of a violation of
+	 * <p>The file of the mod that is allowed must not be blocked because of a violation of
 	 * the other one.</p>
 	 */
 	@Test
@@ -51,60 +58,137 @@ class ArtefactCheckerTest {
 		Files.write(allowedFile, "good".getBytes(StandardCharsets.UTF_8));
 		Files.write(badFile, "bad".getBytes(StandardCharsets.UTF_8));
 
-		ArtefactChecker.Removal removal = ArtefactChecker.removeViolations(
-				List.of(violation(InstalledArtefacts.Kind.MOD, "Sodium", "sodium", badFile)),
+		ArtefactChecker.Blocking blocking = ArtefactChecker.blockViolations(
+				List.of(violation(InstalledArtefacts.Kind.MOD, "Sodium", "sodium", badFile,
+						ArtefactOwner.PLAYER, ArtefactAction.BLOCK)),
 				List.of(
 						artefact(InstalledArtefacts.Kind.MOD, "Sodium", "sodium", allowedFile),
 						artefact(InstalledArtefacts.Kind.MOD, "Sodium", "sodium", badFile)));
 
-		assertEquals(List.of(badFile), removal.removed());
-		assertTrue(Files.exists(allowedFile), "The file of the allowed mod was removed");
-		assertFalse(Files.exists(badFile), "The file of the violation was not removed");
+		assertEquals(List.of(badFile), blocking.blocked());
+		assertTrue(Files.exists(allowedFile), "The file of the allowed mod was blocked");
+		assertFalse(Files.exists(badFile), "The file of the violation was not blocked");
 	}
 
-	/** A violation without an installed file cannot be removed - the game has to stop. */
+	/** A violation that is only reported does not touch any file. */
 	@Test
-	void aViolationWithoutAnArtefactIsBlocked() {
-		ArtefactChecker.Removal removal = ArtefactChecker.removeViolations(
-				List.of(violation(InstalledArtefacts.Kind.MOD, "Hack Client", "hackclient", null)),
+	void aReportedViolationIsNotBlocked() throws IOException {
+		Path directory = Files.createTempDirectory("secure-client");
+		Path file = directory.resolve("replaced.jar");
+		Files.write(file, "replaced".getBytes(StandardCharsets.UTF_8));
+
+		ArtefactChecker.Blocking blocking = ArtefactChecker.blockViolations(
+				List.of(violation(InstalledArtefacts.Kind.MOD, "Replaced", "replaced", file,
+						ArtefactOwner.LAUNCHER, ArtefactAction.REPORT)),
+				List.of(artefact(InstalledArtefacts.Kind.MOD, "Replaced", "replaced", file)));
+
+		assertTrue(blocking.isEmpty());
+		assertTrue(Files.exists(file), "The file of the launcher was touched");
+	}
+
+	/** A violation without an installed file cannot be blocked - the game has to stop. */
+	@Test
+	void aViolationWithoutAnArtefactFails() {
+		ArtefactChecker.Blocking blocking = ArtefactChecker.blockViolations(
+				List.of(violation(InstalledArtefacts.Kind.MOD, "Hack Client", "hackclient", null,
+						ArtefactOwner.PLAYER, ArtefactAction.BLOCK)),
 				List.of());
 
-		assertTrue(removal.removed().isEmpty());
-		assertTrue(removal.pending().isEmpty());
-		assertEquals(1, removal.blocked().size());
+		assertTrue(blocking.blocked().isEmpty());
+		assertTrue(blocking.pending().isEmpty());
+		assertEquals(1, blocking.failed().size());
 	}
 
 	/** An agent that was started from a library of the system has no file at all. */
 	@Test
-	void anArtefactWithoutAFileIsBlocked() {
-		ArtefactChecker.Removal removal = ArtefactChecker.removeViolations(
-				List.of(violation(InstalledArtefacts.Kind.AGENT, "agent.jar", "agent.jar", null)),
+	void anArtefactWithoutAFileFails() {
+		ArtefactChecker.Blocking blocking = ArtefactChecker.blockViolations(
+				List.of(violation(InstalledArtefacts.Kind.AGENT, "agent.jar", "agent.jar", null,
+						ArtefactOwner.PLAYER, ArtefactAction.BLOCK)),
 				List.of(artefact(InstalledArtefacts.Kind.AGENT, "agent.jar", "agent.jar", null)));
 
-		assertTrue(removal.removed().isEmpty());
-		assertTrue(removal.pending().isEmpty());
-		assertEquals(1, removal.blocked().size());
+		assertTrue(blocking.blocked().isEmpty());
+		assertTrue(blocking.pending().isEmpty());
+		assertEquals(1, blocking.failed().size());
+	}
+
+	/**
+	 * An agent outside of the game stops the game - even though its file may not be
+	 * touched.
+	 *
+	 * <p>An agent is already part of the running process: renaming its file does not
+	 * take it out of the game. The file belongs to the installation and is only
+	 * reported, but the game still has to stop - the player could simply close the
+	 * screen and play with the agent.</p>
+	 */
+	@Test
+	void anAgentOutsideOfTheGameStopsTheGame() throws IOException {
+		Path game = Files.createTempDirectory("secure-client-game");
+		Path outside = Files.createTempDirectory("secure-client-outside");
+		Path agent = outside.resolve("evil-agent.jar");
+
+		Files.write(agent, "agent".getBytes(StandardCharsets.UTF_8));
+
+		ArtefactChecker.Blocking blocking = ArtefactChecker.blockViolations(
+				List.of(violation(InstalledArtefacts.Kind.AGENT, "evil-agent.jar", "evil-agent.jar",
+						agent, ArtefactOwner.INSTALLATION, ArtefactAction.REPORT)),
+				List.of(artefact(InstalledArtefacts.Kind.AGENT, "evil-agent.jar", "evil-agent.jar", agent)),
+				game);
+
+		assertTrue(blocking.blocked().isEmpty());
+		assertTrue(blocking.pending().isEmpty());
+		assertEquals(1, blocking.failed().size(),
+				"The agent was not reported as failed - the game would go on with it");
+		assertTrue(Files.exists(agent), "The agent was deleted although it is outside of the game");
+	}
+
+	/**
+	 * An agent inside of the game is blocked - and the game stops anyway.
+	 *
+	 * <p>The file is renamed, so that it is not loaded the next time the game starts.
+	 * The agent that runs now is not taken out of the process by that.</p>
+	 */
+	@Test
+	void anAgentInsideOfTheGameIsBlocked() throws IOException {
+		Path game = Files.createTempDirectory("secure-client-game");
+		Path agent = game.resolve("evil-agent.jar");
+
+		Files.write(agent, "agent".getBytes(StandardCharsets.UTF_8));
+
+		ArtefactChecker.Blocking blocking = ArtefactChecker.blockViolations(
+				List.of(violation(InstalledArtefacts.Kind.AGENT, "evil-agent.jar", "evil-agent.jar",
+						agent, ArtefactOwner.PLAYER, ArtefactAction.BLOCK)),
+				List.of(artefact(InstalledArtefacts.Kind.AGENT, "evil-agent.jar", "evil-agent.jar", agent)),
+				game);
+
+		assertEquals(List.of(agent), blocking.blocked());
+		assertTrue(blocking.pending().isEmpty());
+		assertTrue(blocking.failed().isEmpty());
+		assertFalse(Files.exists(agent), "The file was not renamed");
+		assertTrue(Files.exists(game.resolve("evil-agent.jar.disabled")),
+				"The file was deleted instead of being renamed");
 	}
 
 	/** An artefact of another kind is not the artefact of the violation. */
 	@Test
-	void anArtefactOfAnotherKindIsNotRemoved() throws IOException {
+	void anArtefactOfAnotherKindIsNotBlocked() throws IOException {
 		Path directory = Files.createTempDirectory("secure-client");
 		Path file = directory.resolve("pack.zip");
 		Files.write(file, "pack".getBytes(StandardCharsets.UTF_8));
 
-		ArtefactChecker.Removal removal = ArtefactChecker.removeViolations(
-				List.of(violation(InstalledArtefacts.Kind.MOD, "pack.zip", "pack.zip", file)),
+		ArtefactChecker.Blocking blocking = ArtefactChecker.blockViolations(
+				List.of(violation(InstalledArtefacts.Kind.MOD, "pack.zip", "pack.zip", file,
+						ArtefactOwner.PLAYER, ArtefactAction.BLOCK)),
 				List.of(artefact(InstalledArtefacts.Kind.RESOURCE_PACK, "pack.zip", "pack.zip", file)));
 
-		assertTrue(removal.removed().isEmpty());
-		assertEquals(1, removal.blocked().size());
-		assertTrue(Files.exists(file), "The file was removed although it is another kind");
+		assertTrue(blocking.blocked().isEmpty());
+		assertEquals(1, blocking.failed().size());
+		assertTrue(Files.exists(file), "The file was blocked although it is another kind");
 	}
 
-	/** Several violations are removed one after the other. */
+	/** Several violations are blocked one after the other. */
 	@Test
-	void everyViolationIsRemoved() throws IOException {
+	void everyViolationIsBlocked() throws IOException {
 		Path directory = Files.createTempDirectory("secure-client");
 		Path first = directory.resolve("first.jar");
 		Path second = directory.resolve("second.jar");
@@ -112,52 +196,105 @@ class ArtefactCheckerTest {
 		Files.write(first, "one".getBytes(StandardCharsets.UTF_8));
 		Files.write(second, "two".getBytes(StandardCharsets.UTF_8));
 
-		ArtefactChecker.Removal removal = ArtefactChecker.removeViolations(
+		ArtefactChecker.Blocking blocking = ArtefactChecker.blockViolations(
 				List.of(
-						violation(InstalledArtefacts.Kind.MOD, "First", "first", first),
-						violation(InstalledArtefacts.Kind.MOD, "Second", "second", second)),
+						violation(InstalledArtefacts.Kind.MOD, "First", "first", first,
+								ArtefactOwner.PLAYER, ArtefactAction.BLOCK),
+						violation(InstalledArtefacts.Kind.MOD, "Second", "second", second,
+								ArtefactOwner.PLAYER, ArtefactAction.BLOCK)),
 				List.of(
 						artefact(InstalledArtefacts.Kind.MOD, "First", "first", first),
 						artefact(InstalledArtefacts.Kind.MOD, "Second", "second", second)));
 
-		assertEquals(2, removal.removed().size());
+		assertEquals(2, blocking.blocked().size());
 		assertFalse(Files.exists(first));
 		assertFalse(Files.exists(second));
 	}
 
 	/** A file that is not there is not a problem - the game may still go on. */
 	@Test
-	void aFileThatIsNotThereIsRemoved() {
+	void aFileThatIsNotThereIsNothing() {
 		Path file = Path.of("does-not-exist.jar");
 
-		ArtefactChecker.Removal removal = ArtefactChecker.removeViolations(
-				List.of(violation(InstalledArtefacts.Kind.MOD, "Gone", "gone", file)),
+		ArtefactChecker.Blocking blocking = ArtefactChecker.blockViolations(
+				List.of(violation(InstalledArtefacts.Kind.MOD, "Gone", "gone", file,
+						ArtefactOwner.PLAYER, ArtefactAction.BLOCK)),
 				List.of(artefact(InstalledArtefacts.Kind.MOD, "Gone", "gone", file)));
 
-		assertEquals(List.of(file), removal.removed());
-		assertTrue(removal.blocked().isEmpty());
+		assertTrue(blocking.failed().isEmpty());
+		assertTrue(blocking.blocked().isEmpty());
+		assertTrue(blocking.pending().isEmpty());
 	}
 
-	/** A violation of the file system. */
+	/** A file that is locked by the running game is renamed after the game has stopped. */
 	@Test
-	void aFileThatCannotBeRemovedIsPending() throws IOException {
+	void aLockedFileIsPending() throws IOException {
 		Path directory = Files.createTempDirectory("secure-client");
-		Path file = directory.resolve("locked.jar");
+		Path folder = Files.createDirectory(directory.resolve("locked"));
+		Path file = folder.resolve("hack-client.jar");
 		Files.write(file, "locked".getBytes(StandardCharsets.UTF_8));
 
-		// A folder cannot be deleted with a file in it - the file stays and the game
-		// removes it after it has stopped.
-		Path folder = directory.resolve("folder.jar");
-		Files.createDirectory(folder);
-		Files.write(folder.resolve("in-it.jar"), "x".getBytes(StandardCharsets.UTF_8));
+		folder.toFile().setWritable(false, false);
 
-		ArtefactChecker.Removal removal = ArtefactChecker.removeViolations(
-				List.of(violation(InstalledArtefacts.Kind.MOD, "Folder", "folder", folder)),
-				List.of(artefact(InstalledArtefacts.Kind.MOD, "Folder", "folder", folder)));
+		ArtefactChecker.Blocking blocking;
 
-		assertTrue(removal.removed().isEmpty());
-		assertEquals(List.of(folder), removal.pending());
-		assertTrue(removal.blocked().isEmpty());
+		try {
+			blocking = ArtefactChecker.blockViolations(
+					List.of(violation(InstalledArtefacts.Kind.MOD, "Hack", "hack", file,
+							ArtefactOwner.PLAYER, ArtefactAction.BLOCK)),
+					List.of(artefact(InstalledArtefacts.Kind.MOD, "Hack", "hack", file)));
+		} finally {
+			folder.toFile().setWritable(true, false);
+		}
+
+		assertTrue(blocking.blocked().isEmpty());
+		assertTrue(blocking.failed().isEmpty());
+		assertEquals(List.of(file), blocking.pending());
+	}
+
+	/**
+	 * Only the packs of the player are reported.
+	 *
+	 * <p>Die Packs, die der Server schickt, liegen im Download-Ordner des Spiels und
+	 * gehoeren dem Server. Ein Server, der ein Pack schickt, darf nicht durch die
+	 * Pruefung eines Clients kaputtgemacht werden. Kopiert der Spieler ein solches
+	 * Pack in den Resource-Pack-Ordner, ist es eine Datei des Spielers - und dann
+	 * wird sie geprueft wie jede andere.</p>
+	 */
+	@Test
+	void onlyThePacksOfThePlayerAreReported() throws IOException {
+		Path directory = Files.createTempDirectory("secure-client");
+		Path pack = directory.resolve("complement.zip");
+		Files.write(pack, "pack".getBytes(StandardCharsets.UTF_8));
+
+		List<InstalledArtefacts.Artefact> artefacts = InstalledArtefacts.resourcePacksIn(directory);
+
+		assertEquals(1, artefacts.size());
+		assertEquals("complement.zip", artefacts.get(0).name());
+		assertEquals(pack.toAbsolutePath().normalize(), artefacts.get(0).file());
+	}
+
+	/** A file that is not a resource pack is not a resource pack. */
+	@Test
+	void aFileThatIsNoZipIsNoResourcePack() throws IOException {
+		Path directory = Files.createTempDirectory("secure-client");
+		Files.write(directory.resolve("notes.txt"), "text".getBytes(StandardCharsets.UTF_8));
+
+		assertTrue(InstalledArtefacts.resourcePacksIn(directory).isEmpty());
+	}
+
+	/** Every file in the shader folder is a shader - the name of the file is used. */
+	@Test
+	void everyFileInTheShaderFolderIsAShader() throws IOException {
+		Path directory = Files.createTempDirectory("secure-client");
+		Path shader = directory.resolve("complementary.zip");
+		Files.write(shader, "shader".getBytes(StandardCharsets.UTF_8));
+
+		List<InstalledArtefacts.Artefact> artefacts = InstalledArtefacts.shadersIn(directory);
+
+		assertEquals(1, artefacts.size());
+		assertEquals(InstalledArtefacts.Kind.SHADER, artefacts.get(0).kind());
+		assertEquals("complementary.zip", artefacts.get(0).name());
 	}
 
 	/** An installed artefact. */
@@ -168,8 +305,76 @@ class ArtefactCheckerTest {
 
 	/** A violation of the allow list. */
 	private static ArtefactChecker.Violation violation(InstalledArtefacts.Kind kind, String name,
-			String id, Path file) {
+			String id, Path file, ArtefactOwner owner, ArtefactAction action) {
 		return new ArtefactChecker.Violation(kind, name, id, "1.0.0", "", "", "nicht auf der Allowlist",
-				file);
+				file, owner, action);
+	}
+
+	/**
+	 * A mod of the launcher that is not installed is reported.
+	 *
+	 * <p>The client never installs a file of the launcher - the launcher has to deliver
+	 * it. If the file is missing, nobody notices: the mod is simply not there. The client
+	 * says so, because it cannot repair that itself.</p>
+	 */
+	@Test
+	void aMissingModOfTheLauncherIsReported() {
+		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("My Mod", "mymod", null,
+				"6d2a6421c05848d27b69edff3223d86df2e41d474fecb6510567c85eb906558a", "1.0.0", null,
+				"mymod-1.0.0.jar", null, "launcher");
+
+		List<ScConfig.AllowedEntry> missing = ArtefactChecker.missingLauncherFiles(List.of(entry),
+				List.of());
+
+		assertEquals(1, missing.size(), "The missing mod of the launcher is reported");
+		assertEquals("mymod", missing.get(0).id());
+	}
+
+	/** A mod of the launcher that is installed is not reported. */
+	@Test
+	void anInstalledModOfTheLauncherIsNotReported() throws IOException {
+		Path directory = Files.createTempDirectory("secure-client");
+		Path file = directory.resolve("mymod-1.0.0.jar");
+		Files.write(file, "mod".getBytes(StandardCharsets.UTF_8));
+
+		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("My Mod", "mymod", null,
+				"6d2a6421c05848d27b69edff3223d86df2e41d474fecb6510567c85eb906558a", "1.0.0", null,
+				"mymod-1.0.0.jar", null, "launcher");
+
+		List<ScConfig.AllowedEntry> missing = ArtefactChecker.missingLauncherFiles(List.of(entry),
+				List.of(artefact(InstalledArtefacts.Kind.MOD, "My Mod", "mymod", file)));
+
+		assertTrue(missing.isEmpty(), "An installed mod of the launcher is not reported");
+	}
+
+	/**
+	 * The mods of the official pack are named without a version and without a hash.
+	 *
+	 * <p>The launcher installs them depending on the loader and the Minecraft version, so
+	 * a missing one is normal. It must not be reported - otherwise every player would see
+	 * a warning about a mod that was never supposed to be there.</p>
+	 */
+	@Test
+	void aModOfTheOfficialPackIsNotReportedWhenItIsMissing() {
+		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("Sodium", "sodium", null, "", "",
+				null, "sodium.jar", null, "launcher");
+
+		List<ScConfig.AllowedEntry> missing = ArtefactChecker.missingLauncherFiles(List.of(entry),
+				List.of());
+
+		assertTrue(missing.isEmpty(), "A mod of the official pack is not reported");
+	}
+
+	/** A mod of the mod pack is installed by the client - a missing one is no problem. */
+	@Test
+	void aMissingModOfTheModPackIsNotReported() {
+		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("My Mod", "mymod", null,
+				"6d2a6421c05848d27b69edff3223d86df2e41d474fecb6510567c85eb906558a", "1.0.0",
+				"files/mods/mymod-1.0.0.jar", "mymod-1.0.0.jar", null, "modpack");
+
+		List<ScConfig.AllowedEntry> missing = ArtefactChecker.missingLauncherFiles(List.of(entry),
+				List.of());
+
+		assertTrue(missing.isEmpty(), "A mod of the mod pack is not reported");
 	}
 }

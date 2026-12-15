@@ -10,34 +10,44 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 /**
- * Tests the helper that removes the locked files after the game has stopped.
+ * Tests the helper that blocks the locked files after the game has stopped.
+ *
+ * <p>The files are renamed and not deleted: the file of the player stays on the disk and is
+ * only renamed, so that the loader does not take it the next time the game starts.</p>
  */
 class CleanupHelperTest {
 	@Test
-	void aFileIsRemoved() throws IOException {
+	void aFileIsBlocked() throws IOException {
 		Path directory = Files.createTempDirectory("secure-client");
 		Path file = directory.resolve("hack-client.jar");
 		Files.writeString(file, "not allowed");
 
-		assertTrue(CleanupHelper.delete(file, 1, 1L));
+		assertTrue(CleanupHelper.block(file, 1, 1L));
 		assertFalse(Files.exists(file));
+		assertTrue(Files.exists(directory.resolve("hack-client.jar.disabled")));
 	}
 
 	@Test
-	void aFileThatIsAlreadyGoneCountsAsRemoved() throws IOException {
+	void aFileThatIsAlreadyGoneCountsAsBlocked() throws IOException {
 		Path directory = Files.createTempDirectory("secure-client");
 
-		assertTrue(CleanupHelper.delete(directory.resolve("nothing.jar"), 1, 1L));
+		assertTrue(CleanupHelper.block(directory.resolve("nothing.jar"), 1, 1L));
 	}
 
 	@Test
-	void aLockedFileIsNotRemoved() throws IOException {
+	void aLockedFileIsNotBlocked() throws IOException {
 		Path directory = Files.createTempDirectory("secure-client");
-		Path locked = Files.createDirectory(directory.resolve("locked.jar"));
-		Files.writeString(locked.resolve("entry"), "not allowed");
+		Path folder = Files.createDirectory(directory.resolve("locked"));
+		Path locked = folder.resolve("hack-client.jar");
+		Files.writeString(locked, "not allowed");
 
-		assertFalse(CleanupHelper.delete(locked, 2, 1L));
-		assertTrue(Files.exists(locked));
+		folder.toFile().setWritable(false, false);
+
+		try {
+			assertFalse(CleanupHelper.block(locked, 2, 1L));
+		} finally {
+			folder.toFile().setWritable(true, false);
+		}
 	}
 
 	@Test

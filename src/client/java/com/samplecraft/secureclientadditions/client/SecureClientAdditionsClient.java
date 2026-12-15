@@ -1,18 +1,29 @@
 package com.samplecraft.secureclientadditions.client;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
+import com.samplecraft.secureclientadditions.ArtefactAction;
+import com.samplecraft.secureclientadditions.ArtefactOwner;
+import com.samplecraft.secureclientadditions.ArtefactOwnership;
+import com.samplecraft.secureclientadditions.ArtefactRules;
 import com.samplecraft.secureclientadditions.JvmInjection;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
+import com.samplecraft.secureclientadditions.config.AdminSettings;
 import com.samplecraft.secureclientadditions.config.ModPackRepository;
 import com.samplecraft.secureclientadditions.config.NoRiskConfigWriter;
 import com.samplecraft.secureclientadditions.config.ScConfig;
 import com.samplecraft.secureclientadditions.config.ScConfigService;
+import com.samplecraft.secureclientadditions.net.AdminActionPayload;
+import com.samplecraft.secureclientadditions.net.AdminReplyPayload;
 import com.samplecraft.secureclientadditions.net.BanPayload;
+import com.samplecraft.secureclientadditions.net.ChallengePayload;
 import com.samplecraft.secureclientadditions.net.CloseGamePayload;
 import com.samplecraft.secureclientadditions.net.HelloPayload;
 import com.samplecraft.secureclientadditions.net.InfoPayload;
+import com.samplecraft.secureclientadditions.net.ModReportPayload;
+import com.samplecraft.secureclientadditions.net.ModReportProof;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -42,9 +53,24 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 
 	private static volatile boolean checksDone;
 	private static volatile boolean artefactsChecked;
+	private static volatile boolean missingReported;
 	private static volatile boolean restartRequested;
 	private static volatile boolean filesSynced;
 	private static volatile String lastViolation;
+	private static volatile String nonce = "";
+
+	/**
+	 * Whether the current random number was already used for a report.
+	 *
+	 * <p>The server uses every number once. The client therefore remembers that it
+	 * already answered with this number - a second report with the same number would be
+	 * a replay and the server would reject it.</p>
+	 */
+	private static volatile boolean nonceUsed;
+
+	/** The result of the last check - the answer to the challenge of the server. */
+	private static volatile ArtefactChecker.Result lastResult;
+
 	private static int startupTicks;
 	private static int ticksSinceRefresh;
 	private static int ticksSinceCheck;
@@ -52,6 +78,8 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		blockAttachMechanism();
+
+		ScAdminKeys.register();
 
 		refreshConfiguration();
 
@@ -153,8 +181,9 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 			return;
 		}
 
-		if (config.isAllowedUsername(username)) {
-			// The player is on the allow list and is therefore not checked at all.
+		if (config.isAllowedUsername(username) && !AdminSettings.get().checksForMe()) {
+			// The player is on the allow list and is therefore not checked at all - the
+			// administrator of the client can switch that off for himself.
 			return;
 		}
 
@@ -217,7 +246,50 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(InfoPayload.TYPE, (payload, context) -> {
 			Minecraft client = context.client();
 
-			client.execute(() -> client.gui.setScreen(new ScInfoScreen(payload.title(), payload.message())));
+			client.execute(() -> {
+				// The answer of the server to the request for the list of the players is
+				// shown in the admin menu, every other answer in its own screen.
+				if (client.gui != null && client.gui.screen() instanceof ScAdminScreen admin) {
+					admin.setOnlinePlayers(SecureClientAdditionsClient.onlinePlayers(payload.message()));
+					return;
+				}
+
+				client.gui.setScreen(new ScInfoScreen(payload.title(), payload.message()));
+			});
+		});
+
+		ClientPlayNetworking.registerGlobalReceiver(ChallengePayload.TYPE, (payload, context) -> {
+			// The server asks for the report about the installation of the client. The
+			// random number belongs to this connection - the report answers it. Every
+			// number is used once, so the client answers a new number only once.
+			nonce = payload.nonce() == null ? "" : payload.nonce();
+			nonceUsed = false;
+
+			SecureClientAdditions.LOGGER.info("The server asked for the report of the client");
+
+			Minecraft client = context.client();
+			ScConfig.Data config = ScConfigService.get().config();
+
+			client.execute(() -> sendReport(client, config, lastResult));
+		});
+
+		ClientPlayNetworking.registerGlobalReceiver(AdminReplyPayload.TYPE, (payload, context) -> {
+			// The answer of the server to a request of the administrator. It belongs to
+			// the admin menu - not into the chat of the game.
+			String message = payload.message() == null ? "" : payload.message();
+
+			SecureClientAdditions.LOGGER.info("The server answered: {}", message);
+
+			Minecraft client = context.client();
+
+			client.execute(() -> {
+				if (client.gui != null && client.gui.screen() instanceof ScAdminScreen admin) {
+					admin.setServerMessage(message);
+					return;
+				}
+
+				client.gui.setScreen(new ScInfoScreen("Secure Client", message));
+			});
 		});
 
 		ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
@@ -260,6 +332,8 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 			return;
 		}
 
+		ScAdminKeys.tick(client);
+
 		startupTicks++;
 		ticksSinceRefresh++;
 		ticksSinceCheck++;
@@ -277,7 +351,7 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 
 		String username = client.getGameProfile().name();
 
-		if (config.isAllowedUsername(username)) {
+		if (config.isAllowedUsername(username) && !AdminSettings.get().checksForMe()) {
 			// The player is on the allow list and is therefore not checked at all. The server
 			// does not deactivate these players either, so the client must not show the
 			// deactivation screen to them.
@@ -349,8 +423,15 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 	private void runChecks(Minecraft client, ScConfig.Data config) {
 		ArtefactChecker.Result result = ArtefactChecker.check(config);
 
+		// The result is kept: the answer to the challenge of the server names the
+		// findings of the last check, even when the check ran a while ago.
+		lastResult = result;
+
+		reportMissingLauncherFiles(config);
+
 		if (result.isClean()) {
 			SecureClientAdditions.LOGGER.info("All installed artefacts are allowed ({} checked)", result.allowed().size());
+			sendReport(client, config, result);
 			return;
 		}
 
@@ -360,6 +441,219 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 
 		lastViolation = result.violations().get(0).toString();
 		ScResetter.reset(client, config, result);
+		sendReport(client, config, result);
+	}
+
+	/**
+	 * Sends the report about the installation of the client to the server.
+	 *
+	 * <p>The report names every loaded mod with its version and its hash and answers the
+	 * challenge of the server with the proof. The server can therefore tell that the
+	 * report belongs to this connection - and it can compare the mods with the allow list
+	 * of the mod pack.</p>
+	 *
+	 * <p>The random number of the server is used once. A report that was already sent
+	 * with a number is not sent a second time - the server would reject it as a replay
+	 * anyway. The next number comes with the next challenge of the server.</p>
+	 *
+	 * @param client the client
+	 * @param config the configuration of the mod pack
+	 * @param result the result of the check, or {@code null} if it did not run yet
+	 */
+	private static void sendReport(Minecraft client, ScConfig.Data config, ArtefactChecker.Result result) {
+		String number = nonce;
+
+		if (number.isEmpty()) {
+			// The server did not ask - there is nothing to answer.
+			return;
+		}
+
+		if (nonceUsed) {
+			// The number was already used for a report. The server uses every number
+			// once, so a second report with it would be a replay.
+			return;
+		}
+
+		if (!AdminSettings.get().reportToServer()) {
+			return;
+		}
+
+		if (!ClientPlayNetworking.canSend(ModReportPayload.TYPE)) {
+			return;
+		}
+
+		List<ModReportPayload.ModInfo> mods = reportedMods(config);
+		List<ModReportPayload.Finding> findings = result == null ? List.of() : reportedFindings(result);
+
+		String username = client.getGameProfile().name();
+		String proof = ModReportProof.compute(number, mods);
+
+		ClientPlayNetworking.send(ModReportPayload.report(username, statusOf(result), SecureClientAdditions.version(),
+				clientVersion(), mods, findings, number, proof));
+
+		nonceUsed = true;
+
+		SecureClientAdditions.LOGGER.info("The report of the client was sent ({} mods, status {})",
+				mods.size(), statusOf(result));
+	}
+
+	/** The mods that are loaded, with the owner of every file. */
+	private static List<ModReportPayload.ModInfo> reportedMods(ScConfig.Data config) {
+		List<ModReportPayload.ModInfo> mods = new ArrayList<>();
+		ArtefactOwnership ownership = InstalledArtefacts.ownership();
+
+		for (InstalledArtefacts.Artefact artefact : InstalledArtefacts.mods()) {
+			ScConfig.AllowedEntry entry = ArtefactChecker.findEntry(config.allowedMods(), artefact);
+			ArtefactOwner owner = ArtefactRules.ownerOf(entry, ownership.ownerOf(artefact.file()), false);
+
+			mods.add(new ModReportPayload.ModInfo(artefact.id(), artefact.name(), artefact.version(),
+					artefact.sha256(), owner.name()));
+		}
+
+		return mods;
+	}
+
+	/** The findings of the check. */
+	private static List<ModReportPayload.Finding> reportedFindings(ArtefactChecker.Result result) {
+		List<ModReportPayload.Finding> findings = new ArrayList<>();
+
+		for (ArtefactChecker.Violation violation : result.violations()) {
+			findings.add(new ModReportPayload.Finding(violation.kind().label(), violation.id(),
+					violation.name(), violation.version(), violation.actualHash(), violation.owner().name(),
+					violation.action().name(), violation.reason(),
+					violation.file() == null ? "" : violation.file().toString()));
+		}
+
+		return findings;
+	}
+
+	/** The status of the check for the report. */
+	private static ModReportPayload.Status statusOf(ArtefactChecker.Result result) {
+		if (result == null || result.violations().isEmpty()) {
+			return ModReportPayload.Status.OK;
+		}
+
+		boolean agent = false;
+
+		for (ArtefactChecker.Violation violation : result.violations()) {
+			if (violation.action() == ArtefactAction.BLOCK
+					&& violation.kind() == InstalledArtefacts.Kind.AGENT) {
+				agent = true;
+			}
+		}
+
+		if (agent) {
+			return ModReportPayload.Status.FAILED;
+		}
+
+		if (!result.blocks().isEmpty()) {
+			return ModReportPayload.Status.BLOCKED;
+		}
+
+		return ModReportPayload.Status.REPORTED;
+	}
+
+	/**
+	 * Starts the check again.
+	 *
+	 * <p>The administrator of the client uses it after he has changed something - a mod
+	 * that was blocked and is now allowed, for example.</p>
+	 */
+	public static void requestRecheck() {
+		checksDone = false;
+		artefactsChecked = false;
+		ticksSinceCheck = 0;
+
+		SecureClientAdditions.LOGGER.info("The check was started again");
+	}
+
+	/** Loads the configuration of the mod pack again. */
+	public static void requestRefresh() {
+		SecureClientAdditions.LOGGER.info("The configuration is loaded again");
+	}
+
+	/**
+	 * Asks the server for the players that are online.
+	 *
+	 * <p>The server answers with the list of the names - the answer is shown in the admin
+	 * menu.</p>
+	 */
+	public static void requestOnlinePlayers() {
+		if (!ClientPlayNetworking.canSend(AdminActionPayload.TYPE)) {
+			return;
+		}
+
+		ClientPlayNetworking.send(new AdminActionPayload("list", ""));
+	}
+
+	/**
+	 * Asks the server to do something for another player.
+	 *
+	 * @param action what should happen - see {@link AdminActionPayload.Action}
+	 * @param target the name of the player
+	 */
+	public static void requestAdminAction(String action, String target) {
+		if (!ClientPlayNetworking.canSend(AdminActionPayload.TYPE)) {
+			SecureClientAdditions.LOGGER.warn("The server does not know the admin menu - the request was not sent");
+			return;
+		}
+
+		ClientPlayNetworking.send(new AdminActionPayload(action, target));
+	}
+
+	/**
+	 * The names of the players that the server has sent.
+	 *
+	 * @param message the answer of the server
+	 * @return the names
+	 */
+	static List<String> onlinePlayers(String message) {
+		List<String> names = new ArrayList<>();
+
+		if (message == null) {
+			return names;
+		}
+
+		for (String line : message.split("\n")) {
+			String name = line.trim();
+
+			if (name.isEmpty()) {
+				continue;
+			}
+
+			if (name.startsWith("Online Spieler:")) {
+				// The number of the players is not a name.
+				continue;
+			}
+
+			names.add(name);
+		}
+
+		return names;
+	}
+
+	/**
+	 * Says which files of the launcher are missing.
+	 *
+	 * <p>The client does not install a file of the launcher - the launcher has to deliver
+	 * it. A missing one is therefore invisible for the player, and the mod pack cannot be
+	 * fixed by the client either. The report is written once per session: the check runs
+	 * again and again, and the same line would be in the log over and over again.</p>
+	 */
+	private static void reportMissingLauncherFiles(ScConfig.Data config) {
+		if (missingReported) {
+			return;
+		}
+
+		missingReported = true;
+
+		List<ScConfig.AllowedEntry> missing = ArtefactChecker.missingLauncherFiles(config.allowedMods(),
+				InstalledArtefacts.mods());
+
+		for (ScConfig.AllowedEntry entry : missing) {
+			SecureClientAdditions.LOGGER.warn("The mod {} belongs to the launcher, but it is not installed - "
+					+ "the launcher has to deliver it, the client does not install it", entry.name());
+		}
 	}
 
 	/** The last violation that was detected, used by the reset screen. */

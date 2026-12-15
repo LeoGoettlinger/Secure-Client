@@ -4,6 +4,96 @@ Die Aenderungen an der Mod. Der Stand des ModPack-Repos steht in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack); die vollstaendige
 Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
+## v1.1.6
+
+Dieses Release bringt den Besitz einer Datei in die Allowlist und einen Weg, auf dem
+der Server sieht, was wirklich in einem Spiel laeuft.
+
+### Neu
+
+* **Der Besitz einer Datei steht in der Allowlist.** Jeder Eintrag nennt jetzt seinen
+  Besitzer:
+  * `modpack` - das ModPack besitzt die Datei. Der Client laedt sie, aktualisiert sie und
+    ersetzt sie, wenn sie fehlt oder nicht mehr passt. Das ist der Default.
+  * `launcher` - der offizielle Launcher des Spielers besitzt die Datei. Sie liegt in
+    seinem Mod-Cache oder in seinem eigenen Mod-Ordner. Der Client installiert sie nicht
+    (das Spiel startet nicht mit zwei Kopien derselben Mod) und mischt sich nicht ein:
+    der Launcher darf sie jederzeit aktualisieren.
+  * `player` - der Spieler besitzt die Datei. Der Client installiert sie nicht, ersetzt
+    sie nicht und stellt sie nicht wieder her - er meldet sie nur.
+* **Nicht erlaubte Dateien werden gesperrt, nicht geloescht.** Bisher hat der Client
+  eine fremde Mod aus dem Ordner der Mods entfernt. Das ist bei einer Datei, die der
+  Spieler selbst dorthin gelegt hat, der falsche Rat: der Spieler verliert die Datei
+  und weiss nicht warum. Jetzt wird die Datei in `<name>.jar.disabled` umbenannt und
+  damit beim naechsten Start nicht mehr geladen. Sie bleibt auf der Festplatte, der
+  Spieler kann sie zurueckholen, verschieben oder selbst in die Allowlist aufnehmen.
+  Das Zurueckholen geht auch ueber das Admin-Menue.
+  * Das Umbenennen passiert **atomar** und ueberlebt einen Absturz mitten in der
+    Aktion: die Datei kann nicht halb umbenannt werden.
+  * Ein Name, der schon belegt ist, wird nicht ueberschrieben - es gibt dann
+    `<name>.disabled-1`, `<name>.disabled-2` und so weiter.
+  * Die Sperre bleibt, auch wenn das Spiel beendet wird. Sie wird nur von Hand
+    aufgehoben - im Admin-Menue oder durch das Zurueckbenennen der Datei. So
+    bleibt der Grund fuer die Sperre sichtbar, auch wenn das Spiel neu startet.
+* **Die Administratoren stehen in `admins.json`.** Bis jetzt gab es keine Liste der
+  Spieler, die auf dem Server handeln duerfen - `allowed-usernames.json` befreit nur von
+  den Pruefungen. Die neue Datei benennt die Spieler, die einen anderen Spieler
+  schliessen oder das ModPack deaktivieren duerfen.
+  * Der Nachweis ist die **UUID** des Kontos, nicht der Name. Ein Name kann von einem
+    anderen Spieler benutzt werden - auf einem Server im Offline-Modus darf jeder jeden
+    Namen benutzen, und Mojang gibt einen Namen nach einer Aenderung zurueck. Die UUID
+    gehoert zum Konto und kann niemandem weggenommen werden.
+  * Ein Eintrag ohne UUID wird nur ueber den Namen erkannt. Das ist schwaecher, und der
+    Server schreibt dann eine Warnung in sein Log.
+  * Eine leere Liste heisst: niemand darf handeln.
+* **Der Client meldet dem Server, was wirklich laeuft.** Beim Beitreiten schickt der
+  Server eine Challenge mit einer Zufallszahl. Der Client antwortet mit einem Report:
+  jede geladene Mod mit ID, Name, Version, SHA-256 und Besitzer, dazu die Befunde der
+  Pruefung.
+  * Der Report traegt den **Beweis**: den SHA-256 ueber die Zufallszahl und die Liste
+    der Mods. Der Server rechnet ihn nach.
+  * Die Zufallszahl gilt **genau einmal**. Ein Report, der eine verbrauchte Zahl traegt,
+    ist eine Aufzeichnung und wird abgelehnt. Der Server fragt beim Beitreiten und dann
+    alle 30 Sekunden nach einem neuen Report - der Client muss immer wieder beweisen,
+    dass er jetzt da ist.
+  * Der Server vergleicht die gemeldeten Hashes mit der Allowlist und **protokolliert
+    das Verhalten**: ein Report, ein abgelehnter Report, ein Verstoss und eine zwischen
+    zwei Reports geaenderte Hash werden gezaehlt und ueber `/sc info` sichtbar.
+  * Der alte Ablauf (`hello`, `ban`, `close_game`, `info`) bleibt genau so bestehen. Ein
+    Server, der den neuen Kanal nicht kennt, uebersieht ihn einfach.
+* **Das Admin-Menue** (Minus-Taste) zeigt die Server-Antworten und die Dateien, die
+  gesperrt sind. Die Sperren lassen sich von dort zurueckholen.
+
+### Veraendert
+
+* **Das Client-Menue braucht kein Tasten-Binding im Spiel mehr - aber es hat jetzt
+  eines.** Die Taste ist eine normale Key-Binding der Mod: sie steht in den Optionen
+  und kann dort geaendert werden. Sie wird beim Start registriert, denn das Spiel nimmt
+  neue Tasten nur an, bevor es seine Optionen baut.
+* **Die Pruefung der Artefakte folgt dem Besitzer.** Der Besitz des Launchers
+  umgeht die Pruefung vollstaendig, der Besitz des ModPacks darf repariert werden, und
+  der Besitz des Spielers wird gesperrt. Die Dateien der Installation (Java-Runtime,
+  Bibliotheken des Loaders) werden nur gemeldet.
+
+### Geprueft
+
+* Die Regeln des Besitzes, die Sperre und das Zurueckholen, die Liste der Administratoren
+  und der Report mit seinem Beweis liegen in eigenen Klassen und werden einzeln geprueft:
+  `ArtefactOwnership`, `ArtefactRules`, `FileBlocking`, `ServerAdmins`, `ChallengeLedger`,
+  `ModReportProof` und `ServerReportAudit`.
+
+### Tests
+
+* `FileBlockingTest` prueft das Umbenennen, den Namenskonflikt, das Zurueckholen und
+  das Aufraeumen beim Beenden.
+* `ArtefactOwnershipTest` und `ArtefactRulesTest` pruefen, was mit einer Datei je nach
+  Besitzer geschieht.
+* `ServerAdminsTest` prueft das Lesen der Administratoren und die Erkennung an der UUID.
+* `ChallengeLedgerTest` prueft, dass eine Zufallszahl nur einmal gilt und dass die Quelle
+  der Zufallszahlen benutzt wird.
+* `ServerReportAuditTest` prueft die Allowlist, die Blockliste, den Besitzer, den Hash
+  und die Zaehlung des Verhaltens.
+
 ## v1.1.5
 
 Dieses Release ist der zweite Sicherheitsdurchgang. Die Regeln, die entscheiden, was mit

@@ -52,11 +52,13 @@ SHARED_FILES = [
     Path("Prompt.md"),
     Path("scripts/generate_allowlist.py"),
     Path("scripts/check_prompt.py"),
+    Path("scripts/test_generate_allowlist.py"),
 ]
 
 # Die Dateien des ModPack-Repos, die nicht angefasst werden.
 UNTOUCHED = [
     Path("secure-client/allowed-usernames.json"),
+    Path("secure-client/admins.json"),
     Path("secure-client/bans.json"),
     Path("secure-client/disabled-norisk-functions.json"),
     Path("secure-client/forced-configs"),

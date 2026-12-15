@@ -8,18 +8,22 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Helper that removes files after the game has stopped and starts the game again afterwards.
+ * Helper that blocks files after the game has stopped and starts the game again afterwards.
  *
- * <p>On Windows the jar of a loaded mod cannot be deleted while the game is running: the java
- * virtual machine keeps the jar open and Windows does not allow a file to be deleted while it
+ * <p>On Windows the jar of a loaded mod cannot be renamed while the game is running: the java
+ * virtual machine keeps the jar open and Windows does not allow a file to be changed while it
  * is open. A hack client would therefore survive the reset and keep running in the same
- * session. This helper waits until the game has stopped, deletes the files and only then
+ * session. This helper waits until the game has stopped, renames the files and only then
  * starts the new instance - so the game starts without the file and the hack client never
  * gets a second session.</p>
  *
+ * <p>The files are renamed and not deleted: a file of the player stays on the disk, it is
+ * only renamed to {@code <name>.disabled} and is therefore not loaded the next time the game
+ * starts.</p>
+ *
  * <p>The helper is started as its own process:
  * {@code java -cp <mod jar> com.samplecraft.secureclientadditions.CleanupHelper --pid <pid>
- * --cwd <game dir> --file <file>... [--no-restart] -- <command of the new instance>}</p>
+ * --cwd <game dir> --block <file>... [--no-restart] -- <command of the new instance>}</p>
  *
  * <p>With {@code --no-restart} the game is not started again. That is needed when the
  * command line of the game still names a file that is not allowed: the game would not start
@@ -32,8 +36,8 @@ public final class CleanupHelper {
 	/** How long the helper waits between two attempts. */
 	private static final long RETRY_DELAY_MILLIS = 500L;
 
-	/** How often the deletion of a file is attempted. */
-	private static final int DELETE_ATTEMPTS = 20;
+	/** How often the renaming of a file is attempted. */
+	private static final int BLOCK_ATTEMPTS = 20;
 
 	private CleanupHelper() {
 	}
@@ -64,7 +68,7 @@ public final class CleanupHelper {
 					case "--" -> inCommand = true;
 					case "--pid" -> pid = Long.parseLong(args[++i]);
 					case "--cwd" -> directory = Path.of(args[++i]);
-					case "--file" -> files.add(Path.of(args[++i]));
+					case "--block" -> files.add(Path.of(args[++i]));
 					case "--no-restart" -> restart = false;
 					default -> {
 						// An unknown argument is ignored, the helper is only a helper.
@@ -86,22 +90,22 @@ public final class CleanupHelper {
 		boolean complete = true;
 
 		for (Path file : files) {
-			if (!delete(file)) {
+			if (!block(file)) {
 				complete = false;
-				System.err.println("Cleanup helper: the file could not be removed: " + file);
+				System.err.println("Cleanup helper: the file could not be blocked: " + file);
 			}
 		}
 
 		if (!complete) {
 			// The new instance is not started, otherwise the game would start again with the
 			// file that is still there and the player would end up in an endless loop.
-			System.err.println("Cleanup helper: the game is not started again. Please remove the "
-					+ "file(s) above and start the game once more.");
+			System.err.println("Cleanup helper: the game is not started again. Please move the "
+					+ "file(s) above out of the way and start the game once more.");
 			return;
 		}
 
 		if (!restart) {
-			System.out.println("Cleanup helper: the files were removed. Please start the game "
+			System.out.println("Cleanup helper: the files were blocked. Please start the game "
 					+ "once more - the command line of the game still names the file that was "
 					+ "not allowed.");
 			return;
@@ -119,7 +123,7 @@ public final class CleanupHelper {
 			}
 
 			builder.inheritIO().start();
-			System.out.println("Cleanup helper: the files were removed and a new instance was started");
+			System.out.println("Cleanup helper: the files were blocked and a new instance was started");
 		} catch (IOException e) {
 			System.err.println("Cleanup helper: the new instance could not be started: " + e);
 		}
@@ -144,23 +148,35 @@ public final class CleanupHelper {
 		System.err.println("Cleanup helper: the game did not stop within the waiting time");
 	}
 
-	/** Deletes a file and repeats the attempt if the file is still locked. */
-	static boolean delete(Path file) {
-		return delete(file, DELETE_ATTEMPTS, RETRY_DELAY_MILLIS);
+	/** Blocks a file and repeats the attempt if the file is still locked. */
+	static boolean block(Path file) {
+		return block(file, BLOCK_ATTEMPTS, RETRY_DELAY_MILLIS);
 	}
 
 	/**
-	 * Deletes a file and repeats the attempt if the file is still locked.
+	 * Blocks a file and repeats the attempt if the file is still locked.
 	 *
-	 * @param file the file that is removed
-	 * @param attempts how often the removal is attempted
+	 * <p>The file is renamed and not deleted: it stays on the disk and is only renamed to
+	 * {@code <name>.disabled}. The loader does not take such a file the next time the game
+	 * starts.</p>
+	 *
+	 * @param file the file that is blocked
+	 * @param attempts how often the renaming is attempted
 	 * @param delay how long the helper waits between two attempts
-	 * @return whether the file is gone
+	 * @return whether the file was renamed
 	 */
-	static boolean delete(Path file, int attempts, long delay) {
+	static boolean block(Path file, int attempts, long delay) {
 		for (int attempt = 0; attempt < attempts; attempt++) {
 			try {
-				Files.deleteIfExists(file);
+				if (!Files.exists(file)) {
+					// The file is already gone - there is nothing to do.
+					return true;
+				}
+
+
+				Path target = FileBlocking.freeTargetOf(file);
+
+				Files.move(file, target, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
 				return true;
 			} catch (IOException e) {
 				if (!sleep(delay)) {

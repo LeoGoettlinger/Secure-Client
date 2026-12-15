@@ -107,27 +107,7 @@ public final class ScCommands {
 
 	/** Builds the information text that is shown in the chat and on the client screen. */
 	public static String buildInfo(MinecraftServer server, ServerPlayer player) {
-		String name = player.getGameProfile().name();
-		Optional<ScServer.PlayerState> state = ScServer.state(player.getUUID());
-
-		boolean installed = state.map(ScServer.PlayerState::modInstalled).orElse(false);
-		String modVersion = state.map(ScServer.PlayerState::modVersion).orElse("-");
-		String clientVersion = state.map(ScServer.PlayerState::clientVersion).orElse("-");
-		String clientState = state.map(ScServer.PlayerState::clientState).orElse("-");
-
-		int online = server.getPlayerList() == null ? 0 : server.getPlayerList().getPlayers().size();
-		boolean exempt = com.samplecraft.secureclientadditions.config.ScConfigService.get().config().isAllowedUsername(name);
-
-		return "=== Secure Client ==="
-				+ "\nSpieler: " + name
-				+ "\nUUID: " + player.getUUID()
-				+ "\nSecure Client installiert: " + (installed ? "Ja" : "Nein")
-				+ "\nMod Version: " + modVersion
-				+ "\nClient Version: " + clientVersion
-				+ "\nClient Status: " + clientState
-				+ "\nAusgenommen von Pruefungen: " + (exempt ? "Ja" : "Nein")
-				+ "\nOnline Spieler: " + online
-				+ "\nMod Version (Server): " + SecureClientAdditions.version();
+		return ScServer.infoOf(player);
 	}
 
 	private static boolean isSelf(CommandSourceStack source, ServerPlayer player) {

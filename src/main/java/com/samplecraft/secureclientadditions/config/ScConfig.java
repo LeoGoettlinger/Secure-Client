@@ -26,6 +26,21 @@ public final class ScConfig {
 	 */
 	public static final int MAX_CHECK_INTERVAL_TICKS = 20 * 300;
 
+	/** The name of the owner that stands for the mod pack itself. */
+	public static final String OWNER_MODPACK = "modpack";
+
+	/** The name of the owner that stands for the launcher of the player. */
+	public static final String OWNER_LAUNCHER = "launcher";
+
+	/**
+	 * The name of the owner that stands for the player himself.
+	 *
+	 * <p>A file of the player is allowed, but the client does not manage it: it neither
+	 * installs it nor replaces it. It is also never blocked - the entry says that the file
+	 * is wanted.</p>
+	 */
+	public static final String OWNER_PLAYER = "player";
+
 	/**
 	 * A single entry of the allow list (mod, resource pack, shader or java agent).
 	 *
@@ -37,11 +52,69 @@ public final class ScConfig {
 	 * <p>{@code id} is the id that the official pack uses, {@code modId} is the Fabric mod id of
 	 * the jar. They can be different - the pack calls the voice chat {@code simple-voice-chat},
 	 * the mod itself calls itself {@code voicechat}. Both are compared.</p>
+	 *
+	 * <p>{@code owner} says who is in charge of the file. {@code modpack} means that the mod
+	 * pack owns it: the client installs it, updates it and replaces it. {@code launcher} means
+	 * that the launcher of the player owns it - the official NoRisk launcher keeps the mods of
+	 * a profile in its own mod cache and puts the mods of a mod pack into the mods folder of
+	 * the instance. Such a file is never installed by the client: it would end up twice in the
+	 * game, and the game refuses to start with two copies of the same mod. The client only
+	 * checks it - the name, and the hash and the version when the allow list names them.</p>
 	 */
 	public record AllowedEntry(String name, String id, String modId, String sha256, String version, String file,
-			String target, String url) {
+			String target, String url, String owner) {
+		/**
+		 * Creates an entry that belongs to the mod pack.
+		 *
+		 * <p>Without a named owner the mod pack is in charge of the file - that is the rule
+		 * that was in force before the owners were introduced.</p>
+		 */
+		public AllowedEntry(String name, String id, String modId, String sha256, String version, String file,
+				String target, String url) {
+			this(name, id, modId, sha256, version, file, target, url, OWNER_MODPACK);
+		}
+
 		public boolean hasHash() {
 			return sha256 != null && !sha256.isBlank();
+		}
+
+		/**
+		 * Whether the launcher of the player is in charge of the file.
+		 *
+		 * <p>The official NoRisk launcher manages the mods of the official packs itself and
+		 * puts the mods of a mod pack into the mods folder of the instance. The client must
+		 * not install such a file a second time - the game refuses to start with two copies
+		 * of the same mod.</p>
+		 *
+		 * @return whether the launcher owns the file
+		 */
+		public boolean isLauncherOwned() {
+			return owner != null && OWNER_LAUNCHER.equalsIgnoreCase(owner.trim());
+		}
+
+		/**
+		 * Whether the player himself is in charge of the file.
+		 *
+		 * <p>Such a file is allowed - the entry says so - but the client does not manage
+		 * it: it is not downloaded, not replaced and not restored. It is also never
+		 * blocked, because the entry allows it.</p>
+		 *
+		 * @return whether the player owns the file
+		 */
+		public boolean isPlayerOwned() {
+			return owner != null && OWNER_PLAYER.equalsIgnoreCase(owner.trim());
+		}
+
+		/**
+		 * Whether the client is in charge of the file.
+		 *
+		 * <p>That is the case for the entries of the mod pack: the client installs them,
+		 * updates them and replaces them when they do not fit.</p>
+		 *
+		 * @return whether the mod pack owns the file
+		 */
+		public boolean isModPackOwned() {
+			return !isLauncherOwned() && !isPlayerOwned();
 		}
 
 		/**
@@ -50,9 +123,12 @@ public final class ScConfig {
 		 * <p>A file without a SHA-256 in the allow list cannot be checked. Such a file is never
 		 * downloaded - otherwise a wrong file would end up in the game. The allow list has to
 		 * name the hash of every file it allows.</p>
+		 *
+		 * <p>A file that the launcher owns is never downloaded by the client either: the
+		 * launcher delivers it, and a second copy in the game would keep it from starting.</p>
 		 */
 		public boolean isDownloadable() {
-			return hasSource() && hasHash();
+			return hasSource() && hasHash() && isModPackOwned();
 		}
 
 		/**
@@ -144,20 +220,23 @@ public final class ScConfig {
 			boolean requireModOnServer,
 			int kickTimeoutSeconds,
 			int checkIntervalSeconds,
-			boolean deactivated,
-			String deactivationReason,
-			String deactivationDuration,
-			boolean globalDeactivated,
-			List<AllowedEntry> allowedMods,
-			List<AllowedEntry> allowedResourcePacks,
-			List<AllowedEntry> allowedShaders,
-			List<AllowedEntry> allowedAgents,
-			List<String> blockedKeywords,
-			boolean restoreMissingFiles,
-			List<String> allowedUsernames,
-			List<String> disabledNoriskFunctions,
-			List<BanEntry> bans,
-			List<ForcedConfig> forcedConfigFiles
+		boolean deactivated,
+		String deactivationReason,
+		String deactivationDuration,
+		boolean globalDeactivated,
+		List<AllowedEntry> allowedMods,
+		List<AllowedEntry> allowedResourcePacks,
+		List<AllowedEntry> allowedShaders,
+		List<AllowedEntry> allowedAgents,
+		List<String> blockedKeywords,
+		boolean restoreMissingFiles,
+		List<String> allowedUsernames,
+		List<String> disabledNoriskFunctions,
+		List<BanEntry> bans,
+		List<ForcedConfig> forcedConfigFiles,
+		boolean allowlistLoaded,
+		boolean kickOnNotAllowedMod,
+		ServerAdmins admins
 	) {
 		/**
 		 * The number of ticks between two checks of the installed artefacts.
@@ -184,6 +263,20 @@ public final class ScConfig {
 			return serverAddress + ":" + serverPort;
 		}
 
+		/**
+		 * Whether a player is removed from the server when the report of his client names a
+		 * mod of the player that is not allowed.
+		 *
+		 * <p>The client blocks such a mod itself. The server removes the player as well,
+		 * so that a client that lies about its mods does not get further than the first
+		 * report.</p>
+		 *
+		 * @return whether the player is removed
+		 */
+		public boolean kickOnNotAllowedMod() {
+			return kickOnNotAllowedMod;
+		}
+
 		public boolean isAllowedUsername(String username) {
 			if (username == null || username.isBlank()) {
 				return false;
@@ -196,6 +289,41 @@ public final class ScConfig {
 			}
 
 			return false;
+		}
+
+		/**
+		 * Whether the player with the given UUID may use the powers of an administrator
+		 * on the server.
+		 *
+		 * <p>The list of the administrators names the accounts by their UUID. A name
+		 * can be taken by another player - on a server in offline mode every player may
+		 * use every name - so the name alone is not enough for an action that reaches
+		 * the other players.</p>
+		 *
+		 * @param uuid the UUID of the player
+		 * @return whether the player is an administrator
+		 */
+		public boolean isAdmin(java.util.UUID uuid) {
+			return admins != null && admins.isAdmin(uuid);
+		}
+
+		/**
+		 * Whether the player with the given name may use the powers of an administrator.
+		 *
+		 * <p>This is the weak way: the name can be taken by another player. It is only
+		 * used when the list of the administrators names its members by name and not by
+		 * their UUID - the server writes a warning into its log when it happens.</p>
+		 *
+		 * @param username the name of the player
+		 * @return whether the player is an administrator
+		 */
+		public boolean isAdminByName(String username) {
+			return admins != null && admins.isAdminByName(username);
+		}
+
+		/** The list of the administrators of the server. */
+		public ServerAdmins admins() {
+			return admins == null ? ServerAdmins.parse(null) : admins;
 		}
 
 		public BanEntry banFor(String username) {
@@ -221,7 +349,10 @@ public final class ScConfig {
 			false,
 			List.of(), List.of(), List.of(), List.of(), List.of(),
 			true,
-			List.of(), List.of(), List.of(), List.of()
+			List.of(), List.of(), List.of(), List.of(),
+			false,
+			true,
+			ServerAdmins.parse(null)
 	);
 
 	private ScConfig() {
@@ -233,6 +364,17 @@ public final class ScConfig {
 	 */
 	public static Data merge(String mainJson, String allowlistJson, String allowedUsernamesJson,
 			String disabledFunctionsJson, String bansJson) {
+		return merge(mainJson, allowlistJson, allowedUsernamesJson, disabledFunctionsJson, bansJson, null);
+	}
+
+	/**
+	 * Merges the raw repository files into a single configuration object. Every argument may be
+	 * {@code null}, missing files simply fall back to the default values.
+	 *
+	 * @param adminsJson the file with the administrators of the server
+	 */
+	public static Data merge(String mainJson, String allowlistJson, String allowedUsernamesJson,
+			String disabledFunctionsJson, String bansJson, String adminsJson) {
 		JsonObject main = object(mainJson);
 		JsonObject allow = object(allowlistJson);
 		JsonObject functions = object(disabledFunctionsJson);
@@ -241,6 +383,12 @@ public final class ScConfig {
 		JsonObject server = sub(main, "server");
 		JsonObject features = sub(main, "features");
 		JsonObject deactivation = sub(main, "deactivation");
+
+		// Die Allowlist wird gesondert betrachtet: nur wenn sie wirklich gelesen
+		// wurde, ist eine leere Liste eine Positivliste, in der nichts erlaubt
+		// ist. Ist sie nicht erreichbar, bleibt die Liste bedeutungslos - dann
+		// darf keine Datei entfernt werden.
+		boolean allowlistLoaded = parsedObject(allowlistJson) != null;
 
 		String serverAddress = string(server, "address", string(main, "serverAddress", ""));
 		int serverPort = integer(server, "port", integer(main, "serverPort", 25565));
@@ -287,11 +435,42 @@ public final class ScConfig {
 				entries(allow, "agents"),
 				strings(allow, "blockedKeywords"),
 				bool(allow, "restoreMissingFiles", true),
-				usernames(allowedUsernamesJson),
-				functions(functions),
-				banEntries,
-				forcedConfigs(main)
+			usernames(allowedUsernamesJson),
+			functions(functions),
+			banEntries,
+			forcedConfigs(main),
+			allowlistLoaded,
+			bool(allow, "kickOnNotAllowedMod", true),
+			ServerAdmins.parse(adminsJson)
 		);
+	}
+
+	/**
+	 * Parses a JSON object and reports whether the text was usable.
+	 *
+	 * <p>A missing text, an empty text and a text that is not a JSON object are all
+	 * unusable. That difference matters for the allow list: an allow list that could not
+	 * be read is not an allow list without entries - it is no allow list at all.</p>
+	 *
+	 * @param json the text
+	 * @return the object, or {@code null} if the text could not be read
+	 */
+	private static JsonObject parsedObject(String json) {
+		if (json == null || json.isBlank()) {
+			return null;
+		}
+
+		try {
+			JsonElement element = JsonParser.parseString(json);
+
+			if (element.isJsonObject()) {
+				return element.getAsJsonObject();
+			}
+		} catch (Exception e) {
+			// Invalid JSON is treated like a missing file.
+		}
+
+		return null;
 	}
 
 	private static JsonObject object(String json) {
@@ -527,16 +706,17 @@ public final class ScConfig {
 			}
 
 			JsonObject entry = element.getAsJsonObject();
-				entries.add(new AllowedEntry(
-						string(entry, "name", ""),
-						string(entry, "id", ""),
-						string(entry, "modId", ""),
-						string(entry, "sha256", ""),
-						string(entry, "version", ""),
-						string(entry, "file", ""),
-						string(entry, "target", ""),
-						string(entry, "url", "")
-				));
+			entries.add(new AllowedEntry(
+					string(entry, "name", ""),
+					string(entry, "id", ""),
+					string(entry, "modId", ""),
+					string(entry, "sha256", ""),
+					string(entry, "version", ""),
+					string(entry, "file", ""),
+					string(entry, "target", ""),
+					string(entry, "url", ""),
+					string(entry, "owner", OWNER_MODPACK)
+			));
 		}
 
 		return entries;

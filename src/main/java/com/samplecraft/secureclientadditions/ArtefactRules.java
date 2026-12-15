@@ -1,5 +1,6 @@
 package com.samplecraft.secureclientadditions;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 
@@ -31,6 +32,51 @@ public final class ArtefactRules {
 			List.of("minecraft", "mixinextras", "java");
 
 	private ArtefactRules() {
+	}
+
+	/**
+	 * Whether the mods are checked against the allow list.
+	 *
+	 * <p>The list of the mods is a positive list as well, but an empty list means
+	 * "nothing is checked" here and not "nothing is allowed": the mods of the mod pack
+	 * itself would be taken away as well, and the player could not play at all. A check
+	 * that breaks the game finds no cheat - it only destroys the installation.</p>
+	 *
+	 * @param config the configuration of the mod pack
+	 * @return whether the mods are checked
+	 */
+	public static boolean checksMods(ScConfig.Data config) {
+		return config.modCheckEnabled() && !config.allowedMods().isEmpty();
+	}
+
+	/**
+	 * Whether the resource packs are checked against the allow list.
+	 *
+	 * <p>Here an empty list means "no resource pack is allowed": the administrator
+	 * decides which packs the players get, and a pack that is not named is a pack the
+	 * player was not allowed to add. That is only true when the allow list was really
+	 * read - a repository that cannot be reached must not take the resource packs of
+	 * the player away.</p>
+	 *
+	 * @param config the configuration of the mod pack
+	 * @return whether the resource packs are checked
+	 */
+	public static boolean checksResourcePacks(ScConfig.Data config) {
+		return config.resourcePackCheckEnabled() && config.allowlistLoaded();
+	}
+
+	/**
+	 * Whether the shaders are checked against the allow list.
+	 *
+	 * <p>The rule is the same as the one for the resource packs: an allow list that was
+	 * read is a positive list, and an allow list that could not be read checks
+	 * nothing.</p>
+	 *
+	 * @param config the configuration of the mod pack
+	 * @return whether the shaders are checked
+	 */
+	public static boolean checksShaders(ScConfig.Data config) {
+		return config.shaderCheckEnabled() && config.allowlistLoaded();
 	}
 
 	/**
@@ -240,6 +286,92 @@ public final class ArtefactRules {
 	}
 
 	/**
+	 * What follows from a verdict for a file of a given owner.
+	 *
+	 * <p>The owner decides what the mod is allowed to do:</p>
+	 *
+	 * <ul>
+	 *   <li>a file of the launcher is never touched at all - the launcher is in charge of it
+	 *       and may update it whenever it wants,</li>
+	 *   <li>a file of the player is blocked when it is not allowed: it is renamed and is not
+	 *       loaded the next time the game starts, but it is never deleted,</li>
+	 *   <li>a file of the mod pack is downloaded again,</li>
+	 *   <li>a file of the installation is only reported.</li>
+	 * </ul>
+	 *
+	 * @param verdict what the check found
+	 * @param owner who owns the file
+	 * @return what the mod does with the file
+	 */
+	public static ArtefactAction actionFor(Verdict verdict, ArtefactOwner owner) {
+		if (verdict == null || verdict == Verdict.ALLOWED) {
+			return ArtefactAction.NONE;
+		}
+
+		ArtefactOwner ownerOfFile = owner == null ? ArtefactOwner.INSTALLATION : owner;
+
+		if (ownerOfFile == ArtefactOwner.LAUNCHER) {
+			// The mods of the official packs are in the cache of the launcher. The
+			// launcher updates them itself, and the mod pack does not name them at all.
+			// They are not checked, not blocked and not removed.
+			return ArtefactAction.NONE;
+		}
+
+		if (ownerOfFile == ArtefactOwner.SECURE_CLIENT) {
+			// The file belongs to the mod pack. A file that does not fit is downloaded
+			// again. The mod never blocks itself.
+			return verdict == Verdict.BLOCKED ? ArtefactAction.NONE : ArtefactAction.REPAIR;
+		}
+
+		if (ownerOfFile == ArtefactOwner.PLAYER) {
+			// A file of the player that is not allowed is blocked. The file stays on the
+			// disk - it is only renamed, so that it is not loaded the next time.
+			return ArtefactAction.BLOCK;
+		}
+
+		// A file of the installation - an agent of the system for example - cannot be
+		// blocked by the client. It is reported, so that the administrator sees it.
+		return ArtefactAction.REPORT;
+	}
+
+	/**
+	 * Who owns an installed file.
+	 *
+	 * <p>The allow list knows best: an entry that names the launcher says that the launcher
+	 * is in charge of the file, an entry of the player says that the player is in charge of
+	 * it, and an entry of the mod pack says that the mod may manage the file. Only a file
+	 * that is not named at all is classified by its path - a file of the launcher that the
+	 * allow list does not know yet is still a file of the launcher and must not be
+	 * blocked.</p>
+	 *
+	 * @param entry the entry of the allow list, or {@code null} if the file is not named
+	 * @param pathOwner the owner that the path of the file says
+	 * @param thisMod whether the file is the mod itself
+	 * @return the owner of the file
+	 */
+	public static ArtefactOwner ownerOf(ScConfig.AllowedEntry entry, ArtefactOwner pathOwner,
+			boolean thisMod) {
+		if (thisMod) {
+			// The mod always belongs to the mod pack - it updates itself.
+			return ArtefactOwner.SECURE_CLIENT;
+		}
+
+		if (entry != null) {
+			if (entry.isLauncherOwned()) {
+				return ArtefactOwner.LAUNCHER;
+			}
+
+			if (entry.isPlayerOwned()) {
+				return ArtefactOwner.PLAYER;
+			}
+
+			return ArtefactOwner.SECURE_CLIENT;
+		}
+
+		return pathOwner == null ? ArtefactOwner.INSTALLATION : pathOwner;
+	}
+
+	/**
 	 * Whether the mod belongs to the mod pack itself and is therefore allowed without being
 	 * named in the allow list.
 	 *
@@ -276,5 +408,51 @@ public final class ArtefactRules {
 		}
 
 		return OWNED_BY_THE_INSTALLATION.contains(id.toLowerCase(Locale.ROOT));
+	}
+
+	/**
+	 * Whether the file lies in a folder where the player could have put a mod.
+	 *
+	 * <p>Das ist der Ordner, den der Loader liest, und der Mods-Ordner des Spiels. Beide
+	 * muessen es sein: der offizielle NoRisk-Launcher gibt dem Loader mit
+	 * {@code fabric.modsFolder} einen eigenen Ordner, legt die Mods eines ModPacks aber in
+	 * den Mods-Ordner des Spiels. Eine Datei, die dort liegt, gehoert dem Spieler - auch
+	 * wenn sie sich {@code minecraft} nennt. Sonst wuerde eine so benannte Mod der
+	 * Installation zugerechnet und nicht geprueft.</p>
+	 *
+	 * <p>Die Dateien des Launchers (sein Mod-Cache) liegen nicht in diesen Ordnern. Sie
+	 * werden wie jede andere Datei geprueft - sie stehen in der Allowlist, wenn sie
+	 * erlaubt sind.</p>
+	 *
+	 * @param file the file in question
+	 * @param loaderFolder the folder the loader takes its mods from
+	 * @param gameFolder the mods folder of the game
+	 * @return whether the player could have put the file there
+	 */
+	public static boolean isPlayerModFile(Path file, Path loaderFolder, Path gameFolder) {
+		if (file == null) {
+			return false;
+		}
+
+		Path wanted = file.toAbsolutePath().normalize();
+
+		if (liesIn(wanted, loaderFolder) || liesIn(wanted, gameFolder)) {
+			return true;
+		}
+
+		return false;
+	}
+
+	/** Whether the file lies in the given folder. */
+	private static boolean liesIn(Path file, Path folder) {
+		if (folder == null) {
+			return false;
+		}
+
+		try {
+			return file.startsWith(folder.toAbsolutePath().normalize());
+		} catch (Exception e) {
+			return false;
+		}
 	}
 }

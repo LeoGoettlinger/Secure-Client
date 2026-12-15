@@ -33,6 +33,7 @@ public final class ModPackRepository {
 	public static final String MAIN_FILE = "main.json";
 	public static final String ALLOWLIST_FILE = "allowlist.json";
 	public static final String ALLOWED_USERNAMES_FILE = "allowed-usernames.json";
+	public static final String ADMINS_FILE = "admins.json";
 	public static final String DISABLED_FUNCTIONS_FILE = "disabled-norisk-functions.json";
 	public static final String BANS_FILE = "bans.json";
 	public static final String FORCED_CONFIG_DIR = "forced-configs";

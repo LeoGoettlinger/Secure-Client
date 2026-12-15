@@ -98,6 +98,86 @@ USER_AGENT = "SecureClientAdditions-allowlist/1.0 (+https://github.com/LeoGoettl
 # holen und sich nicht aktualisieren.
 SELF_MOD_ID = "secureclientadditions"
 
+# Die Besitzer der Dateien in der Allowlist.
+#
+# "modpack" heisst: das ModPack besitzt die Datei, der Client laedt sie, aktualisiert
+# sie und ersetzt sie.
+#
+# "launcher" heisst: der offizielle Launcher des Spielers besitzt die Datei. Er
+# haelt die Mods des offiziellen Packs in seinem eigenen Mod-Cache und legt die Mods
+# eines ModPacks in den Mods-Ordner der Instanz. Der Client darf eine solche Datei
+# nicht selbst installieren - das Spiel startet mit zwei Kopien derselben Mod nicht.
+# Ausserdem umgeht eine solche Datei die Pruefung des Clients vollstaendig - der
+# Launcher darf sie jederzeit aktualisieren.
+#
+# "player" heisst: der Spieler besitzt die Datei. Sie wurde von Hand oder von einem
+# anderen Launcher in das Spiel gelegt. Der Client installiert sie nicht, ersetzt sie
+# nicht und stellt sie nicht wieder her - er darf sie nur melden.
+OWNER_MODPACK = "modpack"
+OWNER_LAUNCHER = "launcher"
+OWNER_PLAYER = "player"
+
+# Alle Besitzer, die die Allowlist kennen darf. Ein unbekannter Besitzer waere ein
+# stiller Fehler: der Client wuerde die Datei behandeln, als gehoerte sie dem
+# ModPack, und sie wuerde heruntergeladen und ersetzt.
+KNOWN_OWNERS = (OWNER_MODPACK, OWNER_LAUNCHER, OWNER_PLAYER)
+
+# Die Mods, die nicht aus dem offiziellen Pack kommen: die Mod selbst und die
+# beiden Nightly-Packs (nrc-mini, nrc-standalone). Der Generator kennt nur das
+# Pack - ohne diesen Schritt wuerde ein Lauf die Eintraege wieder entfernen.
+SELE_IDS = {
+    "secureclientadditions",
+    "nrc-mini",
+    "nrc-standalone",
+}
+
+
+def keep_extra_mods(mods: list[dict], previous: list[dict]) -> list[dict]:
+    """Haelt die Mods, die nicht aus dem Pack stammen, in der Allowlist.
+
+    Ohne diesen Schritt wuerde jeder Generator-Lauf die Eintraege fuer die Mod
+    selbst und fuer die Nightly-Packs entfernen: das offizielle Produktionspack
+    kennt sie nicht. Die Eintraege kommen unveraendert aus der bisherigen
+    Allowlist - insbesondere behalten sie ihre Adresse und ihren Hash.
+    """
+
+    bekannt = {item.get("id") for item in mods}
+    extra = [dict(item) for item in previous
+             if item.get("id") in SELE_IDS and item.get("id") not in bekannt]
+
+    if not extra:
+        return mods
+
+    for item in extra:
+        print(f"  uebernommen (nicht im Pack): {item.get('id')}", file=sys.stderr)
+
+    # Reihenfolge: die bisherige Reihenfolge bleibt erhalten, damit die Diffs klein
+    # bleiben. Ein Eintrag, der schon dastand, behaelt seinen Platz.
+    nach_id = {item.get("id"): item for item in mods}
+    offen = {item.get("id"): item for item in extra}
+    ergebnis: list[dict] = []
+    gesetzt: set[str] = set()
+
+    for item in previous:
+        alt = item.get("id")
+
+        if alt in gesetzt:
+            continue
+
+        if alt in offen:
+            ergebnis.append(offen[alt])
+        elif alt in nach_id:
+            ergebnis.append(nach_id[alt])
+        else:
+            continue
+
+        gesetzt.add(alt)
+
+    ergebnis += [item for item in mods if item.get("id") not in gesetzt]
+    ergebnis += [item for mid, item in offen.items() if mid not in gesetzt]
+
+    return ergebnis
+
 
 def sha256_of(path: Path) -> str:
     digest = hashlib.sha256()
@@ -306,7 +386,8 @@ def resolve_download(source: dict, target: dict, repositories: dict[str, str]) -
     return None
 
 
-def entry_for(jar: Path, filename: str, fallback_id: str, url: str | None = None) -> dict:
+def entry_for(jar: Path, filename: str, fallback_id: str, url: str | None = None,
+              owner: str = OWNER_MODPACK) -> dict:
     """Baut den Allowlist-Eintrag einer Mod aus ihrem JAR.
 
     Ist eine Adresse bekannt, steht sie im Eintrag und die JAR wird nicht im
@@ -317,7 +398,12 @@ def entry_for(jar: Path, filename: str, fallback_id: str, url: str | None = None
     Der Client vergleicht sie mit der Version der installierten Mod - eine
     Build-ID aus dem offiziellen Pack (``bAZQdGpg``) steht dort nicht und wuerde
     als Verletzung gelten. Darum wird hier nichts eingesetzt, was nicht im JAR
-    steht."""
+    steht.
+
+    ``owner`` sagt, wer die Datei verwaltet. Der Besitzer ``launcher`` heisst, dass
+    der offizielle Launcher die Mod liefert und aktualisiert - der Client darf
+    sie dann nicht selbst installieren, sonst liegt sie zweimal im Spiel und das
+    Spiel startet nicht."""
 
     metadata = read_mod_metadata(jar) or {}
     fabric_id = str(metadata.get("id") or "").strip()
@@ -334,6 +420,7 @@ def entry_for(jar: Path, filename: str, fallback_id: str, url: str | None = None
         "version": version,
         "sha256": sha256_of(jar),
         "target": filename,
+        "owner": owner,
     }
 
     # Die Version stammt aus dem fabric.mod.json des JARs. Das wird vermerkt,
@@ -375,7 +462,12 @@ def entry_without_jar(item: dict) -> dict:
     Der Hash fehlt damit aber auch: der Client laedt eine Datei nur, wenn die
     Allowlist ihren SHA-256 nennt. Der Eintrag ist also wirkungslos, bis die
     JAR vorliegt. Das wird deutlich gesagt - ein stiller Fehler waere hier
-    gefaehrlich, weil die Mod dann einfach nicht installiert wird."""
+    gefaehrlich, weil die Mod dann einfach nicht installiert wird.
+
+    Der Besitzer ist ``launcher``: die Mods des offiziellen Packs liefert der
+    offizielle Launcher aus seinem eigenen Mod-Cache. Der Client darf sie nicht
+    ein zweites Mal installieren - das Spiel startet mit zwei Kopien derselben
+    Mod nicht."""
 
     print(f"  Warnung: {item['id']} hat keinen SHA-256 in der Allowlist. "
           f"Der Client laedt die Datei nicht, bis die JAR vorliegt.",
@@ -387,6 +479,7 @@ def entry_without_jar(item: dict) -> dict:
         "version": "",
         "url": item["url"],
         "target": item["filename"],
+        "owner": OWNER_LAUNCHER,
     }
 
 
@@ -447,6 +540,10 @@ def merge_self_update(mods: list[dict], previous: list[dict]) -> list[dict]:
     merged["sha256"] = release["sha256"]
     merged["version"] = release["version"]
     merged["versionFromJar"] = True
+
+    # Die Mod selbst gehoert dem ModPack: der Client laedt sie und aktualisiert
+    # sie aus dem Release. Ein Launcher, der sie liefert, ist nicht beteiligt.
+    merged["owner"] = OWNER_MODPACK
 
     # Der Name der Datei im Spiel folgt der Version. Ein alter Name wuerde die
     # neue Version unter dem Namen der alten speichern - dann laege sie als
@@ -538,8 +635,17 @@ def scan_mods(folder: Path) -> list[dict]:
                 "name": name,
                 "version": version,
                 "sha256": sha256_of(jar),
-                "file": f"files/mods/{jar.name}",
                 "target": jar.name,
+                # Die Mods einer eigenen Instanz gehoeren dem Launcher des
+                # Spielers: sie kommen aus der .noriskpack des Administrators
+                # und liegen in <Instanz>/mods. Der Client darf sie nicht
+                # installieren - zwei Kopien derselben Mod lassen das Spiel
+                # nicht starten. Deshalb nennt der Eintrag auch keine Datei im
+                # ModPack: sie wuerde dort liegen, ohne dass der Client sie je
+                # benutzt. Geprueft wird die Datei trotzdem - nach dem Namen
+                # und, weil der Eintrag sie festnimmt, nach der Version und dem
+                # SHA-256. Eine ausgetauschte Datei faellt damit auf.
+                "owner": OWNER_LAUNCHER,
                 # Die Version stammt aus dem fabric.mod.json des JARs. Das wird
                 # vermerkt, damit der Checker sieht, dass sie nicht aus dem
                 # offiziellen Pack uebernommen wurde.
@@ -570,6 +676,9 @@ def scan_folder(folder: Path | None, kind: str) -> list[dict]:
                 "sha256": sha256_of(item),
                 "file": f"files/{kind}/{item.name}",
                 "target": item.name,
+                # Resource Packs und Shader gehoeren dem ModPack: der Client
+                # liefert sie aus dem ModPack-Repo nach.
+                "owner": OWNER_MODPACK,
             }
         )
 
@@ -637,7 +746,9 @@ def scan_pack(args: argparse.Namespace) -> tuple[list[dict], dict[str, Path]]:
                 entries.append(entry_without_jar(item))
                 continue
 
-        entries.append(entry_for(jar, filename, item["id"], item["url"]))
+        # Die Mods des offiziellen Packs liefert der offizielle Launcher aus
+        # seinem Mod-Cache. Der Client darf sie nicht ein zweites Mal installieren.
+        entries.append(entry_for(jar, filename, item["id"], item["url"], OWNER_LAUNCHER))
         sources[filename] = jar
 
     return entries, sources
@@ -650,6 +761,12 @@ def copy_files(entries: list[dict], sources: dict[str, Path], files_root: Path, 
     target.mkdir(parents=True, exist_ok=True)
 
     for entry in entries:
+        if (entry.get("owner") or OWNER_MODPACK) == OWNER_LAUNCHER:
+            # Der Client installiert eine Datei des Launchers nicht - sie darf
+            # deshalb auch nicht im ModPack liegen. Sie kommt aus der
+            # .noriskpack des Administrators.
+            continue
+
         source = sources.get(entry.get("target", ""))
 
         if source is None:
@@ -745,6 +862,29 @@ def main() -> int:
     allowlist.setdefault("_comment", [
         "Allowlist des Secure Client Additions.",
         "Erzeugt mit scripts/generate_allowlist.py.",
+        "",
+        "Jeder Eintrag nennt seinen Besitzer mit 'owner':",
+        "  'modpack'  - das ModPack besitzt die Datei. Der Client laedt sie aus dem",
+        "                ModPack-Repo, aktualisiert sie und ersetzt sie, wenn sie fehlt",
+        "                oder nicht mehr zum erlaubten Zustand passt.",
+        "  'launcher' - der Launcher des Spielers besitzt die Datei. Der offizielle",
+        "                NoRisk-Launcher haelt die Mods des offiziellen Packs in einem",
+        "                eigenen Mod-Cache und legt die Mods eines ModPacks in den",
+        "                Mods-Ordner der Instanz. Der Client installiert eine solche",
+        "                Datei nicht: zwei Kopien derselben Mod lassen das Spiel nicht",
+        "                starten. Er prueft sie aber weiterhin - nach Name, und nach",
+        "                Version und SHA-256, wenn der Eintrag sie nennt.",
+        "",
+        "Die Listen der Shader und der Resource Packs sind Positivlisten: steht ein",
+        "Shader nicht in der Liste, ist er nicht erlaubt. Eine leere Liste heisst",
+        "dort also 'nichts ist erlaubt'. Das gilt nur, wenn die Allowlist wirklich",
+        "gelesen wurde - ist das Repository nicht erreichbar, wird nichts entfernt.",
+        "Die Liste der Mods bleibt die Ausnahme: eine leere Liste heisst dort",
+        "'nichts wird geprueft', weil sonst alle Mods des Spielers verschwinden.",
+        "",
+        "Die Packs, die der Server schickt, werden nicht geprueft - sie gehoeren dem",
+        "Server. Kopiert ein Spieler ein Server-Pack in den Resource-Pack-Ordner,",
+        "ist es eine Datei des Spielers und wird geprueft wie jede andere.",
     ])
 
     blocked = list(allowlist.get("blockedKeywords") or DEFAULT_BLOCKED)
@@ -756,7 +896,8 @@ def main() -> int:
             if keyword and keyword not in blocked:
                 blocked.append(keyword)
 
-    allowlist["mods"] = merge_self_update(mods, allowlist.get("mods") or [])
+    allowlist["mods"] = merge_self_update(keep_extra_mods(mods, allowlist.get("mods") or []),
+                                          allowlist.get("mods") or [])
     allowlist["resourcePacks"] = resource_packs
     allowlist["shaders"] = shaders
     allowlist.setdefault("agents", [])
