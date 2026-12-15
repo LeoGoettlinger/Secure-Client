@@ -4,8 +4,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.samplecraft.secureclientadditions.ArtefactAction;
+import com.samplecraft.secureclientadditions.ArtefactOwner;
+import com.samplecraft.secureclientadditions.ArtefactOwnership;
 import com.samplecraft.secureclientadditions.ArtefactRules;
-import com.samplecraft.secureclientadditions.FileRemoval;
+import com.samplecraft.secureclientadditions.FileBlocking;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.ScConfig;
 import com.samplecraft.secureclientadditions.config.SelfUpdate;
@@ -16,7 +19,19 @@ import net.fabricmc.loader.api.FabricLoader;
  * Compares the installed artefacts with the allow list of the mod pack repository.
  *
  * <p>Every artefact is checked by name, by SHA-256 hash and - if the allow list entry defines
- * one - by version. Artefacts that are not on the allow list are reported as a violation.</p>
+ * one - by version. Artefacts that do not fit the allow list are reported as a violation.</p>
+ *
+ * <p>What happens with a violation depends on who owns the file - see
+ * {@link ArtefactRules#actionFor(ArtefactRules.Verdict, ArtefactOwner)}:</p>
+ *
+ * <ul>
+ *   <li>a file of the launcher is never touched: the launcher is in charge of it and may
+ *       update it at any time,</li>
+ *   <li>a file of the player is blocked: it is renamed and is therefore not loaded the next
+ *       time the game starts. It is never deleted,</li>
+ *   <li>a file of the mod pack is downloaded again,</li>
+ *   <li>a file of the installation is only reported.</li>
+ * </ul>
  */
 public final class ArtefactChecker {
 	/**
@@ -24,9 +39,12 @@ public final class ArtefactChecker {
 	 *
 	 * @param file the file of the artefact - it points to exactly one file, while the name
 	 *     alone does not: two mods can have the same name and belong to different files
+	 * @param owner who owns the file
+	 * @param action what the mod does with the file
 	 */
 	public record Violation(InstalledArtefacts.Kind kind, String name, String id, String version,
-			String expectedHash, String actualHash, String reason, Path file) {
+			String expectedHash, String actualHash, String reason, Path file,
+			ArtefactOwner owner, ArtefactAction action) {
 		@Override
 		public String toString() {
 			return kind.label() + " '" + name + "'" + (reason.isEmpty() ? "" : " (" + reason + ")");
@@ -38,20 +56,44 @@ public final class ArtefactChecker {
 		public boolean isClean() {
 			return violations.isEmpty();
 		}
+
+		/** The violations that are only reported. */
+		public List<Violation> reports() {
+			return violations.stream().filter(violation -> violation.action() == ArtefactAction.REPORT)
+					.toList();
+		}
+
+		/** The violations that lead to a blocked file. */
+		public List<Violation> blocks() {
+			return violations.stream().filter(violation -> violation.action() == ArtefactAction.BLOCK)
+					.toList();
+		}
+
+		/** The violations whose file belongs to the mod pack and is downloaded again. */
+		public List<Violation> repairs() {
+			return violations.stream().filter(violation -> violation.action() == ArtefactAction.REPAIR)
+					.toList();
+		}
 	}
 
 	/**
-	 * The result of the removal of the violations.
+	 * The result of the blocking of the violations.
 	 *
-	 * @param removed the files that were deleted right away
-	 * @param pending the files that exist but could not be deleted yet - they are locked by
-	 *     the running game and are deleted after the game has stopped
-	 * @param blocked the violations without a file that could be deleted at all, for example
-	 *     an agent that was started from a library of the system
+	 * @param blocked the files that were renamed and are not loaded the next time the game
+	 *     starts
+	 * @param pending the files that exist but are locked by the running game - they are
+	 *     renamed after the game has stopped
+	 * @param failed the violations without a file that could be blocked, for example an
+	 *     agent that was started from a library of the system
 	 */
-	public record Removal(List<Path> removed, List<Path> pending, List<Violation> blocked) {
+	public record Blocking(List<Path> blocked, List<Path> pending, List<Violation> failed) {
 		public boolean isEmpty() {
-			return removed.isEmpty() && pending.isEmpty() && blocked.isEmpty();
+			return blocked.isEmpty() && pending.isEmpty() && failed.isEmpty();
+		}
+
+		/** Whether a file was renamed or will be renamed. */
+		public boolean hasFiles() {
+			return !blocked.isEmpty() || !pending.isEmpty();
 		}
 	}
 
@@ -60,6 +102,17 @@ public final class ArtefactChecker {
 
 	/** Checks all installed artefacts against the allow list. */
 	public static Result check(ScConfig.Data config) {
+		return check(config, InstalledArtefacts.ownership());
+	}
+
+	/**
+	 * Checks all installed artefacts against the allow list.
+	 *
+	 * @param config the configuration of the mod pack
+	 * @param ownership the paths that say who owns an installed file
+	 * @return the result of the check
+	 */
+	public static Result check(ScConfig.Data config, ArtefactOwnership ownership) {
 		List<Violation> violations = new ArrayList<>();
 		List<String> allowed = new ArrayList<>();
 
@@ -71,7 +124,7 @@ public final class ArtefactChecker {
 		// would not be able to play at all - and the check would not have found a cheat,
 		// it would have broken the game.
 		if (ArtefactRules.checksMods(config)) {
-			checkMods(config, violations, allowed);
+			checkMods(config, ownership, violations, allowed);
 		} else if (config.modCheckEnabled()) {
 			SecureClientAdditions.LOGGER.warn("The mod allow list is empty - no mod is checked");
 		}
@@ -83,8 +136,8 @@ public final class ArtefactChecker {
 		// cannot be reached must not take the shader of the player away.
 		if (config.resourcePackCheckEnabled()) {
 			if (ArtefactRules.checksResourcePacks(config)) {
-				checkArtefacts(config, config.allowedResourcePacks(), InstalledArtefacts.resourcePacks(),
-						violations, allowed);
+				checkArtefacts(config, ownership, config.allowedResourcePacks(),
+						InstalledArtefacts.resourcePacks(), violations, allowed);
 			} else {
 				SecureClientAdditions.LOGGER.warn("The allow list was not read - no resource pack is checked");
 			}
@@ -92,7 +145,8 @@ public final class ArtefactChecker {
 
 		if (config.shaderCheckEnabled()) {
 			if (ArtefactRules.checksShaders(config)) {
-				checkArtefacts(config, config.allowedShaders(), InstalledArtefacts.shaders(), violations, allowed);
+				checkArtefacts(config, ownership, config.allowedShaders(), InstalledArtefacts.shaders(),
+						violations, allowed);
 			} else {
 				SecureClientAdditions.LOGGER.warn("The allow list was not read - no shader is checked");
 			}
@@ -103,13 +157,15 @@ public final class ArtefactChecker {
 		// case when the mod pack cannot be reached: the agent is the one threat that is
 		// found from the outside, so it is assumed to be there when nothing is known.
 		if (config.injectionCheckEnabled()) {
-			checkArtefacts(config, config.allowedAgents(), InstalledArtefacts.injections(), violations, allowed);
+			checkArtefacts(config, ownership, config.allowedAgents(), InstalledArtefacts.injections(),
+					violations, allowed);
 		}
 
 		return new Result(List.copyOf(violations), List.copyOf(allowed));
 	}
 
-	private static void checkMods(ScConfig.Data config, List<Violation> violations, List<String> allowed) {
+	private static void checkMods(ScConfig.Data config, ArtefactOwnership ownership,
+			List<Violation> violations, List<String> allowed) {
 		for (InstalledArtefacts.Artefact artefact : InstalledArtefacts.mods()) {
 			if (isThisMod(artefact)) {
 				// The mod itself is never a violation. It updates itself from the mod pack,
@@ -130,22 +186,65 @@ public final class ArtefactChecker {
 				continue;
 			}
 
-			switch (verdict) {
-				case BLOCKED -> violations.add(new Violation(artefact.kind(), artefact.name(),
-						artefact.id(), artefact.version(), "", artefact.sha256(),
-						"Name ist auf der Blockliste", artefact.file()));
-				case NOT_ALLOWED -> violations.add(new Violation(artefact.kind(), artefact.name(),
-						artefact.id(), artefact.version(), "", artefact.sha256(),
-						"nicht auf der Allowlist", artefact.file()));
-				case HASH_MISMATCH -> violations.add(new Violation(artefact.kind(), artefact.name(),
-						artefact.id(), artefact.version(), entry.sha256(), artefact.sha256(),
-						"SHA-256 weicht ab", artefact.file()));
-				case VERSION_MISMATCH -> violations.add(new Violation(artefact.kind(), artefact.name(),
-						artefact.id(), artefact.version(), entry.version(), artefact.version(),
-						"Version weicht ab", artefact.file()));
-				default -> allowed.add(artefact.name());
+			ArtefactOwner owner = ArtefactRules.ownerOf(entry, ownership.ownerOf(artefact.file()), false);
+			ArtefactAction action = actionFor(entry, verdict, owner);
+
+			if (action == ArtefactAction.NONE) {
+				// The file belongs to the launcher of the player: the launcher is in
+				// charge of it and may update it whenever it wants.
+				allowed.add(artefact.name());
+				continue;
 			}
+
+			violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
+					artefact.version(), expectedHash(entry), artefact.sha256(), reasonOf(verdict),
+					artefact.file(), owner, action));
 		}
+	}
+
+	/**
+	 * What the mod does with a file that does not fit the allow list.
+	 *
+	 * <p>A file of the launcher is never touched. A file that was replaced in the meantime is
+	 * only reported - the launcher decides what happens with it, not the mod.</p>
+	 *
+	 * @param entry the entry of the allow list
+	 * @param verdict what the check found
+	 * @param owner who owns the file
+	 * @return what the mod does with the file
+	 */
+	private static ArtefactAction actionFor(ScConfig.AllowedEntry entry, ArtefactRules.Verdict verdict,
+			ArtefactOwner owner) {
+		if (entry != null && entry.isLauncherOwned()) {
+			if (verdict == ArtefactRules.Verdict.HASH_MISMATCH
+					|| verdict == ArtefactRules.Verdict.VERSION_MISMATCH) {
+				return ArtefactAction.REPORT;
+			}
+
+			return ArtefactAction.NONE;
+		}
+
+		return ArtefactRules.actionFor(verdict, owner);
+	}
+
+	/** The hash the allow list expects. */
+	private static String expectedHash(ScConfig.AllowedEntry entry) {
+		if (entry == null) {
+			return "";
+		}
+
+		return entry.sha256() == null ? "" : entry.sha256();
+	}
+
+	/** The text that says what the check found. */
+	private static String reasonOf(ArtefactRules.Verdict verdict) {
+		return switch (verdict) {
+			case BLOCKED -> "Name ist auf der Blockliste";
+			case NOT_ALLOWED -> "nicht auf der Allowlist";
+			case HASH_MISMATCH -> "SHA-256 weicht ab";
+			case VERSION_MISMATCH -> "Version weicht ab";
+			default -> "";
+		};
 	}
 
 	/** Whether the artefact is this mod itself. */
@@ -205,8 +304,9 @@ public final class ArtefactChecker {
 		return entry.hasHash() || (entry.version() != null && !entry.version().isBlank());
 	}
 
-	private static void checkArtefacts(ScConfig.Data config, List<ScConfig.AllowedEntry> allowList,
-			List<InstalledArtefacts.Artefact> artefacts, List<Violation> violations, List<String> allowed) {
+	private static void checkArtefacts(ScConfig.Data config, ArtefactOwnership ownership,
+			List<ScConfig.AllowedEntry> allowList, List<InstalledArtefacts.Artefact> artefacts,
+			List<Violation> violations, List<String> allowed) {
 		for (InstalledArtefacts.Artefact artefact : artefacts) {
 			ScConfig.AllowedEntry entry = findEntry(allowList, artefact);
 
@@ -215,21 +315,17 @@ public final class ArtefactChecker {
 			ArtefactRules.Verdict verdict = ArtefactRules.check(config.blockedKeywords(), entry,
 					artefact.id(), artefact.name(), artefact.version(), artefact.sha256());
 
-			switch (verdict) {
-				case BLOCKED -> violations.add(new Violation(artefact.kind(), artefact.name(),
-						artefact.id(), artefact.version(), "", artefact.sha256(),
-						"Name ist auf der Blockliste", artefact.file()));
-				case NOT_ALLOWED -> violations.add(new Violation(artefact.kind(), artefact.name(),
-						artefact.id(), artefact.version(), "", artefact.sha256(),
-						"nicht auf der Allowlist", artefact.file()));
-				case HASH_MISMATCH -> violations.add(new Violation(artefact.kind(), artefact.name(),
-						artefact.id(), artefact.version(), entry.sha256(), artefact.sha256(),
-						"SHA-256 weicht ab", artefact.file()));
-				case VERSION_MISMATCH -> violations.add(new Violation(artefact.kind(), artefact.name(),
-						artefact.id(), artefact.version(), entry.version(), artefact.version(),
-						"Version weicht ab", artefact.file()));
-				default -> allowed.add(artefact.name());
+			ArtefactOwner owner = ArtefactRules.ownerOf(entry, ownership.ownerOf(artefact.file()), false);
+			ArtefactAction action = actionFor(entry, verdict, owner);
+
+			if (action == ArtefactAction.NONE) {
+				allowed.add(artefact.name());
+				continue;
 			}
+
+			violations.add(new Violation(artefact.kind(), artefact.name(), artefact.id(),
+					artefact.version(), expectedHash(entry), artefact.sha256(), reasonOf(verdict),
+					artefact.file(), owner, action));
 		}
 	}
 
@@ -291,13 +387,31 @@ public final class ArtefactChecker {
 		return ArtefactRules.stripVersion(name);
 	}
 
-	/** Deletes every file that is not allowed. Returns the paths that were removed. */
-	public static Removal removeViolations(List<Violation> violations, List<InstalledArtefacts.Artefact> artefacts) {
-		List<Path> removed = new ArrayList<>();
+	/**
+	 * Blocks every file that is not allowed. The file is renamed and is therefore not loaded
+	 * the next time the game starts - it is never deleted.
+	 *
+	 * @param violations the violations that were found
+	 * @param artefacts the installed artefacts
+	 * @return what happened to the files
+	 */
+	public static Blocking blockViolations(List<Violation> violations,
+			List<InstalledArtefacts.Artefact> artefacts) {
+		List<Path> blocked = new ArrayList<>();
 		List<Path> pending = new ArrayList<>();
-		List<Violation> blocked = new ArrayList<>();
+		List<Violation> failed = new ArrayList<>();
+
+		if (violations == null || artefacts == null) {
+			return new Blocking(List.of(), List.of(), List.of());
+		}
 
 		for (Violation violation : violations) {
+			if (violation.action() != ArtefactAction.BLOCK) {
+				// Only a file of the player is blocked. A file that is only reported is
+				// not touched at all.
+				continue;
+			}
+
 			boolean handled = false;
 
 			for (InstalledArtefacts.Artefact artefact : artefacts) {
@@ -308,63 +422,78 @@ public final class ArtefactChecker {
 				handled = true;
 
 				if (artefact.file() == null) {
-					// There is no file that could be deleted - an agent that was started from
-					// a library of the system for example. Nothing can be done about it, so
-					// the violation is reported as blocked.
-					blocked.add(violation);
+					// There is no file that could be blocked - an agent that was started
+					// from a library of the system for example. Nothing can be done about
+					// it, so the violation is reported as failed.
+					failed.add(violation);
 					break;
 				}
 
-				if (artefact.kind() == InstalledArtefacts.Kind.AGENT) {
-					// An agent is already loaded into the running game. Deleting its file does
-					// not take it out of the process, so the game has to stop in any case.
-					if (!liesInGameDirectory(artefact.file())) {
-						// The agent lies outside of the game - it belongs to the installation,
-						// for example to the launcher. Deleting it would break the
-						// installation, so the file stays and the game is stopped instead. The
-						// mod pack can name the agent in its allow list, then it is allowed.
-						SecureClientAdditions.LOGGER.warn("The not allowed agent {} lies outside of the game "
-								+ "directory and is not deleted - the game is stopped instead", artefact.file());
-						blocked.add(violation);
-						break;
-					}
-
-					removeAgent(artefact, violation, removed, pending, blocked);
+				if (artefact.kind() == InstalledArtefacts.Kind.AGENT && !liesInGameDirectory(artefact.file())) {
+					// The agent lies outside of the game - it belongs to the installation,
+					// for example to the launcher. The file stays and the game is stopped
+					// instead. The mod pack can name the agent in its allow list, then it
+					// is allowed.
+					SecureClientAdditions.LOGGER.warn("The not allowed agent {} lies outside of the game "
+							+ "directory and is not blocked - the game is stopped instead", artefact.file());
+					failed.add(violation);
 					break;
 				}
 
-				try {
-					if (FileRemoval.remove(artefact.file()) == FileRemoval.Outcome.REMOVED) {
-						removed.add(artefact.file());
-						SecureClientAdditions.LOGGER.warn("Removed not allowed {}: {}", violation.kind().label(), artefact.file());
-					} else {
-						// On Windows the jar of a loaded mod is locked by the running game. The
-						// file is deleted after the game has stopped, otherwise a hack client
-						// would survive the reset and keep running in this session.
-						SecureClientAdditions.LOGGER.warn("The not allowed {} is locked and is removed "
-								+ "after the game has stopped: {}", violation.kind().label(), artefact.file());
-						pending.add(artefact.file());
-					}
-				} catch (Exception e) {
-					SecureClientAdditions.LOGGER.error("Could not remove {}", artefact.file(), e);
-				}
-
+				blockFile(artefact, violation, blocked, pending, failed);
 				break;
 			}
 
 			if (!handled) {
-				blocked.add(violation);
+				failed.add(violation);
 			}
 		}
 
-		return new Removal(List.copyOf(removed), List.copyOf(pending), List.copyOf(blocked));
+		return new Blocking(List.copyOf(blocked), List.copyOf(pending), List.copyOf(failed));
+	}
+
+	/**
+	 * Blocks the file of an artefact by renaming it.
+	 *
+	 * <p>The file stays on the disk. It is only renamed, so that the loader does not take
+	 * it the next time the game starts.</p>
+	 */
+	private static void blockFile(InstalledArtefacts.Artefact artefact, Violation violation,
+			List<Path> blocked, List<Path> pending, List<Violation> failed) {
+		try {
+			FileBlocking.Outcome outcome = FileBlocking.block(artefact.file());
+
+			switch (outcome) {
+				case BLOCKED -> {
+					blocked.add(artefact.file());
+					SecureClientAdditions.LOGGER.warn("Blocked not allowed {}: {} (the file was renamed, "
+							+ "it is not deleted)", violation.kind().label(), artefact.file());
+				}
+				case NOTHING -> {
+					// The file is not there any more - there is nothing to block.
+					SecureClientAdditions.LOGGER.info("The {} is not there any more: {}",
+							violation.kind().label(), artefact.file());
+				}
+				case PENDING -> {
+					// On Windows the jar of a loaded mod is locked by the running game. The
+					// file is renamed after the game has stopped.
+					SecureClientAdditions.LOGGER.warn("The not allowed {} is locked and is renamed "
+							+ "after the game has stopped: {}", violation.kind().label(), artefact.file());
+					pending.add(artefact.file());
+				}
+				default -> failed.add(violation);
+			}
+		} catch (Exception e) {
+			SecureClientAdditions.LOGGER.error("Could not block {}", artefact.file(), e);
+			failed.add(violation);
+		}
 	}
 
 	/**
 	 * Whether the artefact is the one the violation is about.
 	 *
 	 * <p>The name alone is not enough: two mods can have the same name and belong to
-	 * different files. The wrong file would be deleted then - for example the file of a
+	 * different files. The wrong file would be blocked then - for example the file of a
 	 * mod that is allowed.</p>
 	 *
 	 * @param violation the violation
@@ -402,31 +531,5 @@ public final class ArtefactChecker {
 	/** Whether a value is there. */
 	private static boolean isSet(String value) {
 		return value != null && !value.isEmpty();
-	}
-
-	/**
-	 * Removes the file of an agent that lies in the game directory.
-	 *
-	 * <p>The agent itself is already part of the running game and cannot be removed from the
-	 * process. The file is deleted so that the next start of the game is clean, and the game
-	 * is stopped in any case - the command line of the game still names the agent.</p>
-	 */
-	private static void removeAgent(InstalledArtefacts.Artefact artefact, Violation violation,
-			List<Path> removed, List<Path> pending, List<Violation> blocked) {
-		try {
-			if (FileRemoval.remove(artefact.file()) == FileRemoval.Outcome.REMOVED) {
-				removed.add(artefact.file());
-				SecureClientAdditions.LOGGER.warn("Removed not allowed {}: {}", violation.kind().label(),
-						artefact.file());
-			} else {
-				SecureClientAdditions.LOGGER.warn("The not allowed {} is locked and is removed "
-						+ "after the game has stopped: {}", violation.kind().label(), artefact.file());
-				pending.add(artefact.file());
-			}
-		} catch (Exception e) {
-			SecureClientAdditions.LOGGER.error("Could not remove {}", artefact.file(), e);
-		}
-
-		blocked.add(violation);
 	}
 }

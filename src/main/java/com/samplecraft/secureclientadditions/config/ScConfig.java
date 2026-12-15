@@ -33,6 +33,15 @@ public final class ScConfig {
 	public static final String OWNER_LAUNCHER = "launcher";
 
 	/**
+	 * The name of the owner that stands for the player himself.
+	 *
+	 * <p>A file of the player is allowed, but the client does not manage it: it neither
+	 * installs it nor replaces it. It is also never blocked - the entry says that the file
+	 * is wanted.</p>
+	 */
+	public static final String OWNER_PLAYER = "player";
+
+	/**
 	 * A single entry of the allow list (mod, resource pack, shader or java agent).
 	 *
 	 * <p>The file of an entry comes either from the mod pack repository ({@code file}) or from an
@@ -84,6 +93,31 @@ public final class ScConfig {
 		}
 
 		/**
+		 * Whether the player himself is in charge of the file.
+		 *
+		 * <p>Such a file is allowed - the entry says so - but the client does not manage
+		 * it: it is not downloaded, not replaced and not restored. It is also never
+		 * blocked, because the entry allows it.</p>
+		 *
+		 * @return whether the player owns the file
+		 */
+		public boolean isPlayerOwned() {
+			return owner != null && OWNER_PLAYER.equalsIgnoreCase(owner.trim());
+		}
+
+		/**
+		 * Whether the client is in charge of the file.
+		 *
+		 * <p>That is the case for the entries of the mod pack: the client installs them,
+		 * updates them and replaces them when they do not fit.</p>
+		 *
+		 * @return whether the mod pack owns the file
+		 */
+		public boolean isModPackOwned() {
+			return !isLauncherOwned() && !isPlayerOwned();
+		}
+
+		/**
 		 * Whether the entry may be downloaded at all.
 		 *
 		 * <p>A file without a SHA-256 in the allow list cannot be checked. Such a file is never
@@ -94,7 +128,7 @@ public final class ScConfig {
 		 * launcher delivers it, and a second copy in the game would keep it from starting.</p>
 		 */
 		public boolean isDownloadable() {
-			return hasSource() && hasHash() && !isLauncherOwned();
+			return hasSource() && hasHash() && isModPackOwned();
 		}
 
 		/**

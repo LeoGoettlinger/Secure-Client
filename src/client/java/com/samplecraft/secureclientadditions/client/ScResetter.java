@@ -40,7 +40,7 @@ public final class ScResetter {
 		}
 
 		// The check runs when the configuration is loaded and again in the tick handler.
-		// Both must not remove the same file at the same time.
+		// Both must not block the same file at the same time.
 		if (!resetting.compareAndSet(false, true)) {
 			SecureClientAdditions.LOGGER.info("A reset is already running - it is not started again");
 			return;
@@ -48,51 +48,86 @@ public final class ScResetter {
 
 		ModPackRepository repository = ScConfigService.get().repository();
 
-		ArtefactChecker.Removal removal = removeNotAllowed(result.violations());
+		ArtefactChecker.Blocking blocking = blockNotAllowed(result.violations());
 		List<Path> restored = config.restoreMissingFiles() ? syncAllowedFiles(config, repository) : List.of();
 
-		if (!removal.blocked().isEmpty()
-				|| (removal.removed().isEmpty() && removal.pending().isEmpty() && restored.isEmpty())) {
+		// A report does not change anything: the file stays where it is. The finding is
+		// written into the log and sent to the server.
+		for (ArtefactChecker.Violation report : result.reports()) {
+			SecureClientAdditions.LOGGER.warn("Reported not allowed {}: {} (the file is not touched)",
+					report.kind().label(), report);
+		}
+
+		boolean agentRunning = hasRunningAgent(result.violations());
+
+		if (!blocking.failed().isEmpty() || agentRunning) {
 			// Something that is not allowed keeps running in the game. That is the case when
-			// nothing could be changed, but also when an agent was found: an agent is already
-			// part of the running process and cannot be taken out of it. The game must not go
-			// on - the player could simply close this screen and play with it. A restart would
-			// only lead to the same violation again, because the command line of the game still
-			// names the agent, so the game is stopped instead.
+			// an agent was found: an agent is already part of the running process and cannot
+			// be taken out of it. The game must not go on - the player could simply close
+			// this screen and play with it. A restart would only lead to the same violation
+			// again, because the command line of the game still names the agent, so the game
+			// is stopped instead.
 			SecureClientAdditions.LOGGER.error(
-					"The violations could not be removed - the game is stopped, because a not allowed "
+					"The violations could not be blocked - the game is stopped, because a not allowed "
 							+ "file would keep running");
 			client.execute(() -> client.gui.setScreen(new ScResetScreen(result.violations(), true)));
 
-			if (!removal.pending().isEmpty()) {
-				// The files that are locked by the running game are removed after the game
+			if (!blocking.pending().isEmpty()) {
+				// The files that are locked by the running game are renamed after the game
 				// has stopped. The game is not started again - the player starts it once
 				// more, without the agent in the command line.
-				startCleanupHelper(removal.pending(), "", false);
+				startCleanupHelper(blocking.pending(), "", false);
 			}
 
 			client.stop();
 			return;
 		}
 
-		SecureClientAdditions.LOGGER.warn("The client was reset to the allowed state, restarting the game ...");
+		if (!blocking.hasFiles() && restored.isEmpty()) {
+			// Nothing was changed - the files are only reported. The game goes on.
+			SecureClientAdditions.LOGGER.warn("The findings were only reported - no file was changed");
+			resetting.set(false);
+			return;
+		}
+
+		SecureClientAdditions.LOGGER.warn("The client was set to the allowed state, restarting the game ...");
 		SecureClientAdditionsClient.requestRestart();
 
 		client.execute(() -> {
 			client.gui.setScreen(new ScResetScreen(result.violations(), false));
-			restart(client, removal.pending());
+			restart(client, blocking.pending());
 		});
 	}
 
-	/** Removes every artefact that is not on the allow list. */
-	private static ArtefactChecker.Removal removeNotAllowed(List<ArtefactChecker.Violation> violations) {
+	/**
+	 * Whether an agent that is not allowed is already part of the running game.
+	 *
+	 * <p>An agent is started with {@code -javaagent} and cannot be taken out of the running
+	 * process. The file is renamed, but the game has to be stopped in any case.</p>
+	 *
+	 * @param violations the violations that were found
+	 * @return whether an agent keeps running
+	 */
+	private static boolean hasRunningAgent(List<ArtefactChecker.Violation> violations) {
+		for (ArtefactChecker.Violation violation : violations) {
+			if (violation.action() == com.samplecraft.secureclientadditions.ArtefactAction.BLOCK
+					&& violation.kind() == InstalledArtefacts.Kind.AGENT) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/** Blocks every artefact that is not on the allow list. */
+	private static ArtefactChecker.Blocking blockNotAllowed(List<ArtefactChecker.Violation> violations) {
 		List<InstalledArtefacts.Artefact> artefacts = new ArrayList<>();
 		artefacts.addAll(InstalledArtefacts.mods());
 		artefacts.addAll(InstalledArtefacts.resourcePacks());
 		artefacts.addAll(InstalledArtefacts.shaders());
 		artefacts.addAll(InstalledArtefacts.injections());
 
-		return ArtefactChecker.removeViolations(violations, artefacts);
+		return ArtefactChecker.blockViolations(violations, artefacts);
 	}
 
 	/**
@@ -390,7 +425,7 @@ public final class ScResetter {
 			command.add(FabricLoader.getInstance().getGameDir().toString());
 
 			for (Path file : pending) {
-				command.add("--file");
+				command.add("--block");
 				command.add(file.toString());
 			}
 

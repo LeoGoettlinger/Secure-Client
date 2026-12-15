@@ -286,6 +286,92 @@ public final class ArtefactRules {
 	}
 
 	/**
+	 * What follows from a verdict for a file of a given owner.
+	 *
+	 * <p>The owner decides what the mod is allowed to do:</p>
+	 *
+	 * <ul>
+	 *   <li>a file of the launcher is never touched at all - the launcher is in charge of it
+	 *       and may update it whenever it wants,</li>
+	 *   <li>a file of the player is blocked when it is not allowed: it is renamed and is not
+	 *       loaded the next time the game starts, but it is never deleted,</li>
+	 *   <li>a file of the mod pack is downloaded again,</li>
+	 *   <li>a file of the installation is only reported.</li>
+	 * </ul>
+	 *
+	 * @param verdict what the check found
+	 * @param owner who owns the file
+	 * @return what the mod does with the file
+	 */
+	public static ArtefactAction actionFor(Verdict verdict, ArtefactOwner owner) {
+		if (verdict == null || verdict == Verdict.ALLOWED) {
+			return ArtefactAction.NONE;
+		}
+
+		ArtefactOwner ownerOfFile = owner == null ? ArtefactOwner.INSTALLATION : owner;
+
+		if (ownerOfFile == ArtefactOwner.LAUNCHER) {
+			// The mods of the official packs are in the cache of the launcher. The
+			// launcher updates them itself, and the mod pack does not name them at all.
+			// They are not checked, not blocked and not removed.
+			return ArtefactAction.NONE;
+		}
+
+		if (ownerOfFile == ArtefactOwner.SECURE_CLIENT) {
+			// The file belongs to the mod pack. A file that does not fit is downloaded
+			// again. The mod never blocks itself.
+			return verdict == Verdict.BLOCKED ? ArtefactAction.NONE : ArtefactAction.REPAIR;
+		}
+
+		if (ownerOfFile == ArtefactOwner.PLAYER) {
+			// A file of the player that is not allowed is blocked. The file stays on the
+			// disk - it is only renamed, so that it is not loaded the next time.
+			return ArtefactAction.BLOCK;
+		}
+
+		// A file of the installation - an agent of the system for example - cannot be
+		// blocked by the client. It is reported, so that the administrator sees it.
+		return ArtefactAction.REPORT;
+	}
+
+	/**
+	 * Who owns an installed file.
+	 *
+	 * <p>The allow list knows best: an entry that names the launcher says that the launcher
+	 * is in charge of the file, an entry of the player says that the player is in charge of
+	 * it, and an entry of the mod pack says that the mod may manage the file. Only a file
+	 * that is not named at all is classified by its path - a file of the launcher that the
+	 * allow list does not know yet is still a file of the launcher and must not be
+	 * blocked.</p>
+	 *
+	 * @param entry the entry of the allow list, or {@code null} if the file is not named
+	 * @param pathOwner the owner that the path of the file says
+	 * @param thisMod whether the file is the mod itself
+	 * @return the owner of the file
+	 */
+	public static ArtefactOwner ownerOf(ScConfig.AllowedEntry entry, ArtefactOwner pathOwner,
+			boolean thisMod) {
+		if (thisMod) {
+			// The mod always belongs to the mod pack - it updates itself.
+			return ArtefactOwner.SECURE_CLIENT;
+		}
+
+		if (entry != null) {
+			if (entry.isLauncherOwned()) {
+				return ArtefactOwner.LAUNCHER;
+			}
+
+			if (entry.isPlayerOwned()) {
+				return ArtefactOwner.PLAYER;
+			}
+
+			return ArtefactOwner.SECURE_CLIENT;
+		}
+
+		return pathOwner == null ? ArtefactOwner.INSTALLATION : pathOwner;
+	}
+
+	/**
 	 * Whether the mod belongs to the mod pack itself and is therefore allowed without being
 	 * named in the allow list.
 	 *

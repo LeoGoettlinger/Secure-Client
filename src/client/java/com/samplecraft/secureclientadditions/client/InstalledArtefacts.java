@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
+import com.samplecraft.secureclientadditions.ArtefactOwnership;
 import com.samplecraft.secureclientadditions.ArtefactRules;
 import com.samplecraft.secureclientadditions.JvmInjection;
 import com.samplecraft.secureclientadditions.ModInfo;
@@ -235,6 +236,27 @@ public final class InstalledArtefacts {
 	}
 
 	/** The directory of the game. */
+	/**
+	 * The paths that say who owns an installed file.
+	 *
+	 * <p>The files of the launcher are read from the list file that the launcher hands to
+	 * the loader with {@code fabric.addMods}. Everything else is read from the path of the
+	 * file: the cache of the mod belongs to the mod, the folder of the loader belongs to the
+	 * launcher, the game directory belongs to the player and everything else belongs to the
+	 * installation.</p>
+	 *
+	 * @return the ownership of the installed files
+	 */
+	public static ArtefactOwnership ownership() {
+		Path game = gameDirectory();
+		Path cache = game.resolve("secure-client-additions").resolve("cache").resolve("mod_cache");
+
+		List<Path> launcherFiles = ArtefactOwnership.launcherFiles(
+				System.getProperty("fabric.addMods"), game);
+
+		return new ArtefactOwnership(game, modsDirectory(), game.resolve("mods"), cache, launcherFiles);
+	}
+
 	static Path gameDirectory() {
 		try {
 			return FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();

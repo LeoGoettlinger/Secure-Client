@@ -76,8 +76,11 @@ src/client/java/com/samplecraft/secureclientadditions/client/ScSelfUpdate.java"
 if ! compile "$OUT" "$STUBS/out" \
 	$(find src/main/java/com/samplecraft/secureclientadditions/config -name '*.java') \
 	src/main/java/com/samplecraft/secureclientadditions/ArtefactRules.java \
+	src/main/java/com/samplecraft/secureclientadditions/ArtefactOwner.java \
+	src/main/java/com/samplecraft/secureclientadditions/ArtefactAction.java \
+	src/main/java/com/samplecraft/secureclientadditions/ArtefactOwnership.java \
 	src/main/java/com/samplecraft/secureclientadditions/CleanupHelper.java \
-	src/main/java/com/samplecraft/secureclientadditions/FileRemoval.java \
+	src/main/java/com/samplecraft/secureclientadditions/FileBlocking.java \
 	src/main/java/com/samplecraft/secureclientadditions/ModInfo.java \
 	src/main/java/com/samplecraft/secureclientadditions/ModsFolder.java \
 	src/main/java/com/samplecraft/secureclientadditions/JvmInjection.java \
@@ -92,7 +95,8 @@ if ! compile "$TOUT" "$STUBS/out:$OUT" \
 	$(find src/test/java/com/samplecraft/secureclientadditions/config -name '*.java') \
 	$(find src/test/java/com/samplecraft/secureclientadditions/client -name '*.java') \
 	src/test/java/com/samplecraft/secureclientadditions/ArtefactRulesTest.java \
-	src/test/java/com/samplecraft/secureclientadditions/FileRemovalTest.java \
+	src/test/java/com/samplecraft/secureclientadditions/ArtefactOwnershipTest.java \
+	src/test/java/com/samplecraft/secureclientadditions/FileBlockingTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/CleanupHelperTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/ModInfoTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/ModsFolderTest.java \
@@ -116,7 +120,8 @@ echo "Fuehre die Tests aus ..."
 	com.samplecraft.secureclientadditions.client.ArtefactCheckerTest \
 	com.samplecraft.secureclientadditions.client.ScResetterTest \
 	com.samplecraft.secureclientadditions.ArtefactRulesTest \
-	com.samplecraft.secureclientadditions.FileRemovalTest \
+	com.samplecraft.secureclientadditions.ArtefactOwnershipTest \
+	com.samplecraft.secureclientadditions.FileBlockingTest \
 	com.samplecraft.secureclientadditions.CleanupHelperTest \
 	com.samplecraft.secureclientadditions.ModInfoTest \
 	com.samplecraft.secureclientadditions.ModsFolderTest \
