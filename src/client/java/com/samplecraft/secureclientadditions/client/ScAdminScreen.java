@@ -1,5 +1,6 @@
 package com.samplecraft.secureclientadditions.client;
 
+import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -7,8 +8,11 @@ import com.samplecraft.secureclientadditions.FileBlocking;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.AdminSettings;
 
+import com.mojang.blaze3d.Blaze3D;
+
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.FocusableTextWidget;
+import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
@@ -321,7 +325,7 @@ public class ScAdminScreen extends Screen {
 	}
 
 	/** A line of text. */
-	private FocusableTextWidget text(String line, boolean centered) {
+	private MultiLineTextWidget text(String line, boolean centered) {
 		return FocusableTextWidget.builder(Component.literal(line), font, 2)
 				.maxWidth(this.width - 40)
 				.alwaysShowBorder(false)
@@ -333,7 +337,7 @@ public class ScAdminScreen extends Screen {
 	/** Opens a link in the browser of the player. */
 	private void open(String url) {
 		try {
-			net.minecraft.Util.getPlatform().openUri(url);
+			Blaze3D.openUri(URI.create(url));
 		} catch (Throwable t) {
 			SecureClientAdditions.LOGGER.warn("The link {} could not be opened: {}", url, t.toString());
 		}

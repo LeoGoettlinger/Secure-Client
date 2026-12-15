@@ -79,6 +79,8 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		blockAttachMechanism();
 
+		ScAdminKeys.register();
+
 		refreshConfiguration();
 
 		registerReceivers();
