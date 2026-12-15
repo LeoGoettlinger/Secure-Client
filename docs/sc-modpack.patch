@@ -1,8 +1,8 @@
 diff --git a/Prompt.md b/Prompt.md
-index c44526c..9009edd 100644
+index c44526c..f25d23f 100644
 --- a/Prompt.md
 +++ b/Prompt.md
-@@ -47,6 +47,7 @@ SC-ModPack/
+@@ -47,11 +47,13 @@ SC-ModPack/
  ├── scripts/
  │   ├── check_prompt.py              # prueft, dass die Dateien zu dieser Prompt passen
  │   ├── generate_allowlist.py        # erzeugt die Allowlist aus dem offiziellen NoRisk-Pack
@@ -10,7 +10,13 @@ index c44526c..9009edd 100644
  │   └── update_modpack.py            # erzeugt die Allowlist und committet das ModPack
  └── secure-client/
      ├── main.json                    # Hauptkonfiguration
-@@ -144,7 +145,8 @@ Alle Pfade sind **relativ** zu `secure-client/`.
+     ├── allowlist.json               # Allowlist
+     ├── allowed-usernames.json       # Benutzernamen ohne Pruefungen
++    ├── admins.json                  # Administratoren des Servers, mit UUID
+     ├── disabled-norisk-functions.json
+     ├── bans.json
+     ├── files/                       # die erlaubten Dateien, die es nur lokal gibt
+@@ -144,7 +146,8 @@ Alle Pfade sind **relativ** zu `secure-client/`.
        "version": "0.6.0",
        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
        "url": "https://api.modrinth.com/maven/maven/modrinth/sodium/bAZQdGpg/sodium-bAZQdGpg.jar",
@@ -20,7 +26,7 @@ index c44526c..9009edd 100644
      }
    ],
  
-@@ -154,7 +156,8 @@ Alle Pfade sind **relativ** zu `secure-client/`.
+@@ -154,7 +157,8 @@ Alle Pfade sind **relativ** zu `secure-client/`.
        "version": "",
        "sha256": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
        "file": "files/resourcepacks/MyPack.zip",
@@ -30,7 +36,7 @@ index c44526c..9009edd 100644
      }
    ],
  
-@@ -252,10 +255,11 @@ Adresse aus der Allowlist:
+@@ -252,10 +256,11 @@ Adresse aus der Allowlist:
  {
    "id": "secureclientadditions",
    "name": "Secure Client Additions",
@@ -46,18 +52,39 @@ index c44526c..9009edd 100644
  }
  ```
  
-@@ -334,7 +338,22 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
+@@ -277,7 +282,7 @@ So funktioniert es:
+   beim Start, deshalb ist das unproblematisch.
+ * **Die Mod prueft sich nicht selbst.** Die Artefakt-Pruefung erkennt die Mod selbst und
+   laesst sie immer zu - sonst wuerde sie beim ersten Start mit einer aelteren Version ihre
+-  eigene JAR loeschen, weil der Hash der installierten Datei nicht zum Hash der Allowlist
++  eigene JAR sperren, weil der Hash der installierten Datei nicht zum Hash der Allowlist
+   passt. Den Hash prueft das Selbst-Update, und zwar **bevor** etwas installiert wird.
+ * Die Mod wird nicht noch einmal unter `files/` abgelegt. Das Spiel startet nicht mit zwei
+   Kopien derselben Mod - das Selbst-Update ersetzt die laufende JAR.
+@@ -323,7 +328,7 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
+   **Wichtig: die Version muss aus dem `fabric.mod.json` der JAR stammen**, denn der Client
+   vergleicht sie mit der Version der installierten Mod. Eine Build-ID aus dem offiziellen
+   Pack (`bAZQdGpg`, `26.4.4986007-working+fabric.26.3`) steht dort nicht - die Mod
+-  wuerde als Verletzung gelten und **geloescht** werden. Lieber keine Version angeben
++  wuerde als Verletzung gelten und **gesperrt** werden. Lieber keine Version angeben
+   als eine falsche. `scripts/generate_allowlist.py` traegt nur eine Version ein, die
+   wirklich aus dem JAR gelesen wurde, und markiert das mit `versionFromJar`.
+ * **`versionFromJar`** - `true`, wenn `version` aus dem `fabric.mod.json` gelesen wurde.
+@@ -334,17 +339,49 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
  * **`file`** - der Pfad der Datei im ModPack, relativ zu `secure-client/`. Wird benutzt, wenn
    kein `url` dasteht.
  * **`target`** - der Dateiname im Spielverzeichnis. Ohne `target` wird der Dateiname aus
 -  `file` bzw. `url` genommen.
+-* **Nicht gelistete Mods sind verboten.** Jede Mod, die nicht auf der Allowlist steht, wird als
+-  Verletzung behandelt, entfernt und das Spiel wird neu gestartet.
+-  Ausgenommen sind nur `secureclientadditions` (die Mod selbst) und `fabric-api` / `fabricloader`.
 +  `file` bzw. `url` genommen. Das muss ein **einfacher Dateiname** sein: kein Pfad, kein
 +  `..`, keine absolute Angabe. Ein Ziel, das aus dem Zielordner herausfuehrt, wird nicht
 +  benutzt - die Datei wird dann nicht installiert, und der Client schreibt den Grund in sein
 +  Log. Das gilt fuer die erzwungenen Konfigurationsdateien (`forcedConfigFiles[].target`) genauso:
 +  dort darf der Pfad in einen Unterordner des Spielverzeichnisses zeigen, aber nicht aus dem
 +  Spielverzeichnis heraus.
-+* **`owner`** - wer die Datei verwaltet. Zwei Werte:
++* **`owner`** - wer die Datei verwaltet. Drei Werte:
 +  * `modpack` (Vorgabe): das ModPack besitzt die Datei. Der Client laedt sie aus
 +    `files/` bzw. von `url`, aktualisiert sie und ersetzt sie, wenn sie fehlt oder nicht mehr
 +    zum erlaubten Zustand passt.
@@ -67,10 +94,58 @@ index c44526c..9009edd 100644
 +    solche Datei **nicht** - das Spiel startet mit zwei Kopien derselben Mod nicht. Er prueft
 +    sie aber weiterhin: nach dem Namen, und nach `version` und `sha256`, wenn der Eintrag sie
 +    nennt. Eine ausgetauschte Datei faellt damit auf.
- * **Nicht gelistete Mods sind verboten.** Jede Mod, die nicht auf der Allowlist steht, wird als
-   Verletzung behandelt, entfernt und das Spiel wird neu gestartet.
-   Ausgenommen sind nur `secureclientadditions` (die Mod selbst) und `fabric-api` / `fabricloader`.
-@@ -385,12 +404,25 @@ des Packs ist egal.
++  * `player`: der **Spieler** besitzt die Datei. Sie wurde von Hand oder von einem anderen
++    Launcher in das Spiel gelegt. Der Client installiert sie nicht, ersetzt sie nicht und
++    stellt sie nicht wieder her - er darf sie nur melden.
++* **Nicht gelistete Mods sind nicht verboten - sie werden nur gesperrt.** Der Client richtet
++  sich nach dem **Besitzer** der Datei, nicht nach dem Listenstatus allein:
++  * Der Besitz des **Launchers** (`owner: "launcher"`, der Mod-Cache des offiziellen
++    Launchers, dessen eigener Mod-Ordner) umgeht die Pruefung des Clients vollstaendig. Der
++    Launcher darf diese Dateien jederzeit aktualisieren - der Client mischt sich nicht ein.
++  * Der Besitz des **ModPacks** (`owner: "modpack"`) darf repariert werden: eine fehlende
++    oder falsche Datei wird aus `files/` bzw. von `url` neu geholt.
++  * Der Besitz des **Spielers** (`owner: "player"` und alles, was der Allowlist unbekannt
++    ist und im Mods-Ordner des Spiels liegt) wird **gesperrt, aber nie geloescht**. Die Datei
++    wird in `<name>.jar.disabled` umbenannt und damit beim naechsten Start nicht mehr
++    geladen. Sie bleibt auf der Festplatte: der Spieler kann sie zurueckholen, verschieben
++    oder selbst in die Allowlist aufnehmen. Das Zurueckholen geht auch ueber das
++    Admin-Menue (Minus-Taste).
++  * Der Besitz der **Installation** (Java-Runtime, Bibliotheken des Loaders, Agenten des
++    Systems) wird nur gemeldet. Der Client fasst diese Dateien nicht an.
++  * Ausgenommen sind nur `secureclientadditions` (die Mod selbst) und `fabric-api` /
++    `fabricloader`.
+ * **Dateinamen mit Versionssuffix** werden ebenfalls erkannt: `sodium-0.6.0.jar` passt auf
+   den Eintrag `name: "sodium"`.
+ * **`blockedKeywords`** - Keywords, die in ID **oder** Name einer Mod vorkommen. Eine so
+   benannte Mod ist immer verboten - auch wenn sie auf der Allowlist steht.
+-  Praktisch fuer bekannte Cheat-Clients.
++  Praktisch fuer bekannte Cheat-Clients. Sie wird gesperrt, nicht geloescht.
+ * **`restoreMissingFiles`** - wenn `true`, laedt die Mod erlaubte Dateien aus `files/` nach,
+-  falls sie fehlen oder einen anderen Hash haben.
++  falls sie fehlen oder einen anderen Hash haben. Das gilt nur fuer Dateien des ModPacks.
+ 
+ ### Agenten und Injektionen
+ 
+@@ -363,13 +400,14 @@ Der Client prueft mehr als nur die Agenten:
+ 
+ Diese Injektionen lassen sich nicht aus einer Datei entfernen - sie stehen in der Kommandozeile
+ oder in der Umgebung. Deshalb **stoppt das Spiel**, wenn eine davon gefunden wird. Ein Agent
+-stoppt das Spiel **immer**, auch wenn seine Datei geloescht werden konnte: er laeuft bereits im
++stoppt das Spiel **immer**, auch wenn seine Datei gesperrt werden konnte: er laeuft bereits im
+ Prozess und laesst sich von aussen nicht mehr entfernen. Das Spiel wird in diesem Fall **nicht**
+ neu gestartet, weil die Kommandozeile den Agenten weiterhin nennt.
+ 
+-**Wichtig:** Ein Agent, der ausserhalb des Spielverzeichnisses liegt, wird **nicht** geloescht -
+-er gehoert dann der Installation (zum Beispiel dem Launcher). Das Spiel wird gestoppt, der
+-Agent bleibt. Soll er erlaubt sein, gehoert er mit echtem SHA-256 in `agents`.
++**Wichtig:** Ein Agent, der ausserhalb des Spielverzeichnisses liegt, wird **nicht** gesperrt
++und **nicht** geloescht - er gehoert dann der Installation (zum Beispiel dem Launcher). Das
++Spiel wird gestoppt, der Agent bleibt. Soll er erlaubt sein, gehoert er mit echtem SHA-256 in
++`agents`.
+ 
+ Zusaetzlich schliesst der Client beim Start den Sockel des Attach-Mechanismus der JVM. Damit
+ kann von aussen kein Agent mehr in das laufende Spiel geladen werden. Preis: `jcmd` und
+@@ -385,12 +423,30 @@ des Packs ist egal.
  * **Resource Packs**: geprueft wird **jede** ZIP-Datei im Ordner `resourcepacks/` des
    Spielverzeichnisses - **auch wenn sie gar nicht ausgewaehlt ist**. Ein Pack, das nur im
    Ordner liegt, kann jederzeit eingeschaltet werden und waere dann im Spiel, ohne dass der
@@ -89,11 +164,16 @@ index c44526c..9009edd 100644
 +dann wird sie geprueft wie jede andere.
 +
 +**Die beiden Listen sind Positivlisten.** Steht ein Shader nicht in der Liste, ist er nicht
-+erlaubt und wird entfernt. Eine **leere** Liste heisst deshalb: in dieser Kategorie ist
++erlaubt und wird gesperrt. Eine **leere** Liste heisst deshalb: in dieser Kategorie ist
 +**nichts erlaubt**. Das gilt nur, wenn die Allowlist wirklich gelesen wurde - ist das
-+Repository nicht erreichbar, wird nichts geprueft und nichts entfernt. Der Unterschied
++Repository nicht erreichbar, wird nichts geprueft und nichts gesperrt. Der Unterschied
 +zwischen "leer" und "nicht gelesen" ist wichtig: eine leer gelesene Allowlist darf keine
-+Datei des Spielers loeschen.
++Datei des Spielers sperren.
++
++**Gesperrt heisst nicht geloescht.** Ein Shader oder ein Resource Pack des Spielers, das
++nicht erlaubt ist, wird in `<name>.zip.disabled` (bzw. `<name>.disabled`) umbenannt und
++damit beim naechsten Start nicht mehr geladen. Die Datei selbst bleibt auf der Platte und
++kann ueber das Admin-Menue (Minus-Taste) zurueckgeholt werden.
 +
 +Die Liste der **Mods** ist die Ausnahme: dort heisst eine leere Liste "es wird nichts
 +geprueft". Waere sie auch dort eine Positivliste, wuerde eine leere Allowlist alle Mods des
@@ -102,7 +182,7 @@ index c44526c..9009edd 100644
  
  ### Der mods-Ordner
  
-@@ -403,6 +435,73 @@ Das ist nur eine Information fuer das Verstaendnis: die Allowlist nennt Mods ueb
+@@ -403,6 +459,73 @@ Das ist nur eine Information fuer das Verstaendnis: die Allowlist nennt Mods ueb
  Namen und ihre ID, nicht ueber ihren Pfad. Wer eine Mod in einem anderen Ordner installiert,
  falsch herum - sie wird trotzdem erkannt.
  
@@ -176,7 +256,7 @@ index c44526c..9009edd 100644
  ### Mods ohne `sha256`
  
  Ein Eintrag **ohne** `sha256` erlaubt die Mod, prueft aber nur den Namen. Das ist praktisch,
-@@ -412,8 +511,7 @@ wenn sich der Hash bei jedem Update aendert - dann aber muss `version` stimmen.
+@@ -412,8 +535,7 @@ wenn sich der Hash bei jedem Update aendert - dann aber muss `version` stimmen.
  
  Die Allowlist des Produktionspacks (`norisk-prod` aus
  <https://github.com/NoRiskClient/nrc-configs>) besteht fuer **Minecraft 26.3 mit Fabric**
@@ -186,7 +266,7 @@ index c44526c..9009edd 100644
  
  | Mod-ID | Anzeigename | Quelle | Build im Pack |
  | --- | --- | --- | --- |
-@@ -440,15 +538,18 @@ aus genau diesen 23 Mods (dazu kommen die Mod selbst und zwei Nightly-Mods). Das
+@@ -440,15 +562,18 @@ aus genau diesen 23 Mods (dazu kommen die Mod selbst und zwei Nightly-Mods). Das
  | `modmenu` | Mod Menu | modrinth | `kyy7dbrZ` |
  | `3dskinlayers` | 3D Skin Layers | modrinth | `gjM2TO0L` |
  | `shulkerboxtooltip` | Shulker Box Tooltip | modrinth | `Cj9VEeGt` |
@@ -209,7 +289,7 @@ index c44526c..9009edd 100644
  
  Die Mods `nrc-mini` und `nrc-standalone` gehoeren zu den Packs `noriskclient-mini`
  beziehungsweise `noriskclient-standalone`, die jeweils nur diese eine Mod installieren.
-@@ -462,7 +563,7 @@ Modrinth ist das die Modrinth-Version-ID.
+@@ -462,7 +587,7 @@ Modrinth ist das die Modrinth-Version-ID.
  **Die Spalte `Build` gehoert NICHT in das Feld `version` der Allowlist.** Sie ist die
  Build-ID des offiziellen Launchers, nicht die Version der Mod. Der Client vergleicht
  `version` mit der Version aus dem `fabric.mod.json` der installierten Mod - dort steht
@@ -218,7 +298,63 @@ index c44526c..9009edd 100644
  und die Mod loeschen. In der Allowlist gehoert darum entweder **keine** Version hinein
  (dann prueft der Client nichts) oder die Version, die wirklich aus dem JAR gelesen wurde.
  
-@@ -628,7 +729,7 @@ Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
+@@ -511,6 +636,55 @@ Der Vergleich ist case-insensitiv.
+ 
+ ---
+ 
++## 5a. `admins.json` - Administratoren des Servers
++
++Die Datei `allowed-usernames.json` befreit einen Spieler von den **automatischen
++Pruefungen**. Sie sagt aber nichts darueber, wer auf dem Server **handeln** darf - ein
++Spieler schliessen, ein ModPack deaktivieren, die Liste der Online-Spieler sehen. Das
++steht in `admins.json`:
++
++```json
++{
++  "admins": [
++    {
++      "uuid": "069a79f4-44e9-4726-a5be-fca90e38aaf5",
++      "username": "Sample_Craft"
++    }
++  ]
++}
++```
++
++* **`uuid`** - die UUID des Kontos. Sie ist der eigentliche Nachweis. Ein Name kann
++  von einem anderen Spieler genommen werden (auf einem Server im Offline-Modus darf
++  jeder jeden Namen benutzen, und Mojang gibt einen Namen nach einer Aenderung
++  zurueck) - die UUID gehoert zum Konto und kann niemandem weggenommen werden.
++* **`username`** - optional. Nur der Name, der dem Administrator angezeigt wird. Er
++  wird **nicht** als Nachweis benutzt.
++
++Auch ein reines JSON-Array ist moeglich:
++
++```json
++[ "069a79f4-44e9-4726-a5be-fca90e38aaf5" ]
++```
++
++Die UUID darf mit oder ohne Bindestriche geschrieben werden - der Vergleich ignoriert
++sie.
++
++**Wichtig:** Ein Eintrag **ohne** `uuid` wird nur ueber den Namen erkannt. Das ist
++schwaecher: der Name kann von einem anderen Spieler benutzt werden. Der Server
++schreibt dann eine Warnung in sein Log. Fuern echte Administratoren gehoert deshalb
++immer die UUID in die Datei.
++
++**Leere Liste heisst: niemand darf handeln.** Eine Datei, die nicht gelesen werden
++kann, ist ebenfalls eine leere Liste - nicht "alle duerfen".
++
++Die Rechte aus `admins.json` gelten fuer die **Server**-Aktionen. Das lokale
++Admin-Menue des Clients (Minus-Taste) ist davon getrennt: es zeigt die Daten des
++Clients und erlaubt die lokale Verwaltung (Pruefungen, Sperren zurueckholen,
++Handregeln) - diese Rechte braucht niemandem.
++
++---
++
+ ## 6. `disabled-norisk-functions.json` - NoRisk-Module deaktivieren
+ 
+ Der NoRisk Client (<https://norisk.gg>) ist ein **Utility-Client** mit Kosmetik, Emotes,
+@@ -628,7 +802,7 @@ Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
  |---|---|
  | `url` | Die Datei wird von dieser Adresse geladen. Sie hat Vorrang vor `file`. |
  | `file` | Die Datei liegt in diesem Repo, unter `secure-client/`. Relativer Pfad. |
@@ -227,8 +363,49 @@ index c44526c..9009edd 100644
  
  Der Zielordner ergibt sich aus der Liste, in der der Eintrag steht:
  `mods` -> `mods/`, `resourcePacks` -> `resourcepacks/`, `shaders` -> `shaderpacks/`.
+@@ -722,6 +896,40 @@ Der Server hat **keine Config-Datei**. Er liest dieselben Dateien wie der Client
+   * `/sc info [Spieler]` - zeigt Server- und Secure-Client-Informationen.
+ * Es gibt **keine** weiteren Befehle, insbesondere keinen Konfigurationsbefehl.
+ 
++### Der Report des Clients
++
++Der Client meldet dem Server, was wirklich in seinem Spiel liegt. Das ist eine
++**Erweiterung** des Protokolls: der Kanal `secureclientadditions:mod_report` ist neu,
++und ein Server, der ihn nicht kennt, uebersieht ihn einfach. Der alte Ablauf
++(`hello`, `ban`, `close_game`, `info`) bleibt genau so bestehen wie vorher.
++
++* Beim Beitreten schickt der Server eine **Challenge** (`secureclientadditions:challenge`)
++  mit einer Zufallszahl.
++* Der Client antwortet mit seinem **Report** (`secureclientadditions:mod_report`). Der
++  Report nennt jede geladene Mod mit ID, Name, Version, **SHA-256** und dem **Besitzer**
++  (`Secure Client`, `Launcher`, `Spieler` oder `Installation`) sowie die Befunde der
++  Pruefung.
++* Der Report traegt den **Beweis**: den SHA-256 ueber die Zufallszahl und die Liste der
++  Mods. Der Server rechnet ihn nach und vergleicht.
++* Die Zufallszahl gilt **genau einmal**. Ein Report, der eine schon verbrauchte Zahl
++  traegt, ist eine Aufzeichnung und wird abgelehnt. Nach einem angenommenen Report
++  schickt der Server eine **neue** Challenge, damit der Client wieder beweisen muss,
++  dass er jetzt da ist.
++* Der Server vergleicht die gemeldeten Hashes mit der Allowlist. Passt ein Hash nicht,
++  wird der Report **abgelehnt**.
++* Der Server **protokolliert das Verhalten**: ein Report, ein abgelehnter Report, ein
++  Verstoss und eine zwischen zwei Reports geaenderte Hash werden mitgezaehlt und
++  ueber `/sc info` sichtbar.
++
++**Was ein Report nicht beweist:** der Client ist der Angreifer, wenn er ein fremdes
++Programm ist. Der Beweis macht den Report **unveraenderlich auf dem Weg**, aber er
++beweist nicht, dass der Client keine nicht erlaubte Mod verschweigt. Dafuer gibt es
++keine Technik, die allein auf dem Client laeuft. Nur das Verhalten des Spielers auf
++dem Server (und die Hashes, die der Client selbst meldet) zeigen, was wirklich laeuft.
++Die Pruefung bleibt deshalb eine **gestaffelte** Sicherung: Allowlist, Blockliste,
++Hemmung des Attach-Mechanismus, Challenge mit einmaliger Zufallszahl, Audit auf dem
++Server.
++
+ ---
+ 
+ ## 11. Base-URL / Ablageort
 diff --git a/scripts/check_prompt.py b/scripts/check_prompt.py
-index b948844..4523924 100755
+index b948844..64e0f35 100755
 --- a/scripts/check_prompt.py
 +++ b/scripts/check_prompt.py
 @@ -41,6 +41,39 @@ errors: list[str] = []
@@ -285,24 +462,25 @@ index b948844..4523924 100755
      for entry in allowlist.get("mods", []):
          if entry.get("file"):
              check((modpack / entry["file"]).is_file(),
-@@ -193,6 +233,16 @@ def main() -> int:
+@@ -193,6 +233,17 @@ def main() -> int:
                  check(entry["url"].startswith("https://"),
                        f"Allowlist-Adresse ist sicher: {kind}/{name}")
  
 +            # Der Besitzer sagt, wer die Datei verwaltet. "modpack" - der Client
 +            # laedt und aktualisiert sie. "launcher" - der offizielle NoRisk-Launcher
-+            # liefert sie, der Client installiert sie nicht. Ein unbekannter Besitzer
-+            # waere eine stiller Fehler: der Client wuerde die Datei behandeln, als
++            # liefert sie, der Client installiert sie nicht. "player" - der Spieler
++            # besitzt sie, der Client meldet sie nur. Ein unbekannter Besitzer
++            # waere ein stiller Fehler: der Client wuerde die Datei behandeln, als
 +            # gehoerte sie dem ModPack.
 +            owner = entry.get("owner") or "modpack"
 +
-+            check(owner in ("modpack", "launcher"),
++            check(owner in ("modpack", "launcher", "player"),
 +                  f"Allowlist-Besitzer ist bekannt: {kind}/{name} ({owner})")
 +
              # Der Client laedt eine Datei nur, wenn die Allowlist ihren SHA-256 nennt.
              # Ohne Hash wird die Datei nicht geladen - der Eintrag waere damit
              # wirkungslos.
-@@ -220,6 +270,15 @@ def main() -> int:
+@@ -220,6 +271,15 @@ def main() -> int:
                  check((modpack / entry["file"]).is_file(),
                        f"Allowlist-Datei vorhanden: {entry['file']}")
  
@@ -318,7 +496,7 @@ index b948844..4523924 100755
              # Die Version wird mit der Version der installierten Mod verglichen.
              # Der Client liest sie aus dem fabric.mod.json des JARs. Eine Build-ID
              # aus dem offiziellen Pack steht dort nicht - die Mod wuerde als
-@@ -242,6 +301,36 @@ def main() -> int:
+@@ -242,6 +302,61 @@ def main() -> int:
      check("Sample_Craft" in usernames.get("usernames", []), "Sample_Craft ist ausgenommen")
      check("Sample_Craft" in prompt, "Sample_Craft ist dokumentiert")
  
@@ -329,8 +507,8 @@ index b948844..4523924 100755
 +    # Clients. Steht das nicht in der Prompt.md, arbeitet der naechste Agent gegen
 +    # eine veraltete Beschreibung.
 +    check("`owner`" in prompt, "der Besitzer einer Datei ist dokumentiert")
-+    check("launcher" in prompt and "modpack" in prompt,
-+          "beide Besitzer sind dokumentiert")
++    check("launcher" in prompt and "modpack" in prompt and "player" in prompt,
++          "alle drei Besitzer sind dokumentiert")
 +
 +    check(re.search(r"Positivliste", prompt) is not None,
 +          "die Positivliste der Shader und der Resource Packs ist dokumentiert")
@@ -338,6 +516,25 @@ index b948844..4523924 100755
 +    check(re.search(r"nicht geprueft", prompt) is not None,
 +          "der Unterschied zwischen einer leeren und einer nicht gelesenen Allowlist "
 +          "ist dokumentiert")
++
++    # Die alte Regel "jede nicht gelistete Mod wird entfernt" ist abgeschafft. Der
++    # Client sperrt fremde Dateien, aber er loescht sie nie. Steht die alte Regel
++    # noch in der Prompt.md, arbeitet der naechste Agent gegen eine veraltete
++    # Beschreibung und laesst den Client loeschen, was er nicht loeschen darf.
++    check(re.search(r"Nicht gelistete Mods sind nicht verboten", prompt) is not None,
++          "die Sperre statt der Loeschung ist dokumentiert")
++
++    check(re.search(r"\.jar\.disabled", prompt) is not None,
++          "die .disabled-Umbenennung ist dokumentiert")
++
++    check(re.search(r"nie geloescht", prompt) is not None,
++          "das Verbot des Loeschens ist dokumentiert")
++
++    check(re.search(r"admins\.json", prompt) is not None,
++          "die Liste der Administratoren ist dokumentiert")
++
++    check(re.search(r"UUID", prompt) is not None,
++          "die UUID als Nachweis der Administratoren ist dokumentiert")
 +
 +    # Der Client laedt eine Datei mit dem Besitzer "launcher" nicht. Ein solcher
 +    # Eintrag darf deshalb keine Datei im ModPack nennen - sie wuerde dort liegen,
@@ -351,15 +548,21 @@ index b948844..4523924 100755
 +                      f"Allowlist-Eintrag des Launchers nennt eine Datei im ModPack: "
 +                      f"{kind}/{name} ({entry['file']}) - der Client installiert sie nicht")
 +
++            # Auch eine Datei des Spielers installiert der Client nicht.
++            if (entry.get("owner") or "modpack") == "player" and entry.get("file"):
++                check(False,
++                      f"Allowlist-Eintrag des Spielers nennt eine Datei im ModPack: "
++                      f"{kind}/{name} ({entry['file']}) - der Client installiert sie nicht")
++
 +
      # 5. the modules of the prompt have to be the ones of the mod
      table = re.search(r"## 6\..*?\n\| Enum \| Modul \|\n\| --- \| --- \|\n((?:\| `.*\n)+)",
                        prompt, re.S)
 diff --git a/scripts/generate_allowlist.py b/scripts/generate_allowlist.py
-index 55b97af..e1939d6 100755
+index 55b97af..194734e 100755
 --- a/scripts/generate_allowlist.py
 +++ b/scripts/generate_allowlist.py
-@@ -98,6 +98,74 @@ USER_AGENT = "SecureClientAdditions-allowlist/1.0 (+https://github.com/LeoGoettl
+@@ -98,6 +98,86 @@ USER_AGENT = "SecureClientAdditions-allowlist/1.0 (+https://github.com/LeoGoettl
  # holen und sich nicht aktualisieren.
  SELF_MOD_ID = "secureclientadditions"
  
@@ -372,8 +575,20 @@ index 55b97af..e1939d6 100755
 +# haelt die Mods des offiziellen Packs in seinem eigenen Mod-Cache und legt die Mods
 +# eines ModPacks in den Mods-Ordner der Instanz. Der Client darf eine solche Datei
 +# nicht selbst installieren - das Spiel startet mit zwei Kopien derselben Mod nicht.
++# Ausserdem umgeht eine solche Datei die Pruefung des Clients vollstaendig - der
++# Launcher darf sie jederzeit aktualisieren.
++#
++# "player" heisst: der Spieler besitzt die Datei. Sie wurde von Hand oder von einem
++# anderen Launcher in das Spiel gelegt. Der Client installiert sie nicht, ersetzt sie
++# nicht und stellt sie nicht wieder her - er darf sie nur melden.
 +OWNER_MODPACK = "modpack"
 +OWNER_LAUNCHER = "launcher"
++OWNER_PLAYER = "player"
++
++# Alle Besitzer, die die Allowlist kennen darf. Ein unbekannter Besitzer waere ein
++# stiller Fehler: der Client wuerde die Datei behandeln, als gehoerte sie dem
++# ModPack, und sie wuerde heruntergeladen und ersetzt.
++KNOWN_OWNERS = (OWNER_MODPACK, OWNER_LAUNCHER, OWNER_PLAYER)
 +
 +# Die Mods, die nicht aus dem offiziellen Pack kommen: die Mod selbst und die
 +# beiden Nightly-Packs (nrc-mini, nrc-standalone). Der Generator kennt nur das
@@ -434,7 +649,7 @@ index 55b97af..e1939d6 100755
  
  def sha256_of(path: Path) -> str:
      digest = hashlib.sha256()
-@@ -306,7 +374,8 @@ def resolve_download(source: dict, target: dict, repositories: dict[str, str]) -
+@@ -306,7 +386,8 @@ def resolve_download(source: dict, target: dict, repositories: dict[str, str]) -
      return None
  
  
@@ -444,7 +659,7 @@ index 55b97af..e1939d6 100755
      """Baut den Allowlist-Eintrag einer Mod aus ihrem JAR.
  
      Ist eine Adresse bekannt, steht sie im Eintrag und die JAR wird nicht im
-@@ -317,7 +386,12 @@ def entry_for(jar: Path, filename: str, fallback_id: str, url: str | None = None
+@@ -317,7 +398,12 @@ def entry_for(jar: Path, filename: str, fallback_id: str, url: str | None = None
      Der Client vergleicht sie mit der Version der installierten Mod - eine
      Build-ID aus dem offiziellen Pack (``bAZQdGpg``) steht dort nicht und wuerde
      als Verletzung gelten. Darum wird hier nichts eingesetzt, was nicht im JAR
@@ -458,7 +673,7 @@ index 55b97af..e1939d6 100755
  
      metadata = read_mod_metadata(jar) or {}
      fabric_id = str(metadata.get("id") or "").strip()
-@@ -334,6 +408,7 @@ def entry_for(jar: Path, filename: str, fallback_id: str, url: str | None = None
+@@ -334,6 +420,7 @@ def entry_for(jar: Path, filename: str, fallback_id: str, url: str | None = None
          "version": version,
          "sha256": sha256_of(jar),
          "target": filename,
@@ -466,7 +681,7 @@ index 55b97af..e1939d6 100755
      }
  
      # Die Version stammt aus dem fabric.mod.json des JARs. Das wird vermerkt,
-@@ -375,7 +450,12 @@ def entry_without_jar(item: dict) -> dict:
+@@ -375,7 +462,12 @@ def entry_without_jar(item: dict) -> dict:
      Der Hash fehlt damit aber auch: der Client laedt eine Datei nur, wenn die
      Allowlist ihren SHA-256 nennt. Der Eintrag ist also wirkungslos, bis die
      JAR vorliegt. Das wird deutlich gesagt - ein stiller Fehler waere hier
@@ -480,7 +695,7 @@ index 55b97af..e1939d6 100755
  
      print(f"  Warnung: {item['id']} hat keinen SHA-256 in der Allowlist. "
            f"Der Client laedt die Datei nicht, bis die JAR vorliegt.",
-@@ -387,67 +467,10 @@ def entry_without_jar(item: dict) -> dict:
+@@ -387,67 +479,10 @@ def entry_without_jar(item: dict) -> dict:
          "version": "",
          "url": item["url"],
          "target": item["filename"],
@@ -549,7 +764,7 @@ index 55b97af..e1939d6 100755
  def merge_self_update(mods: list[dict], previous: list[dict]) -> list[dict]:
      """Sorgt dafuer, dass die Mod selbst ihre Release-Adresse behaelt.
  
-@@ -506,6 +529,10 @@ def merge_self_update(mods: list[dict], previous: list[dict]) -> list[dict]:
+@@ -506,6 +541,10 @@ def merge_self_update(mods: list[dict], previous: list[dict]) -> list[dict]:
      merged["version"] = release["version"]
      merged["versionFromJar"] = True
  
@@ -560,7 +775,7 @@ index 55b97af..e1939d6 100755
      # Der Name der Datei im Spiel folgt der Version. Ein alter Name wuerde die
      # neue Version unter dem Namen der alten speichern - dann laege sie als
      # zweite Kopie im mods-Ordner.
-@@ -596,8 +623,17 @@ def scan_mods(folder: Path) -> list[dict]:
+@@ -596,8 +635,17 @@ def scan_mods(folder: Path) -> list[dict]:
                  "name": name,
                  "version": version,
                  "sha256": sha256_of(jar),
@@ -579,7 +794,7 @@ index 55b97af..e1939d6 100755
                  # Die Version stammt aus dem fabric.mod.json des JARs. Das wird
                  # vermerkt, damit der Checker sieht, dass sie nicht aus dem
                  # offiziellen Pack uebernommen wurde.
-@@ -628,6 +664,9 @@ def scan_folder(folder: Path | None, kind: str) -> list[dict]:
+@@ -628,6 +676,9 @@ def scan_folder(folder: Path | None, kind: str) -> list[dict]:
                  "sha256": sha256_of(item),
                  "file": f"files/{kind}/{item.name}",
                  "target": item.name,
@@ -589,7 +804,7 @@ index 55b97af..e1939d6 100755
              }
          )
  
-@@ -695,7 +734,9 @@ def scan_pack(args: argparse.Namespace) -> tuple[list[dict], dict[str, Path]]:
+@@ -695,7 +746,9 @@ def scan_pack(args: argparse.Namespace) -> tuple[list[dict], dict[str, Path]]:
                  entries.append(entry_without_jar(item))
                  continue
  
@@ -600,7 +815,7 @@ index 55b97af..e1939d6 100755
          sources[filename] = jar
  
      return entries, sources
-@@ -708,6 +749,12 @@ def copy_files(entries: list[dict], sources: dict[str, Path], files_root: Path,
+@@ -708,6 +761,12 @@ def copy_files(entries: list[dict], sources: dict[str, Path], files_root: Path,
      target.mkdir(parents=True, exist_ok=True)
  
      for entry in entries:
@@ -613,7 +828,7 @@ index 55b97af..e1939d6 100755
          source = sources.get(entry.get("target", ""))
  
          if source is None:
-@@ -803,6 +850,29 @@ def main() -> int:
+@@ -803,6 +862,29 @@ def main() -> int:
      allowlist.setdefault("_comment", [
          "Allowlist des Secure Client Additions.",
          "Erzeugt mit scripts/generate_allowlist.py.",
@@ -643,7 +858,7 @@ index 55b97af..e1939d6 100755
      ])
  
      blocked = list(allowlist.get("blockedKeywords") or DEFAULT_BLOCKED)
-@@ -814,8 +884,8 @@ def main() -> int:
+@@ -814,8 +896,8 @@ def main() -> int:
              if keyword and keyword not in blocked:
                  blocked.append(keyword)
  
@@ -966,6 +1181,27 @@ index 0000000..d36e8ee
 +
 +if __name__ == "__main__":
 +    sys.exit(main())
+diff --git a/secure-client/admins.json b/secure-client/admins.json
+new file mode 100644
+index 0000000..314d849
+--- /dev/null
++++ b/secure-client/admins.json
+@@ -0,0 +1,15 @@
++{
++  "_comment": [
++    "Administratoren des Servers.",
++    "Sie duerfen im Admin-Menue des Clients andere Spieler schliessen, ModPacks deaktivieren und die Liste der Online-Spieler sehen.",
++    "Der Nachweis ist die UUID des Kontos - ein Name kann von einem anderen Spieler genommen werden.",
++    "Ein Eintrag ohne 'uuid' wird nur ueber den Namen erkannt. Das ist schwaecher, und der Server schreibt dann eine Warnung in sein Log.",
++    "Leere Liste heisst: niemand darf auf dem Server handeln."
++  ],
++  "admins": [
++    {
++      "uuid": "069a79f4-44e9-4726-a5be-fca90e38aaf5",
++      "username": "Sample_Craft"
++    }
++  ]
++}
 diff --git a/secure-client/allowlist.json b/secure-client/allowlist.json
 index a24ae0b..97f7f88 100644
 --- a/secure-client/allowlist.json

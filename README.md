@@ -13,7 +13,7 @@ und ueber GitHub Actions gebaut.
 | Funktion | Beschreibung |
 |---|---|
 | **Allowlist-Pruefung** | Installierte Mods, Resource Packs, Shader und Injections werden gegen die Allowlist des ModPack-Repos geprueft - nach **Name**, **SHA-256** und **Version**. |
-| **Reset & Neustart** | Alles was nicht erlaubt ist, wird entfernt, erlaubte Dateien werden aus dem ModPack-Repo nachgeladen und das Spiel wird neu gestartet. |
+| **Reset & Neustart** | Alles was nicht erlaubt ist, wird **gesperrt** (umbenannt, nicht geloescht), erlaubte Dateien werden aus dem ModPack-Repo nachgeladen und das Spiel wird neu gestartet. |
 | **Injections** | Java-Agents (`-javaagent`, `-agentpath`, `-agentlib`) werden erkannt und geprueft. |
 | **Erzwungene Config-Dateien** | Config-Dateien aus dem ModPack-Repo werden in das Spielverzeichnis geschrieben und überschreiben lokale Änderungen. |
 | **NoRisk-Funktionen deaktivieren** | Eine Datei im ModPack-Repo legt fest, welche NoRisk-Funktionen deaktiviert werden. |
@@ -124,7 +124,17 @@ Zusaetzlich laeuft in GitHub Actions der **Laufzeittest** (`.github/workflows/ru
   vergleicht sie anhand der SHA-256. Weicht eine Datei ab, wird sie ersetzt und das Spiel neu
   gestartet.
 * **Pruefungen.** Mods, Resource Packs, Shader und Injections werden gegen die Allowlist und
-  die Blockliste geprueft. Was nicht erlaubt ist, wird entfernt.
+  die Blockliste geprueft. Was nicht erlaubt ist, wird **gesperrt, aber nicht geloescht**: die
+  Datei wird in `<name>.jar.disabled` umbenannt und damit beim naechsten Start nicht mehr
+  geladen. Sie bleibt auf der Festplatte und laesst sich ueber das Admin-Menue zurueckholen.
+* **Wer eine Datei verwaltet.** Jeder Eintrag der Allowlist nennt seinen Besitzer:
+  * `modpack` - das ModPack besitzt die Datei. Der Client laedt sie, aktualisiert sie und
+    ersetzt sie, wenn sie fehlt oder nicht mehr passt.
+  * `launcher` - der offizielle Launcher des Spielers besitzt die Datei. Der Client
+    installiert sie nicht und mischt sich nicht ein: der Launcher darf sie jederzeit
+    aktualisieren.
+  * `player` - der Spieler besitzt die Datei. Der Client installiert sie nicht, ersetzt sie
+    nicht und stellt sie nicht wieder her - er meldet sie nur.
 * **NoRisk-Module.** Der Server schaltet die in `disabled-norisk-functions.json` gelisteten
   Module des NoRisk Clients mit dem Payload der offiziellen
   [NoRisk Server API](https://docs.norisk.gg) ab. Der NoRisk Client ist ein Utility-Client
@@ -134,6 +144,14 @@ Zusaetzlich laeuft in GitHub Actions der **Laufzeittest** (`.github/workflows/ru
   Reset, kein Ban- und kein Deaktivierungs-Screen, kein Kick wegen fehlender Mod und keine
   abgeschalteten NoRisk-Module. Nicht erfasst sind `/sc close` (das ist eine Handlung des
   Admins), die erzwungenen Config-Dateien und das Wiederherstellen der erlaubten Dateien.
+* **Administratoren.** `admins.json` benennt die Spieler, die auf dem Server handeln duerfen
+  (anderen Spieler schliessen, das ModPack deaktivieren). Der Nachweis ist die **UUID** des
+  Kontos, nicht der Name - ein Name kann von einem anderen Spieler benutzt werden.
+* **Report an den Server.** Beim Beitreiten fragt der Server eine Zufallszahl. Der Client
+  antwortet mit dem Report: jede geladene Mod mit ID, Name, Version, SHA-256 und Besitzer
+  sowie den Befunden der Pruefung. Der Report traegt den Beweis ueber die Zufallszahl, die
+  **genau einmal** gilt. Der Server vergleicht die gemeldeten Hashes mit der Allowlist und
+  zaehlt die Reports, die abgelehnten Reports und die Verstoeesse.
 * **Server.** Der Server hat keine Konfigurationsdatei und bietet nur `/sc close` und `/sc info`.
 
 ## Konfiguration (ModPack-Repo)
@@ -146,6 +164,7 @@ secure-client/
 ├── main.json                     # Server-IP, Feature-Schalter, erzwungene Config-Dateien
 ├── allowlist.json                # Erlaubte Mods, Resource Packs, Shader, Agents
 ├── allowed-usernames.json        # Benutzernamen ohne Pruefungen
+├── admins.json                   # Administratoren des Servers, mit UUID
 ├── disabled-norisk-functions.json# Zu deaktivierende NoRisk-Funktionen
 ├── bans.json                     # Sperren und Deaktivierungen
 ├── files/                        # Dateien, die der Client nach einem Reset nachlaedt

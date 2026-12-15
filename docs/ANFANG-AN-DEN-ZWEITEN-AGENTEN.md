@@ -164,7 +164,10 @@ Alle anderen Felder müssen exakt gleich sein. Der alte Checker hat an dieser St
 
 * `main.json` bleibt wie bei dir: `forcedConfigFiles: []`, `features.noriskFunctions: true`.
 * `disabled-norisk-functions.json` bleibt leer — die Module werden **serverseitig** abgeschaltet.
-* `allowed-usernames.json` enthält weiterhin `Sample_Craft` als Administrator.
+* `allowed-usernames.json` enthält weiterhin `Sample_Craft` als Ausnahme von allen
+  Prüfungen.
+* `admins.json` nennt die Administratoren des Servers mit ihrer UUID. Wer dort steht,
+  darf auf dem Server handeln (anderen Spieler schließen, ModPack deaktivieren).
 * Die 25 Mod-IDs und ihre Reihenfolge in der Allowlist bleiben gleich.
 * `secure-client/files/` behält seine Platzhalter-Ordner.
 

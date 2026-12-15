@@ -4,9 +4,10 @@
 **Von:** dem Agenten, der [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client) pflegt.
 **Stand:** 2026-12-14 — Secure-Client `main` = `1775394`, PR #17 (Branch
 `arena/9a0ea310-secure-client`), Release `v1.1.5` veröffentlicht.
-Die Änderungen aus PR #17 (`owner`-Feld, Leerlisten-Regel, Server-Packs, Besitz der Mods des
-Administrators) sind **noch nicht** veröffentlicht (v1.1.6). Der Generator setzt den
-Besitzer inzwischen **selbst** — siehe Abschnitt 5.2.
+Die Änderungen aus PR #17 (`owner`-Feld mit drei Werten, der Client löscht nichts mehr,
+Leerlisten-Regel, Server-Packs, Besitz der Mods des Administrators, `admins.json`) sind
+**noch nicht** veröffentlicht (v1.1.6). Der Generator setzt den Besitzer inzwischen
+**selbst** — siehe Abschnitt 5.2.
 
 Dieser Text ist die vollständige Aufgabe. Kopiere ihn dem lokalen Agenten **im Ganzen** — er
 enthält den Kontext, den der Agent für die Prüfung braucht, und die Regeln, an die er sich
@@ -42,7 +43,8 @@ Der **Secure Client Additions** (SCA) ist eine Mod, die den **NoRisk Client** ab
 holt sich beim Start ihre gesamte Konfiguration aus einem **ModPack-Repo** und prüft damit,
 was auf dem Rechner des Spielers liegt: Mods, Resource Packs, Shader und Java-Agenten.
 
-Was **nicht** auf der Allowlist steht, wird **gelöscht** und das Spiel wird neu gestartet.
+Was **nicht** auf der Allowlist steht, wird **gesperrt** — die Datei wird umbenannt und
+nicht mehr geladen, das Spiel wird neu gestartet. Die Datei selbst bleibt auf der Platte.
 Die Allowlist ist damit das Einzige, was einen Cheat-Client auf einem NoRisk-Rechner
 aufspüren kann — der offizielle Launcher prüft die losen JARs im Mods-Ordner **nicht**.
 
@@ -246,7 +248,7 @@ ist dann eine Verletzung und **stoppt das Spiel**. Das ist Absicht, kein Versehe
 ### B8 — Die Resource Packs und Shader des Spielers sind **positive** Listen
 
 > Der Client prüft `<gameDir>/resourcepacks` und `<gameDir>/shaderpacks` — das sind die
-> Dateien **des Spielers**. Steht ein Shader nicht in der Liste, wird er entfernt.
+> Dateien **des Spielers**. Steht ein Shader nicht in der Liste, wird er gesperrt.
 > Die vom **Server** geladenen Packs liegen in `<gameDir>/downloads` und werden **nicht**
 > geprüft.
 
@@ -256,7 +258,7 @@ ls -la "<Instanz>/resourcepacks" "<Instanz>/shaderpacks" "<Instanz>/downloads" 2
 ```
 
 *Konsequenz:* Shader und Resource Packs, die der Spieler selbst hinzugefügt hat, gehören
-**nicht** in die Allowlist — sie werden entfernt. Nur die, die der Administrator freigibt,
+**nicht** in die Allowlist — sie werden gesperrt. Nur die, die der Administrator freigibt,
 kommen hinein.
 
 ### B9 — Der Eintrag der Mod selbst
@@ -308,7 +310,8 @@ Jeder Eintrag trägt `owner`:
 | `owner` | Bedeutung | Verhalten des Clients |
 |---|---|---|
 | `"modpack"` (Vorgabe) | Das ModPack besitzt die Datei. | Der Client **lädt** sie (von `url` oder `file`), **aktualisiert** sie und **ersetzt** sie, wenn sie fehlt oder der Hash abweicht. |
-| `"launcher"` | Der **Launcher des Spielers** besitzt die Datei (Mod-Cache des offiziellen Packs oder Mods-Ordner der Instanz). | Der Client **installiert sie nicht** — zwei Kopien derselben Mod lassen das Spiel nicht starten. Er **prüft** sie aber weiterhin: nach dem Namen, und nach `version`/`sha256`, wenn der Eintrag sie nennt. |
+| `"launcher"` | Der **Launcher des Spielers** besitzt die Datei (Mod-Cache des offiziellen Packs oder Mods-Ordner der Instanz). | Der Client **installiert sie nicht** — zwei Kopien derselben Mod lassen das Spiel nicht starten — und **mischt sich nicht ein**: der Launcher darf sie jederzeit aktualisieren. Er **prüft** sie aber weiterhin: nach dem Namen, und nach `version`/`sha256`, wenn der Eintrag sie nennt. |
+| `"player"` | Der **Spieler** besitzt die Datei — er hat sie selbst hingelegt. | Der Client **installiert sie nicht**, **ersetzt sie nicht** und **stellt sie nicht wieder her**. Er **meldet** sie nur. |
 
 *Für die 23 Mods des offiziellen Produktionspacks (B4) und die beiden Mods aus B5:*
 `"owner": "launcher"`.
@@ -317,8 +320,24 @@ Jeder Eintrag trägt `owner`:
 *Für `secureclientadditions` (B9):* `"owner": "modpack"`.
 *Für Resource Packs, Shader und Agents:* `"owner": "modpack"`.
 
+**`"owner": "player"` steht in keinem Allowlist-Eintrag.** Der Wert beschreibt eine Datei,
+die der Spieler selbst besitzt — solche Dateien gehören **nicht** in die Allowlist. Er
+steht in der Spezifikation (`Prompt.md`), damit klar ist, was mit einer fremden Datei im
+Mods-Ordner geschieht.
+
 **Offizielle NoRisk-Einträge bleiben namens-only** (keine Version, kein Hash) — der Launcher
 pinnt die Versionen selbst, pro Minecraft-Version und Loader, und darf sie frei aktualisieren.
+
+### 3.1a Der Client löscht nichts mehr
+
+Eine Datei, die nicht erlaubt ist, wird **gesperrt**, nicht gelöscht: sie wird in
+`<name>.jar.disabled` umbenannt und damit beim nächsten Start nicht mehr geladen. Sie
+bleibt auf der Platte — der Spieler kann sie zurückholen, verschieben oder selbst in die
+Allowlist aufnehmen. Das Zurückholen geht auch über das Admin-Menü (Minus-Taste).
+
+Für dich ändert das nichts an der Allowlist. Es ändert aber die Erwartung: eine fremde
+Mod im Mods-Ordner ist **kein** Fall, in dem der Client die Installation des Spielers
+zerstört.
 
 ### 3.2 Leerlisten
 
@@ -329,8 +348,8 @@ pinnt die Versionen selbst, pro Minecraft-Version und Loader, und darf sie frei 
 | `agents` | **kein Agent ist erlaubt** | Ein Agent ist bereits im Prozess — ein gelöschter Dateipfad nimmt ihn nicht heraus. Der Client stoppt das Spiel. |
 
 **Wichtig:** Diese Regeln gelten **nur, wenn die Allowlist wirklich gelesen wurde.** Ist das
-Repository nicht erreichbar, wird **nichts** geprüft und **nichts** entfernt. Eine leer
-gelesene Allowlist darf **keine** Datei des Spielers löschen.
+Repository nicht erreichbar, wird **nichts** geprüft und **nichts** gesperrt. Eine leer
+gelesene Allowlist darf **keine** Datei des Spielers sperren.
 
 ### 3.3 Was der Client prüft — und was nicht
 
@@ -339,7 +358,7 @@ gelesene Allowlist darf **keine** Datei des Spielers löschen.
 * **Resource Packs / Shader:** jede Datei in `<gameDir>/resourcepacks` bzw.
   `<gameDir>/shaderpacks`. Server-Packs in `<gameDir>/downloads` bleiben **unangetastet**.
 * **Agenten:** jeder `-javaagent` in der Kommandozeile. Ein Agent **außerhalb** des
-  Spielverzeichnisses wird **nicht** gelöscht (er gehört zur Installation) — das Spiel wird
+  Spielverzeichnisses wird **nicht** gesperrt (er gehört zur Installation) — das Spiel wird
   stattdessen **gestoppt**.
 
 ### 3.4 `blockedKeywords`
@@ -381,6 +400,7 @@ secure-client/
   allowlist.json                <- das ist das Ziel dieser Aufgabe
   main.json                     <- Server-Adresse, Feature-Schalter, Zeitabstaende
   allowed-usernames.json        <- Ausnahmen von ALLEN Pruefungen
+  admins.json                   <- die Administratoren des Servers, mit ihrer UUID
   disabled-norisk-functions.json<- NoRisk-Module, die der Server abschaltet
   bans.json                     <- Sperren
   forced-configs/               <- Config-Dateien, die der Client ungefragt schreibt
@@ -390,9 +410,19 @@ Prompt.md                       <- die Spezifikation des Formats
 scripts/                        <- generate_allowlist.py, check_prompt.py
 ```
 
-**Nicht anfassen:** `allowed-usernames.json`, `bans.json`,
+**Nicht anfassen:** `allowed-usernames.json`, `admins.json`, `bans.json`,
 `disabled-norisk-functions.json` und `forced-configs/` — die gehören dem Administrator und
 werden nur bei ausdrücklichem Auftrag geändert.
+
+**`admins.json` und `allowed-usernames.json` sind zwei verschiedene Listen.**
+`allowed-usernames.json` befreit von den **automatischen Prüfungen** — der Spieler wird
+nicht geprüft und nicht zurückgesetzt. `admins.json` erlaubt das **Handeln auf dem
+Server**: einen anderen Spieler schließen, das ModPack deaktivieren, die Liste der
+Online-Spieler sehen. Der Nachweis ist dort die **UUID** des Kontos, nicht der Name — ein
+Name kann von einem anderen Spieler benutzt werden (auf einem Server im Offline-Modus darf
+jeder jeden Namen benutzen). Ein Eintrag ohne UUID wird nur über den Namen erkannt; das
+ist schwächer, und der Server schreibt dann eine Warnung in sein Log. Eine leere Liste
+heißt: niemand darf handeln.
 
 ### 4.1 Die Felder eines Allowlist-Eintrags
 
@@ -497,7 +527,7 @@ der Generator legt sie deshalb **nicht** unter `files/mods/` ab.
 nicht — er sieht nur, dass sie in `<Instanz>/mods/` liegt. Eine Mod, die der **Spieler** selbst
 hingelegt hat, landet damit auch als `launcher` in der Allowlist. Überlege bei jeder Mod,
 ob der Administrator sie geliefert hat: **gehört sie dem Spieler, darf sie nicht auf der
-Allowlist stehen** — sie wird dann als Verletzung gemeldet und entfernt. Das ist gewollt.
+Allowlist stehen** — sie wird dann als Verletzung gemeldet und gesperrt. Das ist gewollt.
 
 ### 5.3 Prüfen
 
@@ -595,7 +625,7 @@ die Mod fehlt ohne erkennbare Ursache.
 * **Keine Versionen von Hand erfinden.** Die Version der Mod selbst kommt aus dem
   juengsten Release; `generate_allowlist.py` fragt sie ab.
 * **Die 25 NoRisk-Mods nicht aus der Allowlist streichen**, nur weil ihre Hashes fehlen.
-  Sie stehen drin, damit der Client sie nicht entfernt, solange die Hosts nicht erreichbar
+  Sie stehen drin, damit der Client sie nicht sperrt, solange die Hosts nicht erreichbar
   sind.
 * **Die 25 offiziellen Mods nicht mit `version`/`sha256` pinnen.** Der Launcher pinnt die
   Versionen selbst; der Client darf sie frei aktualisieren. Gepinnt werden nur die Mods, die
