@@ -46,6 +46,26 @@ jobs:
         id: tag
         run: echo "tag=${{ github.event.inputs.tag || github.ref_name }}" >> "$GITHUB_OUTPUT"
 
+      - name: Compute the hash of the JAR
+        # The allow list of the mod pack names the SHA-256 of the self update. Whoever
+        # writes the new entry into the allow list must know the hash of the file that
+        # is published here - it is written into the text of the release, so that it can
+        # be read without downloading the JAR.
+        id: hash
+        run: |
+          set -euo pipefail
+
+          JAR=$(ls dist/secure-client-additions-*.jar | head -1)
+          SHA=$(sha256sum "$JAR" | cut -d' ' -f1)
+          SIZE=$(stat -c %s "$JAR")
+
+          echo "file=$(basename "$JAR")" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          echo "size=$SIZE" >> "$GITHUB_OUTPUT"
+
+          echo "The JAR is $JAR"
+          echo "Its SHA-256 is $SHA"
+
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
@@ -58,5 +78,16 @@ jobs:
             https://github.com/LeoGoettlinger/SC-ModPack
 
             The server has no configuration file of its own - it uses the same files.
+
+            ## The file of this release
+
+            | | |
+            |---|---|
+            | File | `${{ steps.hash.outputs.file }}` |
+            | SHA-256 | `${{ steps.hash.outputs.sha256 }}` |
+            | Size | ${{ steps.hash.outputs.size }} bytes |
+
+            The allow list of the mod pack names this hash for the self update:
+            the entry of `secureclientadditions` must carry it.
           files: dist/*.jar
           fail_on_unmatched_files: true
