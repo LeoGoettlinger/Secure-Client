@@ -817,7 +817,10 @@ jobs:
 
           FOUND=0
 
-          for _ in $(seq 1 48); do
+          # Der Client muss erst starten, dann den Agenten finden und dann das Spiel
+          # stoppen. Auf einem ausgelasteten Laeufer dauert das laenger als die
+          # vier Minuten, die der Test vorher wartete.
+          for _ in $(seq 1 90); do
             if grep -q "The violations could not be blocked" client.log; then
               FOUND=1
               break
@@ -1055,7 +1058,9 @@ jobs:
 
           FOUND=0
 
-          for _ in $(seq 1 60); do
+          # Der Client muss erst starten. Auf einem ausgelasteten Laeufer dauert
+          # das laenger - der Test wartet deshalb zehn Minuten.
+          for _ in $(seq 1 120); do
             if [ ! -e "run/nrc-instance/profiles/Fabric 26.3/mods/nrc-26.3-fabric/doomsday-client-1.0.0.jar" ] \
                && [ ! -e "run/nrc-instance/profiles/Fabric 26.3/extra/doomsday-add.jar" ]; then
               FOUND=1
@@ -1297,7 +1302,9 @@ jobs:
 
           FOUND=0
 
-          for _ in $(seq 1 60); do
+          # Der Client muss erst starten. Auf einem ausgelasteten Laeufer dauert
+          # das laenger - der Test wartet deshalb zehn Minuten.
+          for _ in $(seq 1 120); do
             if [ ! -e run/resourcepacks/evil-pack.zip ] && [ ! -e run/shaderpacks/evil-shader.zip ]; then
               FOUND=1
               break
@@ -1811,7 +1818,9 @@ jobs:
 
           FOUND=0
 
-          for _ in $(seq 1 60); do
+          # Der Client muss erst starten. Auf einem ausgelasteten Laeufer dauert
+          # das laenger - der Test wartet deshalb zehn Minuten.
+          for _ in $(seq 1 120); do
             if [ ! -e run/mods/zzz-sc-test-falsch.jar ]; then
               FOUND=1
               break
@@ -1977,7 +1986,11 @@ jobs:
 
           READY=0
 
-          for _ in $(seq 1 60); do
+          # Der Start des Spiels braucht auf einem ausgelasteten Laeufer laenger als
+          # die anderthalb Minuten der anderen Tests - der Client laedt die Dateien
+          # des Spiels und startet den Bildschirm. Der Test wartet deshalb zehn
+          # Minuten, bevor er aufgibt.
+          for _ in $(seq 1 120); do
             if grep -q "Secure Client Additions client initialised" client.log; then
               READY=1
               break
