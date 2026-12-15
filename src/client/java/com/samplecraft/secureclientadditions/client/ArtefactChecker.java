@@ -401,12 +401,24 @@ public final class ArtefactChecker {
 	}
 
 	/** Whether a file lies inside the directory of the game. */
-	private static boolean liesInGameDirectory(java.nio.file.Path file) {
+	private static boolean liesInGameDirectory(java.nio.file.Path file, java.nio.file.Path gameDirectory) {
+		if (file == null || gameDirectory == null) {
+			return false;
+		}
+
 		try {
-			java.nio.file.Path game = FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
-			return file.toAbsolutePath().normalize().startsWith(game);
+			return file.toAbsolutePath().normalize().startsWith(gameDirectory);
 		} catch (Exception e) {
 			return false;
+		}
+	}
+
+	/** The directory of the game - the files of the player lie in it. */
+	private static java.nio.file.Path gameDirectory() {
+		try {
+			return FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
+		} catch (Exception e) {
+			return null;
 		}
 	}
 
@@ -433,6 +445,20 @@ public final class ArtefactChecker {
 	 */
 	public static Blocking blockViolations(List<Violation> violations,
 			List<InstalledArtefacts.Artefact> artefacts) {
+		return blockViolations(violations, artefacts, gameDirectory());
+	}
+
+	/**
+	 * Blocks every file that is not allowed.
+	 *
+	 * @param violations the violations that were found
+	 * @param artefacts the installed artefacts
+	 * @param gameDirectory the directory of the game - an agent outside of it belongs to
+	 *     the installation and may not be touched
+	 * @return what happened to the files
+	 */
+	static Blocking blockViolations(List<Violation> violations,
+			List<InstalledArtefacts.Artefact> artefacts, java.nio.file.Path gameDirectory) {
 		List<Path> blocked = new ArrayList<>();
 		List<Path> pending = new ArrayList<>();
 		List<Violation> failed = new ArrayList<>();
@@ -442,6 +468,25 @@ public final class ArtefactChecker {
 		}
 
 		for (Violation violation : violations) {
+			// An agent is already part of the running process - it cannot be taken out
+			// of it. A not allowed agent therefore always stops the game, also when its
+			// file belongs to the installation and must not be touched.
+			//
+			// This case comes before the action: the action only says what happens to
+			// the file, and the file is not the problem here - the agent that runs is.
+			if (violation.kind() == InstalledArtefacts.Kind.AGENT
+					&& violation.file() != null
+					&& !liesInGameDirectory(violation.file(), gameDirectory)) {
+				// The agent lies outside of the game - it belongs to the installation,
+				// for example to the launcher. The file stays and the game is stopped
+				// instead. The mod pack can name the agent in its allow list, then it
+				// is allowed.
+				SecureClientAdditions.LOGGER.warn("The not allowed agent {} lies outside of the game "
+						+ "directory and is not blocked - the game is stopped instead", violation.file());
+				failed.add(violation);
+				continue;
+			}
+
 			if (violation.action() != ArtefactAction.BLOCK) {
 				// Only a file of the player is blocked. A file that is only reported is
 				// not touched at all.
@@ -461,17 +506,6 @@ public final class ArtefactChecker {
 					// There is no file that could be blocked - an agent that was started
 					// from a library of the system for example. Nothing can be done about
 					// it, so the violation is reported as failed.
-					failed.add(violation);
-					break;
-				}
-
-				if (artefact.kind() == InstalledArtefacts.Kind.AGENT && !liesInGameDirectory(artefact.file())) {
-					// The agent lies outside of the game - it belongs to the installation,
-					// for example to the launcher. The file stays and the game is stopped
-					// instead. The mod pack can name the agent in its allow list, then it
-					// is allowed.
-					SecureClientAdditions.LOGGER.warn("The not allowed agent {} lies outside of the game "
-							+ "directory and is not blocked - the game is stopped instead", artefact.file());
 					failed.add(violation);
 					break;
 				}

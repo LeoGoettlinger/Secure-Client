@@ -112,6 +112,63 @@ class ArtefactCheckerTest {
 		assertEquals(1, blocking.failed().size());
 	}
 
+	/**
+	 * An agent outside of the game stops the game - even though its file may not be
+	 * touched.
+	 *
+	 * <p>An agent is already part of the running process: renaming its file does not
+	 * take it out of the game. The file belongs to the installation and is only
+	 * reported, but the game still has to stop - the player could simply close the
+	 * screen and play with the agent.</p>
+	 */
+	@Test
+	void anAgentOutsideOfTheGameStopsTheGame() throws IOException {
+		Path game = Files.createTempDirectory("secure-client-game");
+		Path outside = Files.createTempDirectory("secure-client-outside");
+		Path agent = outside.resolve("evil-agent.jar");
+
+		Files.write(agent, "agent".getBytes(StandardCharsets.UTF_8));
+
+		ArtefactChecker.Blocking blocking = ArtefactChecker.blockViolations(
+				List.of(violation(InstalledArtefacts.Kind.AGENT, "evil-agent.jar", "evil-agent.jar",
+						agent, ArtefactOwner.INSTALLATION, ArtefactAction.REPORT)),
+				List.of(artefact(InstalledArtefacts.Kind.AGENT, "evil-agent.jar", "evil-agent.jar", agent)),
+				game);
+
+		assertTrue(blocking.blocked().isEmpty());
+		assertTrue(blocking.pending().isEmpty());
+		assertEquals(1, blocking.failed().size(),
+				"The agent was not reported as failed - the game would go on with it");
+		assertTrue(Files.exists(agent), "The agent was deleted although it is outside of the game");
+	}
+
+	/**
+	 * An agent inside of the game is blocked - and the game stops anyway.
+	 *
+	 * <p>The file is renamed, so that it is not loaded the next time the game starts.
+	 * The agent that runs now is not taken out of the process by that.</p>
+	 */
+	@Test
+	void anAgentInsideOfTheGameIsBlocked() throws IOException {
+		Path game = Files.createTempDirectory("secure-client-game");
+		Path agent = game.resolve("evil-agent.jar");
+
+		Files.write(agent, "agent".getBytes(StandardCharsets.UTF_8));
+
+		ArtefactChecker.Blocking blocking = ArtefactChecker.blockViolations(
+				List.of(violation(InstalledArtefacts.Kind.AGENT, "evil-agent.jar", "evil-agent.jar",
+						agent, ArtefactOwner.PLAYER, ArtefactAction.BLOCK)),
+				List.of(artefact(InstalledArtefacts.Kind.AGENT, "evil-agent.jar", "evil-agent.jar", agent)),
+				game);
+
+		assertEquals(List.of(agent), blocking.blocked());
+		assertTrue(blocking.pending().isEmpty());
+		assertTrue(blocking.failed().isEmpty());
+		assertFalse(Files.exists(agent), "The file was not renamed");
+		assertTrue(Files.exists(game.resolve("evil-agent.jar.disabled")),
+				"The file was deleted instead of being renamed");
+	}
+
 	/** An artefact of another kind is not the artefact of the violation. */
 	@Test
 	void anArtefactOfAnotherKindIsNotBlocked() throws IOException {

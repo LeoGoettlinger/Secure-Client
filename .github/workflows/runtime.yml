@@ -899,6 +899,15 @@ jobs:
           echo "::error title=Agent::$(grep -E 'SECURE_CLIENT_TEST_AGENT_LOADED|attach mechanism' client.log | tr '\n' ' | ' | cut -c1-700)"
           echo "::error title=Ende des Logs::$(tail -3 client.log | tr '\n' ' | ' | cut -c1-600)"
 
+      - name: Upload the client log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-injection-log
+          path: client.log
+          if-no-files-found: warn
+          retention-days: 7
+
   norisk-layout-test:
     name: Fabric 26.3 client NoRisk layout test
     runs-on: ubuntu-latest

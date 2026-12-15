@@ -32,8 +32,9 @@ der Server sieht, was wirklich in einem Spiel laeuft.
     Aktion: die Datei kann nicht halb umbenannt werden.
   * Ein Name, der schon belegt ist, wird nicht ueberschrieben - es gibt dann
     `<name>.disabled-1`, `<name>.disabled-2` und so weiter.
-  * Beim Beenden des Spiels werden die Sperren aufgehoben, die nur fuer dieses
-    Spiel galten. Ein Neustart laeuft also nicht in eine gesperrte Umgebung hinein.
+  * Die Sperre bleibt, auch wenn das Spiel beendet wird. Sie wird nur von Hand
+    aufgehoben - im Admin-Menue oder durch das Zurueckbenennen der Datei. So
+    bleibt der Grund fuer die Sperre sichtbar, auch wenn das Spiel neu startet.
 * **Die Administratoren stehen in `admins.json`.** Bis jetzt gab es keine Liste der
   Spieler, die auf dem Server handeln duerfen - `allowed-usernames.json` befreit nur von
   den Pruefungen. Die neue Datei benennt die Spieler, die einen anderen Spieler
