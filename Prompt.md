@@ -405,6 +405,11 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
   abweicht. Das offizielle Pack nennt die Voice-Chat-Mod `simple-voice-chat`, die Mod
   selbst heisst `voicechat`. Trägt der Generator beide, wird `modId` gesetzt - der Client
   vergleicht dann beide.
+* **Der Vergleich ignoriert die Trennzeichen.** `wavey-capes`, `wavey_capes` und
+  `Wavey Capes` sind für den Client dieselbe Mod. Das ist wichtig, weil das offizielle
+  Pack eine Mod nach dem **Slug ihres Projekts** nennt, die Mod selbst aber eine andere id
+  in ihrer `fabric.mod.json` ankündigt. `modId` löst das Problem, wenn die JAR
+  vorliegt - ohne sie bleibt nur die Regel mit den Trennzeichen.
 * **`version`** - die Version der Mod. Wird nur geprueft, wenn sie angegeben ist.
   Bei Resource Packs und Shadern ist sie optional.
   **Wichtig: die Version muss aus dem `fabric.mod.json` der JAR stammen**, denn der Client

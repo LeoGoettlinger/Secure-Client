@@ -1,5 +1,5 @@
 diff --git a/Prompt.md b/Prompt.md
-index 0206b06..bc832d1 100644
+index 0206b06..a6318db 100644
 --- a/Prompt.md
 +++ b/Prompt.md
 @@ -30,11 +30,13 @@ sie neu und startet das Spiel neu, damit die neue Version verwendet wird. Damit
@@ -92,7 +92,19 @@ index 0206b06..bc832d1 100644
  ### Was der Checker verlangt
  
  * Jede gesetzte `version` einer Mod muss aus dem `fabric.mod.json` stammen und ist dann mit
-@@ -377,6 +443,15 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
+@@ -339,6 +405,11 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
+   abweicht. Das offizielle Pack nennt die Voice-Chat-Mod `simple-voice-chat`, die Mod
+   selbst heisst `voicechat`. Trägt der Generator beide, wird `modId` gesetzt - der Client
+   vergleicht dann beide.
++* **Der Vergleich ignoriert die Trennzeichen.** `wavey-capes`, `wavey_capes` und
++  `Wavey Capes` sind für den Client dieselbe Mod. Das ist wichtig, weil das offizielle
++  Pack eine Mod nach dem **Slug ihres Projekts** nennt, die Mod selbst aber eine andere id
++  in ihrer `fabric.mod.json` ankündigt. `modId` löst das Problem, wenn die JAR
++  vorliegt - ohne sie bleibt nur die Regel mit den Trennzeichen.
+ * **`version`** - die Version der Mod. Wird nur geprueft, wenn sie angegeben ist.
+   Bei Resource Packs und Shadern ist sie optional.
+   **Wichtig: die Version muss aus dem `fabric.mod.json` der JAR stammen**, denn der Client
+@@ -377,6 +448,15 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
      stellt sie nicht wieder her - er darf sie nur melden.
  * **Nicht gelistete Mods sind nicht verboten - sie werden nur gesperrt.** Der Client richtet
    sich nach dem **Besitzer** der Datei, nicht nach dem Listenstatus allein:
@@ -108,7 +120,7 @@ index 0206b06..bc832d1 100644
    * Der Besitz des **Launchers** (`owner: "launcher"`, der Mod-Cache des offiziellen
      Launchers, dessen eigener Mod-Ordner) schuetzt die Datei vor jeder Aenderung durch
      den Client. Der Launcher darf diese Dateien jederzeit aktualisieren - der Client
-@@ -385,14 +460,22 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
+@@ -385,14 +465,22 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
      Report, ohne die Datei zu aendern. Fehlt eine so festgenagelte Datei des Launchers,
      schreibt der Client das ins Log - installieren kann er sie nicht, das kann nur der
      Launcher.
@@ -136,7 +148,7 @@ index 0206b06..bc832d1 100644
    * Der Besitz der **Installation** (Java-Runtime, Bibliotheken des Loaders, Agenten des
      Systems) wird nur gemeldet. Der Client fasst diese Dateien nicht an.
    * Ausgenommen sind nur `secureclientadditions` (die Mod selbst) und `fabric-api` /
-@@ -404,6 +487,13 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
+@@ -404,6 +492,13 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
    Praktisch fuer bekannte Cheat-Clients. Sie wird gesperrt, nicht geloescht.
  * **`restoreMissingFiles`** - wenn `true`, laedt die Mod erlaubte Dateien aus `files/` nach,
    falls sie fehlen oder einen anderen Hash haben. Das gilt nur fuer Dateien des ModPacks.
@@ -150,7 +162,7 @@ index 0206b06..bc832d1 100644
  
  ### Agenten und Injektionen
  
-@@ -849,14 +939,18 @@ Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
+@@ -849,14 +944,18 @@ Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
  Der Zielordner ergibt sich aus der Liste, in der der Eintrag steht:
  `mods` -> `mods/`, `resourcePacks` -> `resourcepacks/`, `shaders` -> `shaderpacks/`.
  
@@ -173,7 +185,7 @@ index 0206b06..bc832d1 100644
  
  Deshalb steht in der Allowlist der offiziellen Mods die Adresse und nicht der Dateipfad:
  
-@@ -869,7 +963,8 @@ Deshalb steht in der Allowlist der offiziellen Mods die Adresse und nicht der Da
+@@ -869,7 +968,8 @@ Deshalb steht in der Allowlist der offiziellen Mods die Adresse und nicht der Da
        "version": "0.6.0",
        "sha256": "...",
        "url": "https://api.modrinth.com/maven/maven/modrinth/sodium/bAZQdGpg/sodium-bAZQdGpg.jar",
@@ -183,7 +195,7 @@ index 0206b06..bc832d1 100644
      }
    ]
  }
-@@ -878,9 +973,10 @@ Deshalb steht in der Allowlist der offiziellen Mods die Adresse und nicht der Da
+@@ -878,9 +978,10 @@ Deshalb steht in der Allowlist der offiziellen Mods die Adresse und nicht der Da
  Der Dateiname entspricht der Regel des offiziellen Launchers:
  `<artifactId oder Projekt-Slug>-<Build>.jar`, zum Beispiel `sodium-bAZQdGpg.jar`.
  
@@ -197,7 +209,7 @@ index 0206b06..bc832d1 100644
  
  ### `files/` wird nur von einer installierten Instanz befuellt
  
-@@ -1036,10 +1132,10 @@ Die Datei `main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst imme
+@@ -1036,10 +1137,10 @@ Die Datei `main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst imme
    ```
  * **`Sample_Craft` bleibt in `allowed-usernames.json`.** Das ist der Administrator.
  * **Die Mods des NoRisk Clients kommen ueber ihre Adresse, nicht ueber `files/`.** Sie
@@ -281,7 +293,7 @@ index 40327f7..f116e82 100644
  Unter `secure-client/files/` landet nur, was es nirgends anders gibt. Das offizielle Pack
  `norisk-prod` besteht **ausschliesslich aus Mods** - es enthaelt **keine** Resource Packs und
 diff --git a/scripts/check_launcher.py b/scripts/check_launcher.py
-index 53b5382..294bf00 100644
+index 53b5382..700c0a8 100644
 --- a/scripts/check_launcher.py
 +++ b/scripts/check_launcher.py
 @@ -20,6 +20,15 @@ Spielers wird gesperrt, wenn sie nicht auf der Allowlist steht — und der Spiel
@@ -300,7 +312,49 @@ index 53b5382..294bf00 100644
  Aufruf:
  
      python3 scripts/check_launcher.py <INSTANZ> [OPTIONEN]
-@@ -415,14 +424,35 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
+@@ -149,6 +158,19 @@ def lies_allowlist(pfad: Path) -> list[dict]:
+     return list(daten.get("mods") or [])
+ 
+ 
++def normalisiere(wert: str | None) -> str:
++    """Entfernt alles, was kein Buchstabe und keine Ziffer ist.
++
++    Das Paket nennt eine Mod nach dem Slug ihres Projekts ("wavey-capes"), die Mod
++    selbst kuendigt in ihrer fabric.mod.json eine andere id an ("waveycapes" oder
++    "wavey_capes"). Ohne diese Regel waere eine Mod des offiziellen Packs unbekannt.
++    """
++    if not wert:
++        return ""
++
++    return "".join(c for c in wert.lower() if c.isalnum())
++
++
+ def finde_eintrag(allowlist: list[dict], mod_id: str, name: str) -> dict | None:
+     """Findet den Eintrag einer Mod in der Allowlist."""
+     for eintrag in allowlist:
+@@ -158,6 +180,21 @@ def finde_eintrag(allowlist: list[dict], mod_id: str, name: str) -> dict | None:
+         if name and eintrag.get("name") == name:
+             return eintrag
+ 
++    # Der Unterschied zwischen einem Bindestrich, einem Unterstrich und einem
++    # Leerzeichen ist kein Unterschied.
++    gesucht = {normalisiere(mod_id), normalisiere(name)} - {""}
++
++    if gesucht:
++        for eintrag in allowlist:
++            vorhanden = {
++                normalisiere(eintrag.get("id")),
++                normalisiere(eintrag.get("name")),
++                normalisiere(eintrag.get("modId")),
++            } - {""}
++
++            if gesucht & vorhanden:
++                return eintrag
++
+     return None
+ 
+ 
+@@ -415,14 +452,35 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
                          "sperren und der Server wuerde den Spieler hinauswerfen.",
              })
          elif wer == "launcher" and not erlaubt:
@@ -495,7 +549,7 @@ index 4ed4867..9c4bda3 100755
          copy_files(resource_packs, pack_sources, files_root, "resourcepacks")
          copy_files(shaders, shader_sources, files_root, "shaderpacks")
 diff --git a/scripts/test_check_launcher.py b/scripts/test_check_launcher.py
-index d0403e6..49cc019 100644
+index d0403e6..ebe1570 100644
 --- a/scripts/test_check_launcher.py
 +++ b/scripts/test_check_launcher.py
 @@ -126,7 +126,8 @@ def baue_launcher(wurzel: Path) -> tuple[Path, Path, Path, Path]:
@@ -564,7 +618,51 @@ index d0403e6..49cc019 100644
  def test_mod_installer(checker, instanz: Path, meta: Path,
                         mod_vom_installer: Path) -> None:
      """Eine Mod des Mod-Installers wird als Mod des Spielers erkannt.
-@@ -355,6 +398,10 @@ def main() -> int:
+@@ -341,6 +384,32 @@ def test_liste_des_launchers(checker, instanz: Path) -> None:
+         pruefe(str(dateien[0]).endswith("x.jar"), "der Pfad wird ohne Leerzeichen gelesen")
+ 
+ 
++def test_trennzeichen(checker) -> None:
++    """Der Unterschied zwischen Bindestrich, Unterstrich und Leerzeichen ist keiner.
++
++    Das offizielle Paket nennt eine Mod nach dem Slug ihres Projekts
++    ("wavey-capes"), die Mod selbst kuendigt in ihrer fabric.mod.json eine andere
++    id an ("waveycapes" oder "wavey_capes"). Ohne diese Regel waere eine Mod des
++    offiziellen Packs unbekannt - und der Spieler wuerde gemeldet.
++    """
++    allowlist = [{"id": "waveycapes", "name": "WaveyCapes", "owner": "launcher"}]
++
++    pruefe(checker.finde_eintrag(allowlist, "waveycapes", "WaveyCapes") is not None,
++           "die Mod wird ueber ihre id gefunden")
++    pruefe(checker.finde_eintrag(allowlist, "wavey-capes", "Wavey Capes") is not None,
++           "eine id mit Bindestrich wird gefunden")
++    pruefe(checker.finde_eintrag(allowlist, "wavey_capes", "Wavey Capes") is not None,
++           "eine id mit Unterstrich wird gefunden")
++    pruefe(checker.finde_eintrag(allowlist, "waveycapes", "Wavey Capes") is not None,
++           "ein Anzeigename mit Leerzeichen wird gefunden")
++
++    # Eine fremde Mod passt weiterhin nicht.
++    pruefe(checker.finde_eintrag(allowlist, "doomsday", "Doomsday Client") is None,
++           "eine fremde Mod wird nicht gefunden")
++    pruefe(checker.finde_eintrag(allowlist, "waveycape", "WaveyCape") is None,
++           "eine aehnliche Mod wird nicht gefunden")
++
++
+ def main() -> int:
+     checker = lade_checker()
+ 
+@@ -348,6 +417,10 @@ def main() -> int:
+         wurzel = Path(temp)
+         instanz, meta, verwaltet, mod_vom_installer = baue_launcher(wurzel)
+ 
++        print("Die Trennzeichen:")
++        test_trennzeichen(checker)
++
++        print()
+         print("Die Besitzverhaeltnisse:")
+         test_besitzer(checker, instanz, meta, verwaltet)
+ 
+@@ -355,6 +428,10 @@ def main() -> int:
          print("Die Pruefung gegen die Allowlist:")
          test_pruefung(checker, instanz, meta)
  
