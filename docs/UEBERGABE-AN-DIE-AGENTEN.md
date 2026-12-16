@@ -275,6 +275,66 @@ Der einzige Ort, an dem eine Mod **vor** ihrem ersten Code ausgeschlossen werden
 ist die Allowlist der Instanz bzw. die Liste des Launchers — also **vor** dem Start des
 Spiels. Deshalb ist die Allowlist das entscheidende Instrument und nicht der Client.
 
+### 1.4d-2 Die drei offenen Fragen — beantwortet
+
+**Frage 1: Ist **jede** geladene Mod durchsetzbar, auch aus dem Mod-Installer des
+Launchers?**
+
+*Ja, mit einer wichtigen Nuance, die jetzt dokumentiert ist.*
+
+`FabricLoader.getAllMods()` zaehlt **jede** geladene Mod auf — unabhaengig davon, woher
+sie kommt. Der Client braucht also keine Dateisuche, um eine Mod zu finden: was geladen
+wird, wird geprueft. Es gibt keinen Ort im Spiel, an dem sich eine Mod verstecken kann.
+
+Danach entscheidet der **Besitz** ueber die Massnahme:
+
+| Wo die Mod liegt | Besitzer | Massnahme des Clients | Was der Server tut |
+|---|---|---|---|
+| `<Instanz>/mods` (Spieler) | `PLAYER` | `BLOCK` — `.jar` wird zu `.jar.disabled` | Meldung, **Kick** bei `kickOnNotAllowedMod` |
+| `<Launcher-Daten>/mod_cache` (unbekannt) | `PLAYER` | `REPORT` — **nur** gemeldet, Datei bleibt | Meldung, **Kick** bei `kickOnNotAllowedMod` |
+| `<Launcher-Daten>/mod_cache` (offizielles Pack) | `LAUNCHER` | `NONE` — nichts | nichts |
+| `.noriskpack` des Administrators | `LAUNCHER` | `NONE` — nichts | nichts |
+
+Der Unterschied zwischen der ersten und der zweiten Zeile ist **Absicht** und nicht
+Versehen: eine Datei im Mod-Cache des Launchers wird beim naechsten Start wieder
+heruntergeladen. Eine Umbenennung dort waere nach einem Neustart wirkungslos — der
+Client wuerde eine Endlosschleife erzeugen, in der er dieselbe Meldung immer wieder
+sendet. Der Server schliesst diese Luecke: er verwirft den Spieler, sobald eine gemeldete
+Mod nicht in der Allowlist steht. **Die Durchsetzung liegt fuer den Cache beim Server,
+fuer das Spielverzeichnis beim Client.**
+
+Fuer den Spieler heisst das: eine Mod aus dem Mod-Installer des Launchers wird gemeldet
+und der Spieler wird vom Server entfernt. Die Mod zu entfernen ist seine Aufgabe —
+der Client kann sie nicht fuer ihn loeschen.
+
+**Frage 2: Was macht der Generator der Allowlist im Spiel?**
+
+Er ist **sicher**, und das ist an drei Stellen geprueft:
+
+* Er nimmt **nur** Mods auf, deren Pfadbesitzer `PLAYER` ist. Mods aus dem Cache des
+  Launchers und Mods fremder Spieler bekommen **keine** globale Erlaubnis.
+* Bestehende Eintraege der Allowlist bleiben **unveraendert** — auch ihr SHA-256.
+* Fuer die Mods des offiziellen Packs schreibt er die **echte** Adresse des Launchers,
+  keine eigene.
+
+Ein Mod des offiziellen Packs, das der Administrator nicht besitzt, wird also **nicht**
+in die Allowlist des Spielers geschrieben. Es bleibt eine Meldung.
+
+**Frage 3: Wer darf das Admin-Menue oeffnen?**
+
+Das Menue oeffnet sich **ohne Rollenpruefung**. Das ist so gewollt und so dokumentiert:
+Es ist eine **Diagnoseflaeche vor Ort** — sie zeigt, welche Mods geladen sind, was die
+Allowlist sagt und was der Server melden wuerde. Sie aendert nichts am Spiel.
+
+Alles, was **tut**, ist serverseitig geschuetzt: `ScServer.handleAdminAction` weist
+`LIST`, `CLOSE`, `DEACTIVATE` und `INFO` zurueck, wenn der Spieler kein Administrator
+ist. Die Administratoren stehen als **UUID** in `admins.json`; ein Name allein wird nur
+mit einer Warnung benutzt, weil ein Name geaendert werden kann.
+
+Ein Spieler, der nur auf der Positivliste steht (`allowedUsernames`), ist von der
+Mod-Pruefung befreit — er ist aber **kein** Administrator, ausser er steht auch in
+`admins.json`.
+
 ### 1.4e Der vollstaendige Vergleich mit dem offiziellen Launcher
 
 Der Quellcode des offiziellen Launchers (`NoRiskClient/norisk-launcher`, Commit `d1be601`)
