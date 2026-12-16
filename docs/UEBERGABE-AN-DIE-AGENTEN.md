@@ -165,6 +165,12 @@ schreiben (HTTP 403). Issue #12 ist trotzdem als Übergabe eröffnet. Für Patch
 braucht es einen Token mit Schreibrechten auf dieses Repo — oder der Benutzer wendet den
 Patch selbst an.
 
+> **Issue #12 ist an zwei Stellen überholt** und lässt sich mit diesem Token nicht
+> bearbeiten (403): es nennt noch `git push origin main` (siehe oben) und seinen
+> Patch-Link auf `main`. Nach dem Merge von PR #21 stimmt der Patch-Link wieder; die
+> Zeile mit dem Push auf `main` muss der Benutzer von Hand ändern — oder der Agent folgt
+> dem Prompt im Repo, der ist maßgeblich.
+
 ---
 
 ## 4. Der Auftrag an den Website-Agenten
@@ -233,7 +239,7 @@ Für den PR braucht es einen Token mit Schreibrechten auf
 | `docs/secure-client-additions-web.patch` | **PR #9 der Website**, bereits gemergt (Stand `a9dd6dd`). Ein erneutes Anwenden schlägt fehl; die Rückrichtung (`git apply --reverse --check`) gelingt. Nicht als frischer Patch weitergeben. |
 | „der Client **löscht** die Mod" | Seit v1.1.6: **sperren** (umbenennen in `.disabled`). Erscheint dieser Satz noch in einem Prompt oder auf der Website, ist er veraltet. |
 | „ein Generator-Lauf entfernt die 23 Produktionsmods" | Falsch, war aber bis eben true: der Lauf gegen eine Instanz hat sie tatsächlich entfernt. Behoben in diesem Branch. |
-| `git push origin main` (SC-ModPack) | Widersprach sich selbst mit Abschnitt 13 desselben Prompts. Richtig: **Branch → Commit → PR**, das Mergen entscheidet der Benutzer. |
+| `git push origin main` (SC-ModPack) | Widersprach sich selbst mit Abschnitt 13 desselben Prompts. Richtig: **Branch → Commit → PR**, das Mergen entscheidet der Benutzer. Die Zeile steht auch noch in **Issue #12** — das kann dieser Token nicht ändern (403). |
 | „der Besitz des Launchers umgeht die Prüfung vollständig" | Der Client meldet Abweichungen bei **gepinnten** Launcher-Dateien (Version/Hash) — er ändert sie nur nicht. |
 | Issue #11 im SC-ModPack-Repo | Versehentlich beim Testen angelegt. Der Token darf es weder schließen noch kommentieren — der Benutzer muss es von Hand tun. |
 
