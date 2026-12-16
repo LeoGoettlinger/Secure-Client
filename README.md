@@ -48,7 +48,7 @@ geladen werden.
 ### Konfiguration einrichten (einmalig)
 
 Die Mod liest ihre Konfiguration aus `SC-ModPack/main/secure-client/`. Der Stand von
-**v1.1.7** — der Besitz einer Datei, das Sperren statt dem Löschen, die Administratoren in
+**v1.1.8** — der Besitz einer Datei, das Sperren statt dem Löschen, die Administratoren in
 `admins.json`, der Vergleich mit dem offiziellen Launcher für **26.3** — liegt dort
 **noch nicht**; er steckt im Patch `docs/sc-modpack.patch`
 dieses Repos. Für ein späteres Update genügt:

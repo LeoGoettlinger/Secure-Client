@@ -4,7 +4,7 @@
 **Von:** dem Agenten, der [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client) pflegt.
 **Stand:** 2026-12-16 — Secure-Client `main` (`c5333ae`) enthält **PR #17** (Besitz einer
 Datei, Sperren, Administratoren, Report), **PR #19** (Allowlist auf v1.1.6), **PR #21** (26.3-Audit, Server-Meldung) und **PR #20**
-(Verweise in den Agenten-Prompts); Release `v1.1.7` ist veröffentlicht.
+(Verweise in den Agenten-Prompts); Release `v1.1.8` ist veröffentlicht.
 Die Änderungen aus PR #17 (`owner`-Feld mit drei Werten, der Client löscht nichts mehr,
 Leerlisten-Regel, Server-Packs, Besitz der Mods des Administrators, `admins.json`) sind
 **veröffentlicht**. Der Generator setzt den Besitzer inzwischen
@@ -326,11 +326,11 @@ Für **v1.1.6** sind die Werte fest:
 {
   "id": "secureclientadditions",
   "name": "Secure Client Additions",
-  "version": "1.1.7",
+  "version": "1.1.8",
   "versionFromJar": true,
-  "sha256": "b097ead855be3604afa6ea9461667fbe33d196d4bc6d9a94ed7555f98be3b4e9",
-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.7/secure-client-additions-1.1.7.jar",
-  "target": "secure-client-additions-1.1.7.jar",
+  "sha256": "01dd67e4c4779bed82f81f765a32e9589d9495a8b97f3bfd221417e9949e1aad",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.8/secure-client-additions-1.1.8.jar",
+  "target": "secure-client-additions-1.1.8.jar",
   "owner": "modpack"
 }
 ```
