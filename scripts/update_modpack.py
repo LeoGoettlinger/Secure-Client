@@ -53,6 +53,8 @@ SHARED_FILES = [
     Path("scripts/generate_allowlist.py"),
     Path("scripts/check_prompt.py"),
     Path("scripts/test_generate_allowlist.py"),
+    Path("scripts/check_launcher.py"),
+    Path("scripts/test_check_launcher.py"),
 ]
 
 # Die Dateien des ModPack-Repos, die nicht angefasst werden.

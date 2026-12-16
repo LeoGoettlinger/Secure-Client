@@ -37,6 +37,20 @@ lesbar. Der Server liest dieselben Dateien wie der Client.
 **Server:** `play.samplecraft.net` · Port `25565` · Der Mehrspieler-Knopf wird zu
 „Server Spielen".
 
+### Der Stand der veröffentlichten Seite
+
+Die Seite unter <https://leogoettlinger.github.io/Secure-Client-Additions-WEB/> ist
+**deutsch, statisch und ohne JavaScript**. Was fehlt, ist deine Aufgabe:
+
+* **keine Live-Daten** — Version, Größe und SHA-256 stehen gar nicht auf der Seite,
+* **kein Download-Abschnitt** und **kein SHA-256-Block** zum Nachprüfen,
+* **keine Fragen und Antworten** (Abschnitt 2),
+* **keine Links** nach außen (Mod-Repo, ModPack-Repo, Issues, `Prompt.md`, `CHANGELOG.md`),
+* und sie behauptet an zwei Stellen, der Client **lösche** Dateien — seit v1.1.6 werden
+  fremde Dateien **gesperrt** (umbenannt), nicht gelöscht. Diese zwei Stellen müssen raus.
+
+Der Ordner `web/` enthält heute nur `index.html` und `style.css`.
+
 ---
 
 ## 2. Was auf die Seite muss
@@ -69,7 +83,7 @@ Stichpunkte, je ein Satz, mit Kickertext warum das wichtig ist:
 | | |
 |---|---|
 | **Prüft** | Mods, Resource Packs, Shader und Injections — nach Name, SHA-256 und Version. |
-| **Entfernt** | Alles, was nicht erlaubt ist. Das Spiel startet danach neu. |
+| **Sperrt** | Alles, was nicht erlaubt ist: die Datei wird umbenannt und nicht mehr geladen. Sie bleibt auf der Platte — **gelöscht wird nichts**. |
 | **Lädt nach** | Fehlende erlaubte Dateien — aber nur, wenn die Allowlist den SHA-256 nennt. Eine Datei ohne Hash wird **nicht** geladen. |
 | **Erzwingt Config-Dateien** | Bestimmte Konfigurationsdateien kommen aus dem Repository und überschreiben lokale Änderungen. |
 | **Schaltet Module ab** | Bestimmte Funktionen des NoRisk Clients werden serverseitig deaktiviert. |
@@ -85,8 +99,8 @@ Vier Schritte, als Ablauf dargestellt, in normaler Sprache:
 1. **Liste holen.** Beim Start liest die Mod die Allowlist aus dem öffentlichen
    Repository.
 2. **Prüfen.** Jede installierte Datei wird verglichen: Name, SHA-256, Version.
-3. **Sperren.** Was nicht erlaubt ist, wird umbenannt und nicht mehr geladen — gelöscht wird
-   nichts.
+3. **Sperren.** Was nicht erlaubt ist, wird umbenannt (`<name>.jar.disabled`) und nicht mehr
+   geladen — **gelöscht wird nichts**. Die Datei bleibt auf der Platte.
 4. **Nachladen.** Was fehlt und erlaubt ist, wird geholt — **nur wenn die Allowlist den
    SHA-256 nennt**. Der Hash muss passen, sonst wird die Datei verworfen.
 
@@ -170,15 +184,21 @@ will, öffnet das Repository.
 ## 5. Technik in einem Absatz
 
 Statische Seite: HTML, CSS, JavaScript. **Kein Framework, kein Build-Schritt, kein
-`npm install`** — das Repo ist ein Java-/Gradle-Projekt, eine Node-Toolchain wäre dort
-fremd. **Keine externen Abhängigkeiten**, keine CDN-Links, keine Tracker, keine
+`npm install`** — eine Node-Toolchain wäre in einem Projekt ohne Node fremd. **Keine
+externen Abhängigkeiten**, keine CDN-Links, keine Tracker, keine
 Cookies: die Seite soll funktionieren, wenn das Netz halb tot ist.
 
-Lege die Seite in einen eigenen Ordner (`web/`) und **fass den Java- und Gradle-Teil
-des Repos nicht an** — `build.gradle`, `src/` und die bestehenden Workflows bleiben
-unangetastet. Publiziere sie öffentlich, GitHub Pages aus dem Ordner ist der
-naheliegende Weg; wenn du einen Workflow dafür hinzufügst, prüfe, dass die bestehenden
-Workflows weiterhin durchlaufen.
+**Wo die Seite liegt:** im Repository **[Secure-Client-Additions-WEB](https://github.com/LeoGoettlinger/Secure-Client-Additions-WEB)**,
+im Ordner `web/`. Dort wird sie bereits veröffentlicht — `.github/workflows/pages.yml`
+lädt genau diesen Ordner zu GitHub Pages hoch, die Seite ist öffentlich unter
+<https://leogoettlinger.github.io/Secure-Client-Additions-WEB/> erreichbar. **Arbeite in
+diesem Repository**, nicht im Java-/Gradle-Repo `Secure-Client`: dort gibt es keinen
+`web/`-Ordner, und eine zweite Seite an einem zweiten Ort würde nur auseinanderlaufen.
+Das Java-/Gradle-Repo bleibt unangetastet — es wird nichts daran geändert.
+
+Der Ordner `web/` enthält `index.html` und `style.css`. JavaScript kommt **dazu** (eine
+eigene Datei, kein Framework), weil die Seite ihre Live-Werte aus den öffentlichen
+Quellen holen muss.
 
 Zum Entwickeln reicht ein einfacher Server (`python3 -m http.server 8000`); die Seite
 darf nicht per Doppelklick über `file://` geöffnet werden, sonst blockiert der Browser
@@ -194,16 +214,19 @@ das Nachladen der Daten.
 - [ ] Kein SHA-256 und keine Version steht als Konstante im Code.
 - [ ] Keine erfundenen Zahlen, keine erfundenen Hashes, keine erfundenen Nutzerzahlen.
 - [ ] Die Seite funktioniert bei 360 px Breite und mit der Tastatur.
-- [ ] `./gradlew build` läuft durch, `python3 scripts/check_prompt.py` meldet
-      weiterhin `Fehler: 0`, die bestehende CI bleibt grün.
-- [ ] Die Seite ist öffentlich erreichbar.
+- [ ] Der Workflow `Pages` läuft nach dem Merge durch, und die Seite ist öffentlich
+      unter <https://leogoettlinger.github.io/Secure-Client-Additions-WEB/> erreichbar.
+- [ ] Das Java-/Gradle-Repo `Secure-Client` ist **unverändert** — dort wurde nichts
+      angefasst.
+- [ ] Die Seite behauptet **nirgends**, dass der Client Dateien löscht. Seit v1.1.6
+      werden fremde Dateien **gesperrt** (umbenannt), nicht gelöscht.
 
 ---
 
 ## 7. Vorgehen
 
-1. **Branch anlegen** nach dem Muster `arena/<kürzel>-secure-client`. **Nicht** auf
-   `main` arbeiten, **nicht** mergen.
+1. **Branch anlegen** nach dem Muster `arena/<kürzel>-secure-client-additions-web`.
+   **Nicht** auf `main` arbeiten, **nicht** mergen.
 2. Seite bauen, lokal prüfen, Live-Werte gegen Abschnitt 4 abgleichen.
 3. **PR eröffnen** mit dem, was die Seite zeigt, woher die Daten kommen und wo sie
    veröffentlicht wird.

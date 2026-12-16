@@ -151,18 +151,19 @@ public final class ScSelfUpdate {
 
 			// Der Ordner, aus dem der Loader seine Mods wirklich liest. Das ist nicht
 			// immer <Spielverzeichnis>/mods: ein Launcher kann dem Loader mit
-			// -Dfabric.modsFolder einen eigenen Ordner geben. Der offizielle
-			// NoRisk-Launcher macht das. Wuerde hier der Ordner des Spiels geprueft,
-			// wuerde sich die Mod in einem NoRisk-Profil nie selbst aktualisieren.
+			// -Dfabric.modsFolder (Fabric) oder -Dnrc.modsFolder (Forge, NeoForge)
+			// einen eigenen Ordner geben. Der offizielle NoRisk-Launcher macht das.
+			// Wuerde hier der Ordner des Spiels geprueft, wuerde sich die Mod in einem
+			// NoRisk-Profil nie selbst aktualisieren.
 			Path mods = InstalledArtefacts.modsDirectory();
 
 			// Der zweite Weg, auf dem der Loader seine Mods bekommt, ist die
-			// Systemeigenschaft fabric.addMods. Der offizielle NoRisk-Launcher
-			// haendiert dem Loader damit eine Listendatei: die Mods des Profils aus
-			// seinem Mod-Cache und die Mods, die der Spieler in den Mods-Ordner der
-			// Instanz gelegt hat. Eine Mod, die von dort geladen wurde, ist im Spiel -
-			// auch wenn sie nicht im Ordner der Mods liegt. Sie darf sich deshalb
-			// selbst aktualisieren.
+			// Systemeigenschaft fabric.addMods (Forge und NeoForge: nrc.addMods). Der
+			// offizielle NoRisk-Launcher haendiert dem Loader damit eine Listendatei: die
+			// Mods des Profils aus seinem Mod-Cache und die Mods, die der Spieler in den
+			// Mods-Ordner der Instanz gelegt hat. Eine Mod, die von dort geladen wurde,
+			// ist im Spiel - auch wenn sie nicht im Ordner der Mods liegt. Sie darf sich
+			// deshalb selbst aktualisieren.
 			if (!ModsFolder.liesIn(own, mods) && !InstalledArtefacts.isLoadedFrom(own)) {
 				SecureClientAdditions.LOGGER.info("The mod is not a file that the loader reads - "
 						+ "it is not updated");

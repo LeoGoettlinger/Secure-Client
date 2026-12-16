@@ -2,9 +2,9 @@
 
 **An:** den Agenten, der auf dem Rechner des Benutzers läuft (Claude Code, Cursor, o. ä.).
 **Von:** dem Agenten, der [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client) pflegt.
-**Stand:** 2026-12-15 — Secure-Client `main` enthält **PR #17** (Besitz einer Datei,
-Sperren, Administratoren, Report) und **PR #19** (Selbst-Update auf v1.1.6), Release
-`v1.1.6` veröffentlicht.
+**Stand:** 2026-12-16 — Secure-Client `main` (`c5333ae`) enthält **PR #17** (Besitz einer
+Datei, Sperren, Administratoren, Report), **PR #19** (Allowlist auf v1.1.6), **PR #21** (26.3-Audit, Server-Meldung) und **PR #20**
+(Verweise in den Agenten-Prompts); Release `v1.1.7` ist veröffentlicht.
 Die Änderungen aus PR #17 (`owner`-Feld mit drei Werten, der Client löscht nichts mehr,
 Leerlisten-Regel, Server-Packs, Besitz der Mods des Administrators, `admins.json`) sind
 **veröffentlicht**. Der Generator setzt den Besitzer inzwischen
@@ -115,7 +115,8 @@ Arbeite die Liste **von oben nach unten** ab. Für jede Behauptung gilt:
   find ~ -type d \( -name "mod_cache" -o -name "mods_cache" -o -name "norisk*cache*" \) 2>/dev/null | head
   ```
 * Die **Meta-Datei** des Launchers listet die geladenen Mods auf — eine Zeile pro JAR,
-  absoluter Pfad:
+  absoluter Pfad. Sie heißt `nrc_fabric_mods_<Profil>_<Version>.txt` und liegt im
+  Laufzeit-Ordner des Launchers (`…/noriskclient/meta/runtime/`):
   ```bash
   find ~ -name "nrc_fabric_mods_*.txt" 2>/dev/null | head -5
   ```
@@ -127,21 +128,30 @@ Arbeite die Liste **von oben nach unten** ab. Für jede Behauptung gilt:
 
 ### B2 — `fabric.modsFolder` zeigt auf einen **vom Launcher verwalteten** Ordner
 
-> Der Launcher setzt `-Dfabric.modsFolder=<Instanz>/profiles/<Profil>/mods/nrc-<Minecraft-Version>-fabric`.
+> Der Launcher setzt `-Dfabric.modsFolder=<Instanz>/mods/nrc-<Minecraft-Version>-fabric` —
+> bei gemeinsam genutzten Profilen hängt noch ein Kürzel dran
+> (`nrc-<Version>-fabric-<8 Zeichen>`). **Der Ordner liegt also *unterhalb* des Mods-Ordners
+> des Spielers**, nicht in einem `profiles/`-Ordner.
 
 *Prüfen:*
 ```bash
-find "<Instanz>" -maxdepth 6 -type d -name "nrc-*-fabric*" 2>/dev/null
-ls -la "<Instanz>/profiles/<Profil>/mods/nrc-<Version>-fabric" 2>/dev/null
+find "<Instanz>/mods" -maxdepth 2 -type d -name "nrc-*-fabric*" 2>/dev/null
+ls -la "<Instanz>/mods/nrc-<Version>-fabric" 2>/dev/null
 ```
 
-*Erwartetes Bild:* Der Ordner existiert **und enthält die Mods des offiziellen Packs**.
+*Erwartetes Bild:* Der Ordner existiert. Er ist **leer oder fast leer** — der Launcher lädt
+die Mods des offiziellen Packs **nicht** dorthin, sondern übergibt sie aus dem Mod-Cache
+über die Meta-Datei (B1). Er räumt den Ordner sogar auf.
 
-**Wichtig für die Allowlist:** Die Mods, die dort liegen, sind **launcher-eigen**
-(`"owner": "launcher"`). Der Client darf sie **nicht** selbst installieren — zwei Kopien
-derselben Mod lassen das Spiel nicht starten.
+**Wichtig für die Allowlist:** Der Ordner liegt **unterhalb** von `<Instanz>/mods/`. Damit
+gilt er dem Client als **eigener Ordner des Loaders** — die Dateien darin sind
+**launcher-eigen** (`"owner": "launcher"`) und werden **nie** gesperrt. (Wäre der Ordner
+*oberhalb* des Mods-Ordners — etwa `profiles/<Profil>/mods/…` —, wären die Dateien
+Spieler-Eigentum und würden gesperrt, wenn sie nicht auf der Allowlist stehen. Das ist ein
+Unterschied, den du **am Rechner prüfen** musst: B2 gibt den Pfad an, B3 sagt, was mit
+lockeren JARs passiert.)
 
-### B3 — Lose JARs in `<Instanz>/mods/` werden **vom Loader geladen** — aber **nicht** vom Launcher geprüft
+### B3 — Lose JARs in `<Instanz>/mods/` werden **vom Loader geladen** — und gehören dem **Spieler**
 
 > Der Launcher liest die losen JARs aus `<Instanz>/mods` **ohne jede Prüfung** und gibt sie
 > über `fabric.addMods` an den Loader. Sein eigener Blocklist-Eintrag greift **nie** für
@@ -157,7 +167,33 @@ cat "<Meta-Datei von B1>" | grep -F "<Instanz>/mods"
 lädt sie also) — und es gibt **keinen** Hinweis darauf, dass der Launcher sie geprüft hat.
 
 *Konsequenz:* Genau diese Dateien sind der Grund, warum die Allowlist überhaupt existiert.
-Sie müssen **alle** in der Allowlist stehen.
+Sie liegen **im Spielverzeichnis**, gehören also dem **Spieler**, und der Client **sperrt**
+sie, wenn sie nicht auf der Allowlist stehen. Auf dem Server gilt dasselbe: der Spieler wird
+hinausgeworfen.
+
+### B3a — Der Mod-Installer des Launchers legt die Mod in den **flachen** `mods`-Ordner
+
+> Der Mod-Installer des offiziellen Launchers legt eine hinzugefügte Mod in
+> `<Instanz>/mods/` — in den **flachen** Ordner, nicht in den verwalteten Ordner aus B2.
+> Der alte Ordner `custom_mods/` wird nur noch als Rückwärtskompatibilität gelesen.
+
+*Prüfen:*
+```bash
+ls -la "<Instanz>/mods" "<Instanz>/custom_mods" 2>&1
+grep -c "<Instanz>/mods/" "<Meta-Datei von B1>"
+```
+
+*Erwartetes Bild:* Die JARs des Spielers liegen **direkt** in `<Instanz>/mods/`.
+
+*Warum das wichtig ist:* Eine Mod, die der Spieler selbst hinzufügt, gehört damit dem
+**Spieler** — der Client **sperrt** sie (umbenannt in `<name>.jar.disabled`, das Spiel startet
+neu) und der Server **wirft** den Spieler hinaus. Genau das ist das gewünschte Verhalten:
+eine neue Mod, die nicht auf der Allowlist steht, verschwindet. Auf der Allowlist stehen
+darum die Mods, die der Spieler **durchaus** haben darf — jede andere wird weggemacht.
+
+*Achtung:* Wenn eine Mod in `<Instanz>/mods/` **und** im Mod-Cache liegt, ist sie **zweimal**
+im Spiel — das Spiel startet dann oft nicht. Der Launcher räumt den flachen Ordner deshalb
+nicht auf; das muss der Administrator wissen.
 
 ### B4 — Die 23 Mods des offiziellen Produktionspacks
 
@@ -236,6 +272,17 @@ unzip -p "<Pfad zur .noriskpack>" profile.json | head -40
 das ist ein Befund, den du meldest, kein Fehler, den du reparierst. Für ein ModPack **ohne**
 eigene Mods ist das genau richtig.*
 
+> **Warum die `.noriskpack` so wichtig ist:** in `<Instanz>/mods` liegen zweierlei — die
+> eigene Mod des Administrators (aus der `.noriskpack`) **und** eine Mod, die der Spieler von
+> Hand gelegt hat. Der Pfad kann die beiden nicht unterscheiden. **Nur die `.noriskpack` sagt,
+> welche Mod dem Administrator gehört** — und damit, welche Mod in die Allowlist darf und
+> welche nicht. Eine Mod, die dort nicht steht, gehört dem Spieler: sie wird gemeldet und
+> beim nächsten Start gesperrt (umbenannt, **nicht gelöscht**).
+>
+> Deshalb musst du dem Generator die `.noriskpack` mitgeben (`--noriskpack`). Ohne diese
+> Angabe nimmt er **jede** Mod aus `<Instanz>/mods` auf — und eine eingetragene Mod gilt für
+> **alle** Spieler.
+
 ### B7 — Der Launcher bringt **keinen** Java-Agent mit
 
 > Im ganzen Quelltext des Launchers gibt es `-javaagent` nur in den Tests.
@@ -279,11 +326,11 @@ Für **v1.1.6** sind die Werte fest:
 {
   "id": "secureclientadditions",
   "name": "Secure Client Additions",
-  "version": "1.1.6",
+  "version": "1.1.7",
   "versionFromJar": true,
-  "sha256": "fdf20cbf548a1bc5a3b67e06dc2ce7e63ed7a5bbeb936907133faa1895e71d04",
-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.6/secure-client-additions-1.1.6.jar",
-  "target": "secure-client-additions-1.1.6.jar",
+  "sha256": "b097ead855be3604afa6ea9461667fbe33d196d4bc6d9a94ed7555f98be3b4e9",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.7/secure-client-additions-1.1.7.jar",
+  "target": "secure-client-additions-1.1.7.jar",
   "owner": "modpack"
 }
 ```
@@ -295,7 +342,10 @@ raten, nicht erfinden.**
 
 > Wenn du eine eigene Mod des Administrators austauschst, musst du danach die Allowlist neu
 > bauen **und** die `.noriskpack` neu erzeugen. Sonst meldet der Client einen
-> Hash-Unterschied und entfernt die Mod — der Spieler muss die `.noriskpack` neu importieren.
+> Hash-Unterschied: die Datei bleibt zwar liegen (der Client **löscht** nichts und sperrt
+> sie nicht), aber der Befund geht ins Log und an den Server. Steht die Mod **gar nicht**
+> in der Allowlist, ist sie eine Datei des Spielers — dann wird sie beim nächsten Start
+> **gesperrt** (umbenannt in `<name>.jar.disabled`).
 
 *Prüfen:* Für jede eigene Mod: SHA-256 in der Allowlist **und** SHA-256 der JAR in der
 `.noriskpack` müssen **gleich** sein.
@@ -304,6 +354,28 @@ raten, nicht erfinden.**
 
 ## 3. Die Regeln der Allowlist
 
+### 3.0 Wer besitzt welche Datei — und was dann passiert
+
+Diese Tabelle ist der Kern. Sie entscheidet, ob eine Datei gesperrt wird oder nicht. Der
+Client richtet sich **nach dem Ort der Datei**, nicht nach dem Listenstatus allein:
+
+| Wo die Datei liegt | Besitzer | Wird gesperrt? | Folge |
+|---|---|---|---|
+| `<Instanz>/mods/*.jar` — der flache Ordner, **auch der Mod-Installer** | **Spieler** | **ja**, wenn sie nicht auf der Allowlist steht | Datei wird umbenannt (`.disabled`), Spiel startet neu, Server wirft den Spieler raus |
+| `<Instanz>/mods/nrc-<Version>-fabric/` — der verwaltete Ordner des Launchers | Launcher | nein | der Launcher darf sie jederzeit aktualisieren |
+| Mod-Cache des Launchers (`…/noriskclient/meta/mod_cache/`) | Launcher | nein | wie oben |
+| `files/` im ModPack-Repo (Eintrag mit `owner: "modpack"`) | ModPack | nein (sie wird ersetzt) | der Client lädt sie nach, wenn sie fehlt |
+| Java-Runtime, Bibliotheken, Agenten des Systems | Installation | nein | nur **gemeldet** |
+
+*Zwei Folgen daraus, die man leicht falsch versteht:*
+
+* **Nur die Mods des Spielers werden geprüft** — vom Client **und** vom Server. Eine Mod
+  des Launchers zu sperren wäre falsch: der Launcher würde sie beim nächsten Start neu
+  holen, und das Spiel startet mit zwei Kopien derselben Mod nicht.
+* **Eine Mod, die der Spieler hinzufügt, verschwindet.** Sie liegt im flachen `mods`-Ordner
+  (B3a), gehört dem Spieler und steht nicht auf der Allowlist ⇒ sie wird gesperrt. Das ist
+  der gewünschte Fall, **kein** Fehler.
+
 ### 3.1 `owner` — wer die Datei verwaltet
 
 Jeder Eintrag trägt `owner`:
@@ -311,7 +383,7 @@ Jeder Eintrag trägt `owner`:
 | `owner` | Bedeutung | Verhalten des Clients |
 |---|---|---|
 | `"modpack"` (Vorgabe) | Das ModPack besitzt die Datei. | Der Client **lädt** sie (von `url` oder `file`), **aktualisiert** sie und **ersetzt** sie, wenn sie fehlt oder der Hash abweicht. |
-| `"launcher"` | Der **Launcher des Spielers** besitzt die Datei (Mod-Cache des offiziellen Packs oder Mods-Ordner der Instanz). | Der Client **installiert sie nicht** — zwei Kopien derselben Mod lassen das Spiel nicht starten — und **mischt sich nicht ein**: der Launcher darf sie jederzeit aktualisieren. Er **prüft** sie aber weiterhin: nach dem Namen, und nach `version`/`sha256`, wenn der Eintrag sie nennt. |
+| `"launcher"` | Der **Launcher des Spielers** besitzt die Datei (Mod-Cache des offiziellen Packs oder Mods-Ordner der Instanz). | Der Client **installiert sie nicht** — zwei Kopien derselben Mod lassen das Spiel nicht starten — und **mischt sich nicht ein**: der Launcher darf sie jederzeit aktualisieren. Er **prüft** sie aber weiterhin: nach dem Namen, und nach `version`/`sha256`, wenn der Eintrag sie nennt. Ein **Unterschied wird gemeldet**, nicht repariert: die Datei bleibt liegen, der Befund geht ins Log und an den Server. |
 | `"player"` | Der **Spieler** besitzt die Datei — er hat sie selbst hingelegt. | Der Client **installiert sie nicht**, **ersetzt sie nicht** und **stellt sie nicht wieder her**. Er **meldet** sie nur. |
 
 *Für die 23 Mods des offiziellen Produktionspacks (B4) und die beiden Mods aus B5:*
@@ -479,15 +551,17 @@ SC-ModPack kopiert. **Nutze sie, statt die Allowlist von Hand zu tippen.**
 ### 5.1 Alles in einem Schritt (empfohlen)
 
 ```bash
-python3 scripts/update_modpack.py "<Instanz>" "<Pfad zum SC-ModPack-Repo>"
+python3 scripts/update_modpack.py "<Instanz>" "<Pfad zum SC-ModPack-Repo>" \
+    --noriskpack "<Pfad zur .noriskpack>"
 ```
 
 Das Skript:
 
 1. erzeugt die Allowlist aus der Instanz,
 2. legt die Artefakte unter `secure-client/files/` ab,
-3. übernimmt `Prompt.md`, `scripts/generate_allowlist.py` und `scripts/check_prompt.py` aus dem
-   Secure-Client-Repo (damit die beiden Repos nicht auseinanderlaufen),
+3. übernimmt `Prompt.md` und die drei Skripte (`generate_allowlist.py`, `check_prompt.py`,
+   `test_generate_allowlist.py`) aus dem Secure-Client-Repo (damit die beiden Repos nicht
+   auseinanderlaufen),
 4. prüft das Ergebnis,
 5. **committet** — **gepusht wird nicht**.
 
@@ -512,11 +586,20 @@ python3 scripts/generate_allowlist.py "<Instanz>" --print-modules
 offiziellen Pack und würden sonst bei jedem Lauf verschwinden. **Prüfe das nach dem Lauf:**
 alle drei müssen noch da sein.
 
+**Weg 2 behält außerdem die Mods des offiziellen Packs.** Sie liegen nicht in der Instanz —
+der offizielle Launcher hält sie in seinem Mod-Cache. Ohne sie wäre die Allowlist nach dem
+Lauf unvollständig und die Mods des Spielers wären gesperrt. Der Generator nimmt sie aus der
+bisherigen Allowlist (fehlen sie dort, holt er sie aus dem offiziellen Pack). Gehört eine Mod
+der Instanz auch zum offiziellen Pack, gewinnt der Eintrag des Packs: die Mod des Launchers
+ist nicht gepinnt, weil der Launcher sie in einer anderen Baustufe ausliefert. **Prüfe das
+nach dem Lauf:** die 25 offiziellen Mods müssen noch da sein — **plus** die eigenen Mods des
+Administrators.
+
 **Der Besitzer trägt sich selbst ein — seit dem Stand vom 2026-12-14:**
 
 | Was der Generator findet | `owner` | `file` | `version`/`sha256` |
 |---|---|---|---|
-| Mods des offiziellen Packs (Weg 1) | `launcher` | nein | nein |
+| Mods des offiziellen Packs (Weg 1 und Weg 2) | `launcher` | nein | nein |
 | Mods aus `<Instanz>/mods/` (Weg 2, also die Mods des Administrators) | `launcher` | **nein** | **ja, beide** |
 | Resource Packs und Shader (Weg 2) | `modpack` | ja | `sha256` |
 
@@ -542,7 +625,11 @@ Muss mit **`Fehler: 0`** enden. Der Checker prüft unter anderem:
 * die Beispiel-Dateien in `Prompt.md` sind **identisch** zu den ausgelieferten Dateien,
 * jede erzwungene Config-Datei und jede Allowlist-Datei ist vorhanden,
 * die Liste der NoRisk-Module in `Prompt.md` stimmt mit der des Mods überein,
-* der Administrator `Sample_Craft` ist erlaubt und dokumentiert.
+* der Administrator `Sample_Craft` ist erlaubt und dokumentiert,
+* jede Mod der Tabelle *Die Mods des offiziellen Produktionspacks* steht in der Allowlist —
+  und jede Mod der Allowlist, die **nicht** in dieser Tabelle steht, ist eine **eigene Mod
+  des Administrators** (erkennbar daran, dass ihr `sha256` aus einer JAR gelesen wurde und
+  sie keine `url` nennt).
 
 ### 5.4 Hashes selbst nachrechnen
 
@@ -553,6 +640,87 @@ sha256sum "<Pfad zur .jar>"
 Ein Hash, den du nicht selbst nachgerechnet hast, kommt **nicht** in die Allowlist. Ein
 **falscher** Hash ist schlimmer als ein **fehlender**: der Client verwirft die Datei dann und
 die Mod fehlt ohne erkennbare Ursache.
+
+### 5.5 Den Launcher gegen die Allowlist prüfen (neu)
+
+Der offizielle Launcher übergibt dem Loader seine Mods über eine **Listendatei** mit einem
+Pfad je Zeile (`nrc_fabric_mods_<Build>.txt`). Das Skript `scripts/check_launcher.py` liest
+sie, ordnet jede Datei **genauso** zu wie der Client (Mod-Cache ⇒ Launcher, Dateien im
+Spielverzeichnis ⇒ Spieler) und vergleicht sie mit der Allowlist:
+
+```bash
+python3 scripts/check_launcher.py "<Instanz>" \
+    --allowlist secure-client/allowlist.json \
+    --loader-mods "<Pfad aus fabric.modsFolder>"
+```
+
+Das Skript beantwortet die Frage, die bei jedem neuen ModPack gestellt wird: **läuft bei
+diesem Spieler eine Mod, die nicht in der Allowlist steht?** Das ist kein Detail — der
+Client **sperrt** eine solche Datei und der Server **wirft** den Spieler hinaus. Das Skript
+findet außerdem Hash-Abweichungen (Allowlist und `.noriskpack` stammen nicht aus derselben
+JAR) und sagt, welche Mods **dem Launcher** gehören — die werden nie gesperrt.
+
+`Fehler: 0` heißt: alles, was bei diesem Spieler läuft, ist abgedeckt. Das Skript ist das
+Gegenstück zu B1–B5: es vergleicht **das, was wirklich läuft**, mit der Allowlist, statt
+die Allowlist mit einer Liste aus dem Internet zu vergleichen.
+
+### 5.6 Der Mod-Installer — **der wichtigste Einzelfall**
+
+Der Spieler kann über den **Mod-Installer** des offiziellen Launchers jederzeit eine Mod
+hinzufügen. Das ist der Fall, an dem die ganze Allowlist hängt. Prüfe ihn **gesondert** —
+nicht als Nebensatz in B3a.
+
+**Der Test in fünf Schritten:**
+
+1. **Vorher festhalten.** Welche Mods liegen in `<Instanz>/mods/`? Metadaten und SHA-256
+   sichern:
+   ```bash
+   ls -la "<Instanz>/mods"
+   for f in "<Instanz>/mods"/*.jar; do
+       echo "== $f"; unzip -p "$f" fabric.mod.json; sha256sum "$f"
+   done
+   ```
+2. **Mod hinzufügen.** Über den **Mod-Installer des offiziellen Launchers** (nicht von Hand!)
+   eine Mod installieren, die **nicht** in der Allowlist steht. Nimm eine, die es nicht
+   gibt — sie wird ohnehin gesperrt. Merke dir ihren **genauen Dateinamen**.
+3. **Belegen, dass sie geladen wird.** Die neue JAR liegt jetzt im **flachen**
+   `<Instanz>/mods/` (B3a) **und** in der Listendatei des Launchers:
+   ```bash
+   grep -F "<Name der neuen JAR>" "<Meta-Datei aus B1>"
+   ```
+   *Ohne* diesen Treffer ist die Mod **nicht** geladen — dann ist der Test ungültig und
+   du musst den Grund klären, bevor du weiterarbeitest.
+4. **Prüfen, wie der Client sie behandelt.** Startet das Spiel, muss die Datei **gesperrt**
+   sein — umbenannt, **nicht gelöscht**:
+   ```bash
+   ls -la "<Instanz>/mods" | grep -F "<Name der neuen JAR>"
+   ```
+   Erwartet: `<Name>.jar.disabled` — die `.jar` ist **weg**. Fehlt der `.disabled`-Eintrag
+   und liegt die `.jar` noch da, ist die Mod **noch aktiv** ⇒ das ist ein Fehler, den du
+   meldest.
+5. **Nach dem zweiten Start.** Jetzt noch einmal starten und prüfen:
+   ```bash
+   grep -F "<Name der neuen JAR>" "<Meta-Datei aus B1>"
+   ```
+   Erwartet: die Datei steht **nicht mehr** in der Liste — die Mod wird nicht mehr geladen.
+   Und der Spieler wird vom Server **hinausgeworfen**, solange die Mod nicht in der
+   Allowlist steht. Das ist **richtig** und kein Fehler.
+
+**Was das beweist:** Der Client neutralisiert eine selbst hinzugefügte Mod **ohne sie zu
+löschen** — der Spieler kann sie jederzeit zurückbenennen, und der Administrator sieht,
+was passiert ist.
+
+**Und wenn die Mod auf der Allowlist stehen soll?** Dann gehört sie in die Allowlist des
+ModPack-Repos — mit **Version** und **SHA-256**, als `launcher`-Eintrag. Das ist eine
+Entscheidung des Administrators, **nicht** deine: frage nach (Abschnitt 1).
+
+**Prüfe zusätzlich mit dem Skript (5.5):**
+
+```bash
+python3 scripts/check_launcher.py "<Instanz>" --allowlist secure-client/allowlist.json
+```
+
+Nach Schritt 4 muss dort **`GESPERRT`** stehen und **`Fehler: 0`** gelten.
 
 ---
 
@@ -587,8 +755,21 @@ die Mod fehlt ohne erkennbare Ursache.
    und würde der `.noriskpack` des Launchers nur schaden. Du vergleichst den Inhalt von
    `overrides/mods/…` mit den Mods in `<Instanz>/mods/` und mit den SHA-256 in der Allowlist.
    Stimmt etwas nicht, **meldest du es** — du baust die `.noriskpack` nicht nach.
-6. **Prüfen:** `python3 scripts/check_prompt.py secure-client --strict` → `Fehler: 0`.
-7. **Bericht** (Abschnitt 7).
+6. **Gegen den Launcher prüfen (5.5):**
+   ```bash
+   python3 scripts/check_launcher.py "<Instanz>" \
+       --allowlist secure-client/allowlist.json \
+       --loader-mods "<Pfad aus fabric.modsFolder>"
+   ```
+   Muss `Fehler: 0` enden. Findet das Skript eine Mod, die läuft, aber nicht in der
+   Allowlist steht, ist die Allowlist **unvollständig** — dann kommt die Mod hinein (oder
+   sie wird gemeldet, mit Beleg).
+7. **Den Mod-Installer prüfen (5.6)** — in fünf Schritten, mit Belegen. Das ist der
+   wichtigste Einzelpunkt: eine selbst hinzugefügte Mod muss **gesperrt** werden
+   (`.jar.disabled`), **nicht gelöscht**, und beim nächsten Start **nicht mehr geladen**
+   werden.
+8. **Prüfen:** `python3 scripts/check_prompt.py secure-client --strict` → `Fehler: 0`.
+9. **Bericht** (Abschnitt 7).
 
 ---
 
@@ -655,7 +836,7 @@ die Mod fehlt ohne erkennbare Ursache.
 |---|---|
 | Wer prüft einen Cheat-Client? | **Nur** der SCA. Der Launcher prüft die losen JARs in `<Instanz>/mods` **nicht**. |
 | Wo holt der Launcher die Mods her? | Aus seinem **Mod-Cache**, per `fabric.addMods=@<Meta-Datei>`. |
-| Welchen Ordner liest der Loader? | `-Dfabric.modsFolder=<Instanz>/profiles/<Profil>/mods/nrc-<Version>-fabric` — **plus** die losen JARs aus `<Instanz>/mods` über `fabric.addMods`. |
+| Welchen Ordner liest der Loader? | `-Dfabric.modsFolder=<Instanz>/mods/nrc-<Version>-fabric` (bei gemeinsam genutzten Profilen mit einem Kürzel) — **plus** die losen JARs aus `<Instanz>/mods` über `fabric.addMods`. |
 | Wie viele Mods hat das offizielle Produktionspack (Fabric 26.3)? | **23** — in allen fünf Packs (`norisk-prod`, `-stable`, `-nexus`, `-development`, `-bughunter`) dieselben. |
 | Welche Mods stehen **nicht** in der Allowlist? | `entityculling` und `moreculling` (am 2026-12-14 aus dem Produktionspack genommen) sowie `nrc-mixin-bootstrap` und `optifine` (nur Forge 1.7–1.12). |
 | Was ist `nrc-mini` / `nrc-standalone`? | Die beiden eigenen offiziellen Packs `noriskclient-mini` / `noriskclient-standalone` — je **eine** Mod. Zusammen mit den 23 aus dem Produktionspack sind das die **25** offiziellen Einträge. |

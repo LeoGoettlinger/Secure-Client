@@ -365,6 +365,31 @@ class ArtefactCheckerTest {
 		assertTrue(missing.isEmpty(), "A mod of the official pack is not reported");
 	}
 
+	/**
+	 * A mod of the launcher whose id differs only in the separators is not reported as
+	 * missing.
+	 *
+	 * <p>The official pack names a mod by the slug of its project ("wavey-capes"), the mod
+	 * itself announces another id in its fabric.mod.json ("waveycapes"). The file is there
+	 * and it is allowed - reporting it as missing would be wrong.</p>
+	 */
+	@Test
+	void anInstalledModWithOtherSeparatorsIsNotReported() throws IOException {
+		Path directory = Files.createTempDirectory("secure-client");
+		Path file = directory.resolve("wavey-capes-HzJI5xeL.jar");
+		Files.write(file, "mod".getBytes(StandardCharsets.UTF_8));
+
+		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("WaveyCapes", "waveycapes", null,
+				"6d2a6421c05848d27b69edff3223d86df2e41d474fecb6510567c85eb906558a", "1.0.0", null,
+				"wavey-capes-HzJI5xeL.jar", null, "launcher");
+
+		List<ScConfig.AllowedEntry> missing = ArtefactChecker.missingLauncherFiles(List.of(entry),
+				List.of(artefact(InstalledArtefacts.Kind.MOD, "Wavey Capes", "wavey-capes", file)));
+
+		assertTrue(missing.isEmpty(),
+				"eine installierte Mod mit anderen Trennzeichen wird nicht als fehlend gemeldet");
+	}
+
 	/** A mod of the mod pack is installed by the client - a missing one is no problem. */
 	@Test
 	void aMissingModOfTheModPackIsNotReported() {
@@ -376,5 +401,33 @@ class ArtefactCheckerTest {
 				List.of());
 
 		assertTrue(missing.isEmpty(), "A mod of the mod pack is not reported");
+	}
+
+	/**
+	 * A blocked mod of the player is not loaded by the launcher of 26.3 any more.
+	 *
+	 * <p>The official launcher takes the mods it loads from the mods folder of the instance
+	 * and passes them to the loader with {@code fabric.addMods}. It only takes files whose
+	 * name ends in {@code .jar} - a file that was renamed to {@code <name>.disabled} is
+	 * therefore left out. That is the same convention the launcher itself uses to park a mod
+	 * that the player does not want, so a blocked mod disappears from the game without the
+	 * client having to delete anything.</p>
+	 */
+	@Test
+	void aBlockedModOfThePlayerIsNotLoadedByTheLauncherAnymore() throws IOException {
+		Path directory = Files.createTempDirectory("secure-client");
+		Path file = directory.resolve("hack-client.jar");
+		Files.write(file, "hack".getBytes(StandardCharsets.UTF_8));
+
+		ArtefactChecker.Blocking blocking = ArtefactChecker.blockViolations(
+				List.of(violation(InstalledArtefacts.Kind.MOD, "Hack Client", "hackclient", file,
+						ArtefactOwner.PLAYER, ArtefactAction.BLOCK)),
+				List.of(artefact(InstalledArtefacts.Kind.MOD, "Hack Client", "hackclient", file)));
+
+		Path blocked = directory.resolve("hack-client.jar.disabled");
+
+		assertTrue(Files.exists(blocked), "Die Mod wurde nicht umbenannt");
+		assertFalse(blocked.getFileName().toString().toLowerCase(java.util.Locale.ROOT)
+				.endsWith(".jar"), "Der Launcher laedt nur Dateien, die auf .jar enden");
 	}
 }

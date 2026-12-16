@@ -4,6 +4,104 @@ Die Aenderungen an der Mod. Der Stand des ModPack-Repos steht in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack); die vollstaendige
 Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
+## v1.1.7
+
+Dieses Release schliesst den Vergleich mit dem offiziellen NoRisk-Launcher ab und
+korrigiert eine Meldung des Servers, die dem Spieler etwas Falsches sagte.
+
+Die Mod wird weiterhin gegen **Minecraft 26.3** mit Fabric geprueft.
+
+### Neu
+
+* **Das Admin-Menue hat die Seite "Modpack".** Sie vergleicht die Mods, die gerade
+  geladen sind, mit der Allowlist des ModPacks und sagt, ob sie zusammenpassen. Zu
+  jeder Mod steht, ob sie erlaubt ist, ob ihr SHA-256 abweicht und ob ihre Version
+  abweicht. Die Mods des Launchers werden mit verglichen - der Client sperrt sie nie,
+  aber der Administrator soll sehen, wenn seine Allowlist eine Mod des offiziellen
+  Packs nicht nennt. Die Eintraege der Allowlist, die nicht geladen sind, werden
+  ebenfalls genannt: `nrc-mini` und `nrc-standalone` sind Alternativen zum
+  Produktionspack und werden bei `norisk-prod` nie geladen.
+* **Ein Knopf erzeugt die Allowlist aus dem laufenden Spiel.** "Allowlist erzeugen"
+  schreibt die Eintraege der geladenen Mods als JSON nach
+  `<gameDir>/secure-client-additions/allowlist-entwurf.json` und legt sie in die
+  Zwischenablage. Der Administrator kopiert sie in die `mods`-Liste der
+  `allowlist.json` des ModPack-Repos. Unter dem Entwurf stehen die **Hinweise** zu den
+  neuen Eintraegen und die Mods, die **nicht eingetragen** wurden.
+  * Der Entwurf ist die Allowlist, wie sie ist, **plus** die Mods, die gerade laufen und
+    die Allowlist noch nicht nennt. Die Eintraege, die nicht geladen sind, bleiben
+    stehen: `nrc-mini` und `nrc-standalone` sind Alternativen zum Produktionspack und
+    werden bei `norisk-prod` nie geladen.
+  * Eine Mod, die schon in der Allowlist steht, **behaelt ihren Eintrag**. Ihr SHA-256
+    ist der Beweis, dass die Datei nicht ausgetauscht wurde - ein neuer Eintrag, der aus
+    einem laufenden Spiel gebaut wird, wuerde eine ausgetauschte Datei als "richtig"
+    aufnehmen.
+  * Eine Mod des **offiziellen Packs** bekommt **weder SHA-256 noch Version**: der
+    offizielle Launcher liefert die Mods des offiziellen Packs in einer anderen Baustufe
+    fuer jeden Spieler. Ihre Adresse muss aus dem offiziellen Pack uebernommen werden.
+    **Offiziell ist eine Mod nur, wenn die Allowlist sie als Launcher-Mod nennt**
+    (`owner: "launcher"`) - der offizielle Launcher laedt die Mods des offiziellen Packs
+    in seinen Mod-Cache und die Mods, die der Spieler mit dem eingebauten
+    Mod-Downloader installiert, in denselben Cache.
+  * Eine **eigene Mod des Administrators** - eine aus `overrides/mods/` seiner
+    `.noriskpack` - wird festgenagelt: sie bekommt ihren SHA-256 und ihre Version aus
+    dem JAR und nennt den **Launcher** als Besitzer (`owner: "launcher"`). Der Client
+    darf sie nicht selbst installieren - sonst laeuft die Mod zweimal im Spiel und das
+    Spiel startet nicht. Sie nennt deshalb **kein** `file`: ihre JAR gehoert in die
+    `.noriskpack`, nicht ins ModPack-Repository.
+  * Eine Mod, die der **Launcher nur geholt** hat - eine aus dem Mod-Installer oder aus
+    dem Mod-Cache des Launchers, die die Allowlist nicht nennt - wird **nicht
+    eingetragen**. Die Allowlist ist die Erlaubnisliste des ModPacks: ein Eintrag
+    wuerde die Mod allen Spielern erlauben. Sie bleibt eine Mod des **Spielers** und
+    damit eine Meldung. Der Entwurf nennt sie unter "Nicht eingetragen", damit der
+    Administrator sie sieht.
+  * Der Marker `versionFromJar` wird unveraendert uebernommen - der Entwurf aendert
+    keinen Eintrag der Allowlist hinter dem Ruecken des Administrators.
+
+### Behoben
+
+* **Der Server hat dem Spieler gesagt, dass eine Mod gesperrt wurde, die nur gemeldet
+  wurde.** Eine Mod, die der Spieler ueber den Mod-Installer des Launchers holt, liegt
+  im Mod-Cache des Launchers. Der Client kann sie nicht umbenennen - der Launcher
+  laedt sie beim naechsten Start wieder herunter - er meldet sie also nur. Der Server
+  warf den Spieler hinaus und schrieb: "Sie wurde gesperrt und das Spiel startet neu".
+  Das war falsch: es war nichts gesperrt. Der Spieler verband sich wieder, bekam
+  dieselbe Meldung und wiederholte das ohne Ende.
+  * Der Server liest jetzt die **findings** des Reports. Sie sagen, was der Client mit
+    der Datei gemacht hat: `BLOCK` heisst umbenannt, `REPORT` heisst nur gemeldet.
+  * Die Meldung nennt nur noch das, was wirklich geschehen ist. Im Fall der gemeldeten
+    Mod weist sie darauf hin, sie ueber den Mod-Installer des Launchers zu entfernen.
+* **Eine Mod, die der Spieler ueber den eingebauten Mod-Downloader des offiziellen
+  Launchers installiert hat, wurde nicht geprueft.** Der offizielle Launcher laedt die
+  Mods des offiziellen Packs in seinen Mod-Cache und uebergibt sie dem Loader mit
+  `fabric.addMods`. Die Mods, die der Spieler selbst installiert, landen in **denselben**
+  Cache und in **dieselbe** Listendatei. Der Pfad allein kann die beiden nicht
+  unterscheiden - der Client hat eine solche Mod deshalb als "gehoert dem Launcher"
+  behandelt: sie wurde weder gesperrt noch gemeldet und stand nie im Report an den
+  Server. Sie lief dabei vollstaendig - Mixins und Client-Entrypoints sind gesetzt,
+  bevor der Client seine erste Pruefung macht.
+  * Jetzt entscheidet **die Allowlist**, nicht der Pfad: eine Mod, die die Allowlist
+    nicht nennt, gehoert dem Spieler. Sie wird gemeldet, und der Server entfernt den
+    Spieler (wie bei jeder anderen nicht erlaubten Mod des Spielers).
+  * **Die Datei selbst wird nie umbenannt.** Der Launcher schreibt seine Listendatei bei
+    jedem Start neu und laedt die Datei bei Bedarf erneut herunter - ein umbenanntes
+    JAR im Cache waere beim naechsten Start wieder da. Solche Mods werden deshalb nur
+    gemeldet.
+  * Die Mods des **offiziellen Packs** sind nicht betroffen: sie stehen mit
+    `owner: "launcher"` in der Allowlist und bleiben unangetastet.
+* **Der Entwurf der Allowlist hat eine eigene Mod als "Mod des Launchers" geschrieben.**
+  Sie stand damit mit `owner: "launcher"` in der Allowlist - und wurde dort nie
+  gesperrt, nie geprueft und nie nachgeladen. Sie stand damit aber auch ohne ihre
+  Adresse da, obwohl sie eine eigene Mod des Administrators ist.
+  * Jetzt bekommt sie ihren SHA-256 und ihre Version aus dem JAR und nennt den
+    **Launcher** als Besitzer (`owner: "launcher"`) - der Launcher liefert sie aus der
+    `.noriskpack`, der Client darf sie nicht selbst installieren. Sie nennt kein `file`:
+    ihre JAR gehoert in die `.noriskpack`, nicht ins ModPack-Repository. Das ist genau
+    der Eintrag, den `scripts/generate_allowlist.py` schreibt.
+  * Und eine Mod, die der Launcher **nur geholt** hat, wird gar nicht mehr eingetragen.
+    Vorher stand sie mit `owner: "modpack"` und einem Pfad im ModPack-Repository in der
+    Allowlist - der Client haette sie selbst installiert, also waere sie zweimal im
+    Spiel gelaufen und das Spiel haette nicht gestartet. Jetzt bleibt sie eine Meldung.
+
 ## v1.1.6
 
 Dieses Release bringt den Besitz einer Datei in die Allowlist und einen Weg, auf dem

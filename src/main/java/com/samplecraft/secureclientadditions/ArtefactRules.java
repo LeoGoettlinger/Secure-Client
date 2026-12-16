@@ -144,6 +144,13 @@ public final class ArtefactRules {
 	 * The file name is also compared without its extension and without its version suffix,
 	 * because a file can be called {@code sodium-0.6.0.jar}.</p>
 	 *
+	 * <p>The comparison also ignores the difference between a dash, an underscore and a
+	 * space. The official pack names a mod by the slug of its project
+	 * ({@code wavey-capes}), while the mod itself announces another id in its
+	 * {@code fabric.mod.json} ({@code waveycapes} or {@code wavey_capes}). Without this
+	 * rule such a mod would look like an unknown mod and the player would be reported
+	 * for a mod of the official pack.</p>
+	 *
 	 * @param allowList the entries of the allow list
 	 * @param id the id of the mod
 	 * @param name the display name of the mod
@@ -176,9 +183,43 @@ public final class ArtefactRules {
 					|| entry.matchesName(stripVersion(stripFileName(fileName))))) {
 				return entry;
 			}
+
+			// The pack names a mod by the slug of its project, the mod itself announces
+			// another id. The difference between a dash, an underscore and a space is
+			// not a difference.
+			if (matchesLoosely(entry, name) || matchesLoosely(entry, id)
+					|| matchesLoosely(entry, fileName)
+					|| matchesLoosely(entry, stripFileName(fileName))
+					|| matchesLoosely(entry, stripVersion(stripFileName(fileName)))) {
+				return entry;
+			}
 		}
 
 		return null;
+	}
+
+	/**
+	 * Whether the entry belongs to a name, ignoring the difference between a dash, an
+	 * underscore and a space.
+	 *
+	 * @param entry the entry of the allow list
+	 * @param other the name that is compared
+	 * @return whether both names mean the same mod
+	 */
+	public static boolean matchesLoosely(ScConfig.AllowedEntry entry, String other) {
+		if (entry == null || other == null || other.isBlank()) {
+			return false;
+		}
+
+		String wanted = ScConfig.normalize(other);
+
+		if (wanted.isEmpty()) {
+			return false;
+		}
+
+		return wanted.equals(ScConfig.normalize(entry.name()))
+				|| wanted.equals(ScConfig.normalize(entry.id()))
+				|| wanted.equals(ScConfig.normalize(entry.modId()));
 	}
 
 	/**
@@ -335,14 +376,70 @@ public final class ArtefactRules {
 	}
 
 	/**
+	 * What follows from a verdict for a file that is named in the allow list.
+	 *
+	 * <p>Three rules decide what happens with a file:</p>
+	 *
+	 * <ul>
+	 *   <li><strong>A file of the launcher is never touched.</strong> The launcher is in
+	 *       charge of it and may update it whenever it wants. A file that was replaced in
+	 *       the meantime is only reported.</li>
+	 *   <li><strong>A file in a place that the launcher manages is only reported.</strong>
+	 *       The official launcher writes its list file at every start and names the file
+	 *       of its mod cache in it. A file that the client renamed there would be
+	 *       downloaded again by the launcher, and the list file would name a file that is
+	 *       not there any more. A mod that the player installed over the launcher is
+	 *       therefore reported - to the log, to the player and to the server - but the
+	 *       file itself stays where it is.</li>
+	 *   <li><strong>Everything else follows from the owner.</strong> A file of the player
+	 *       is blocked by renaming it, a file of the mod pack is downloaded again.</li>
+	 * </ul>
+	 *
+	 * @param entry the entry of the allow list, or {@code null} if the file is not named
+	 * @param verdict what the check found
+	 * @param owner who owns the file
+	 * @param managedByTheLauncher whether the launcher manages the place the file lies in
+	 * @return what the mod does with the file
+	 */
+	public static ArtefactAction actionFor(ScConfig.AllowedEntry entry, Verdict verdict,
+			ArtefactOwner owner, boolean managedByTheLauncher) {
+		if (entry != null && entry.isLauncherOwned()) {
+			if (verdict == Verdict.HASH_MISMATCH || verdict == Verdict.VERSION_MISMATCH) {
+				return ArtefactAction.REPORT;
+			}
+
+			return ArtefactAction.NONE;
+		}
+
+		if (managedByTheLauncher && verdict != Verdict.ALLOWED) {
+			// The file belongs to the player, but it lies in a place that the launcher
+			// manages. The client must not touch it - the launcher would only download
+			// it again. The finding is reported, and the server acts on it.
+			return ArtefactAction.REPORT;
+		}
+
+		return actionFor(verdict, owner);
+	}
+
+	/**
 	 * Who owns an installed file.
 	 *
 	 * <p>The allow list knows best: an entry that names the launcher says that the launcher
 	 * is in charge of the file, an entry of the player says that the player is in charge of
-	 * it, and an entry of the mod pack says that the mod may manage the file. Only a file
-	 * that is not named at all is classified by its path - a file of the launcher that the
-	 * allow list does not know yet is still a file of the launcher and must not be
-	 * blocked.</p>
+	 * it, and an entry of the mod pack says that the mod may manage the file.</p>
+	 *
+	 * <p><strong>A file that the allow list does not name at all belongs to the player.</strong>
+	 * That is the important case: the official launcher downloads the mods of the official
+	 * pack into its own mod cache and hands them to the loader with a list file - but it
+	 * downloads the mods that the <em>player</em> installs with the built-in mod downloader
+	 * into the very same cache and into the very same list file. The path alone cannot tell
+	 * the two apart. Only the allow list can: a mod that it names with the owner
+	 * {@code launcher} is an official mod, everything else is a mod that the player wanted
+	 * to have - the launcher was only the one who fetched it.</p>
+	 *
+	 * <p>Before this rule existed, a mod that the player installed over the launcher was
+	 * silently accepted: it was never checked, never reported and never named in the report
+	 * to the server. It was in the game from the first tick on.</p>
 	 *
 	 * @param entry the entry of the allow list, or {@code null} if the file is not named
 	 * @param pathOwner the owner that the path of the file says
@@ -366,6 +463,12 @@ public final class ArtefactRules {
 			}
 
 			return ArtefactOwner.SECURE_CLIENT;
+		}
+
+		// The allow list does not name the file. A file of the launcher is then a mod
+		// that the player had installed - the launcher only fetched it.
+		if (pathOwner == ArtefactOwner.LAUNCHER) {
+			return ArtefactOwner.PLAYER;
 		}
 
 		return pathOwner == null ? ArtefactOwner.INSTALLATION : pathOwner;

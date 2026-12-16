@@ -115,11 +115,13 @@ Vermerk für jede gesetzte Version.
 
    Das offizielle NoRisk-Pack nennt nur **Adressen**, keine Dateien. Der offizielle
    Launcher lädt die Mods aus den offiziellen NoRisk-Repositories in einen Cache
-   (`<Launcher-Daten>/mod_cache/`) und kopiert sie von dort in die Instanz. Das Secure
-   Client Additions macht es genauso: die Allowlist trägt die Adresse (`url`), der Client
-   lädt die Mod beim ersten Start in seinen eigenen Cache
-   (`<Spielverzeichnis>/secure-client-additions/cache/mod_cache/`) und legt sie dann in den
-   `mods`-Ordner. Das ModPack-Repo bleibt dadurch klein und die Mods sind immer aktuell.
+   (`<Launcher-Daten>/mod_cache/`) und gibt sie von dort an den Loader.
+
+   Das Secure Client Additions installiert sie **nicht** - sie gehören dem Launcher
+   (`owner: "launcher"`). Zwei Kopien derselben Mod lassen das Spiel nicht starten, und der
+   Launcher darf seine Dateien jederzeit aktualisieren. Der Client **prüft** sie nur: nach
+   dem Namen, und nach `version` und `sha256`, wenn der Eintrag sie nennt. Das ModPack-Repo
+   bleibt dadurch klein und die Mods sind immer die des offiziellen Packs.
 
    Nur eine installierte Instanz liefert Dateien, die es nirgends sonst gibt (Resource Packs
    und Shader). Nur in diesem Fall kopiert das Skript sie nach `secure-client/files/`.

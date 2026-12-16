@@ -251,8 +251,11 @@ public final class InstalledArtefacts {
 		Path game = gameDirectory();
 		Path cache = game.resolve("secure-client-additions").resolve("cache").resolve("mod_cache");
 
+		// The official launcher hands the mods of a pack to the Fabric loader with
+		// "fabric.addMods" and to the Forge and NeoForge loader with "nrc.addMods". Both are
+		// read: on Fabric only the first one is set, and on Forge only the second one.
 		List<Path> launcherFiles = ArtefactOwnership.launcherFiles(
-				System.getProperty("fabric.addMods"), game);
+				System.getProperty("fabric.addMods"), System.getProperty("nrc.addMods"), game);
 
 		return new ArtefactOwnership(game, modsDirectory(), game.resolve("mods"), cache, launcherFiles);
 	}
@@ -343,6 +346,7 @@ public final class InstalledArtefacts {
 	 */
 	public static Path modsDirectory() {
 		Path folder = ModsFolder.resolve(System.getProperty(ModsFolder.PROPERTY),
+				System.getProperty(ModsFolder.PROPERTY_FORGE),
 				FabricLoader.getInstance().getGameDir());
 
 		if (!reported && folder != null) {
@@ -408,8 +412,17 @@ public final class InstalledArtefacts {
 
 		String addMods = System.getProperty("fabric.addMods");
 
-		if (addMods != null && !addMods.isBlank()) {
-			for (String entry : addMods.split(java.util.regex.Pattern.quote(java.io.File.pathSeparator))) {
+		// The official launcher hands the mods of a pack to the Forge and NeoForge loader
+		// with "nrc.addMods" and to the Fabric loader with "fabric.addMods". Both are
+		// read: on Fabric only the first one is set, and on Forge only the second one.
+		String forgeAddMods = System.getProperty("nrc.addMods");
+
+		for (String property : new String[] {addMods, forgeAddMods}) {
+			if (property == null || property.isBlank()) {
+				continue;
+			}
+
+			for (String entry : property.split(java.util.regex.Pattern.quote(java.io.File.pathSeparator))) {
 				if (entry.isBlank()) {
 					continue;
 				}
@@ -485,11 +498,12 @@ public final class InstalledArtefacts {
 	 * Whether the loader takes its mods from that file.
 	 *
 	 * <p>That is the case for the files in the mods folder and for the files that the
-	 * loader was told to load with the system property {@code fabric.addMods}. The
-	 * official NoRisk launcher uses that property: it keeps the mods of a profile in
-	 * its own mod cache and hands them to the loader with a list file, and it puts the
-	 * mods of a mod pack into the mods folder of the instance. A mod that was loaded
-	 * that way is in the game, although it does not lie in the folder of the mods.</p>
+	 * loader was told to load with the system property {@code fabric.addMods} or
+	 * {@code nrc.addMods}. The official NoRisk launcher uses those properties: it keeps
+	 * the mods of a profile in its own mod cache and hands them to the loader with a list
+	 * file, and it puts the mods of a mod pack into the mods folder of the instance. A mod
+	 * that was loaded that way is in the game, although it does not lie in the folder of
+	 * the mods.</p>
 	 *
 	 * @param file the file in question
 	 * @return whether the loader takes a mod from that file

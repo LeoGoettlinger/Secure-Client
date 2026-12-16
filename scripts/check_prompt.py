@@ -82,6 +82,41 @@ def check(condition: bool, message: str) -> None:
         errors.append(message)
 
 
+def hashes_beim_eintrag(inhalt: str, eintrags_id: str) -> tuple[list[str], list[str]]:
+    """Die SHA-256-Werte, die der Patch bei einem Eintrag der Allowlist aendert.
+
+    Der Patch ist ein Unified Diff: eine Zeile mit ``+`` ist neu, eine mit ``-`` ist
+    weg. Gesucht sind die Hashes, die zu dem Eintrag mit der given ID gehoeren. In
+    der JSON-Datei steht der Hash ein paar Zeilen neben der ID - deshalb wird das
+    Fenster klein gehalten, damit der Hash des naechsten Eintrags nicht mitgefasst
+    wird.
+
+    :param inhalt: der Text des Patches
+    :param eintrags_id: die ID des Eintrags
+    :return: die neuen Hashes und die entfernten Hashes
+    """
+    hinzugefuegt: list[str] = []
+    entfernt: list[str] = []
+    zeilen = inhalt.splitlines()
+
+    for i, zeile in enumerate(zeilen):
+        if f'"{eintrags_id}"' not in zeile:
+            continue
+
+        for nachbar in zeilen[i:i + 6]:
+            wert = re.search(r'"sha256":\s*"([0-9a-f]{64})"', nachbar)
+
+            if wert is None:
+                continue
+
+            if nachbar.startswith("+"):
+                hinzugefuegt.append(wert.group(1))
+            elif nachbar.startswith("-"):
+                entfernt.append(wert.group(1))
+
+    return hinzugefuegt, entfernt
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -186,6 +221,10 @@ def main() -> int:
     # ModPack auf den Stand der Allowlist. Traegt er einen anderen Hash als die
     # Allowlist, traegt der naechste Agent den falschen Hash ein - und der
     # Client verwirft die Datei, weil der Hash nicht passt.
+    #
+    # Der Hash muss aber nicht im Patch stehen: wenn der Patch den Eintrag der Mod
+    # selbst gar nicht anfasst, steht der richtige Hash schon in der Basis. Der
+    # Patch darf ihn aber weder entfernen noch durch einen anderen ersetzen.
     patch = ROOT / "docs" / "sc-modpack.patch"
 
     if patch.is_file():
@@ -195,13 +234,12 @@ def main() -> int:
 
         if eintrag is not None and eintrag.get("sha256"):
             hash_ = eintrag["sha256"]
-            hinzugefuegt = re.findall(r'^\+\s*"sha256":\s*"([0-9a-f]{64})"', inhalt, re.M)
-            entfernt = re.findall(r'^-\s*"sha256":\s*"([0-9a-f]{64})"', inhalt, re.M)
+            hinzugefuegt, entfernt = hashes_beim_eintrag(inhalt, "secureclientadditions")
 
-            check(hash_ in hinzugefuegt,
-                  f"der Patch traegt den Hash der Allowlist: {hash_}")
             check(hash_ not in entfernt,
                   "der Patch entfernt den Hash der Allowlist nicht")
+            check(not hinzugefuegt or set(hinzugefuegt) == {hash_},
+                  f"der Patch traegt den Hash der Allowlist: {hash_}")
 
     # 3. every forced config file and every file of the allowlist has to exist
     for forced in main_json.get("forcedConfigFiles", []):
@@ -407,15 +445,38 @@ def main() -> int:
 
     if pack_table and not test_repository:
         documented = set(re.findall(r"\| `([a-z0-9-]+)` \|", pack_table.group(1)))
-        allowed = {entry.get("id") for entry in allowlist.get("mods", [])}
+        erlaubt = {entry.get("id") for entry in allowlist.get("mods", [])}
 
         # Die Mod selbst darf in der Allowlist stehen - sie aktualisiert sich damit
         # selbst. Jede andere Mod muss in der Prompt.md dokumentiert sein.
-        allowed = allowed - {"secureclientadditions"}
+        erlaubt = erlaubt - {"secureclientadditions"}
 
-        check(documented == allowed,
-              "die Mods der Prompt.md stimmen mit der Allowlist ueberein: "
-              + str(sorted(documented ^ allowed)))
+        # Die eigenen Mods des Administrators stehen nicht in der Tabelle: sie
+        # kommen aus seiner Instanz und nicht aus dem offiziellen Pack. Der
+        # Checker erkennt sie daran, dass ihr SHA-256 aus einer JAR gelesen wurde
+        # und sie keine Adresse haben - eine Mod des offiziellen Packs hat immer
+        # eine Adresse, weil der Launcher sie ausliefert.
+        eigene = set()
+
+        for entry in allowlist.get("mods", []):
+            if entry.get("id") == "secureclientadditions":
+                continue
+
+            if entry.get("sha256") and not entry.get("url"):
+                eigene.add(entry.get("id"))
+
+        # Jede Mod der Tabelle muss in der Allowlist stehen - eine Tabelle mit
+        # einer Mod, die es nicht mehr gibt, arbeitet gegen eine falsche
+        # Beschreibung.
+        check(documented <= erlaubt,
+              "jede Mod der Tabelle steht in der Allowlist: "
+              + str(sorted(documented - erlaubt)))
+
+        # Und jede Mod der Allowlist, die nicht in der Tabelle steht, muss eine
+        # eigene Mod des Administrators sein.
+        check((erlaubt - documented) <= eigene,
+              "jede Mod der Allowlist ist entweder dokumentiert oder eine eigene "
+              "Mod des Administrators: " + str(sorted((erlaubt - documented) - eigene)))
 
     print()
     print("Fehler:", len(errors))

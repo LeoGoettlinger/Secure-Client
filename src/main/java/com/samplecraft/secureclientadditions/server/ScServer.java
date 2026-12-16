@@ -469,7 +469,7 @@ public final class ScServer {
 			state.reportStatus = "violation";
 		}
 
-		checkReportedMods(player, state, mods);
+		checkReportedMods(player, state, mods, findings(report));
 
 		// The number is spent: the client has to prove again that it is there now.
 		// The next challenge comes after the interval - not at once, or the client and
@@ -538,7 +538,7 @@ public final class ScServer {
 	 * @param mods the mods that are loaded
 	 */
 	private static void checkReportedMods(ServerPlayer player, PlayerState state,
-			List<ModReportPayload.ModInfo> mods) {
+			List<ModReportPayload.ModInfo> mods, List<ModReportPayload.Finding> findings) {
 		ScConfig.Data config = ScConfigService.get().config();
 
 		if (!config.allowlistLoaded()) {
@@ -568,10 +568,21 @@ public final class ScServer {
 					mod.name() == null || mod.name().isBlank() ? mod.id() : mod.name());
 
 			if (config.kickOnNotAllowedMod()) {
+				// Der Client hat die Datei nur umbenannt, wenn sie ihm gehoert. Eine
+				// Datei, die der Launcher verwaltet, hat er nur gemeldet - dort ist
+				// nichts gesperrt worden. Die Meldung muss die Wahrheit sagen,
+				// sonst verbindet sich der Spieler wieder und bekommt dieselbe
+				// Meldung noch einmal, ohne dass sich etwas geaendert hat.
+				boolean renamed = wasBlocked(findings, mod.id(), mod.name());
+
+				String hint = renamed
+						? "Sie wurde gesperrt und das Spiel startet neu - bitte verbinde dich danach erneut."
+						: "Sie konnte nicht gesperrt werden, weil der Launcher die Datei verwaltet. "
+								+ "Bitte entferne sie ueber den Mod-Installer des Launchers.";
+
 				player.connection.disconnect(Component.literal(
 						"Secure Client: Die Mod \"" + (mod.name() == null ? mod.id() : mod.name())
-								+ "\" ist auf diesem Server nicht erlaubt. Sie wurde gesperrt und das Spiel "
-								+ "startet neu - bitte verbinde dich danach erneut."));
+								+ "\" ist auf diesem Server nicht erlaubt. " + hint));
 
 				PLAYERS.remove(player.getUUID());
 			}
@@ -884,6 +895,88 @@ public final class ScServer {
 		}
 
 		return mods;
+	}
+
+	/**
+	 * The findings of the check, as the client reported them.
+	 *
+	 * <p>They say what the client did with every file: a file of the player that is not
+	 * allowed was renamed ({@code BLOCK}), a file that the launcher manages was only
+	 * reported ({@code REPORT}). The server needs that to tell the player the truth: a
+	 * file that was only reported was <em>not</em> blocked.</p>
+	 *
+	 * @param report the report of the client
+	 * @return the findings of the check
+	 */
+	private static List<ModReportPayload.Finding> findings(JsonObject report) {
+		List<ModReportPayload.Finding> findings = new java.util.ArrayList<>();
+		JsonElement element = report.get("findings");
+
+		if (element == null) {
+			return findings;
+		}
+
+		JsonArray array;
+
+		try {
+			array = element.getAsJsonArray();
+		} catch (Exception e) {
+			return findings;
+		}
+
+		if (array == null) {
+			return findings;
+		}
+
+		for (int i = 0; i < array.size(); i++) {
+			JsonElement entry = array.get(i);
+
+			if (!(entry instanceof JsonObject object)) {
+				continue;
+			}
+
+			findings.add(new ModReportPayload.Finding(string(object, "kind"), string(object, "id"),
+					string(object, "name"), string(object, "version"), string(object, "sha256"),
+					string(object, "owner"), string(object, "action"), string(object, "reason"),
+					string(object, "path")));
+		}
+
+		return findings;
+	}
+
+	/**
+	 * Whether the client has blocked the given mod.
+	 *
+	 * <p>A mod that the client only reported - because the launcher manages the place it
+	 * lies in - was <em>not</em> blocked. The server must not tell the player the
+	 * opposite: the file would still be there the next time the game starts, and the
+	 * player would not understand why the same message appears again.</p>
+	 *
+	 * @param findings the findings of the check
+	 * @param id the id of the mod
+	 * @param name the name of the mod
+	 * @return whether the file was renamed by the client
+	 */
+	private static boolean wasBlocked(List<ModReportPayload.Finding> findings, String id, String name) {
+		for (ModReportPayload.Finding finding : findings) {
+			if (finding == null) {
+				continue;
+			}
+
+			if (!"BLOCK".equalsIgnoreCase(finding.action())) {
+				continue;
+			}
+
+			if (id != null && id.equals(finding.id())) {
+				return true;
+			}
+
+			if (name != null && !name.isBlank() && name.equals(finding.name())) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	public static Optional<PlayerState> state(UUID uuid) {

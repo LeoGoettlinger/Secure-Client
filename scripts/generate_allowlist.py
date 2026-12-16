@@ -26,11 +26,15 @@ Anzeigenamen, die Version und den SHA-256 des JARs und schreibt die Allowlist
 ``secure-client/allowlist.json``.
 
 Beim offiziellen Pack steht in der Allowlist die **Adresse** der JAR, nicht die
-JAR selbst. Die Mods liegen also nicht als Dateien im Repo - der Client laedt
-sie bei Bedarf von den offiziellen NoRisk-Repositories, so wie der offizielle
-Launcher es mit seinem Mod-Cache macht. Nur bei einer installierten Instanz
-werden die JARs nach ``secure-client/files/mods`` kopiert und ueber ``file``
-eingetragen.
+JAR selbst. Die Mods liegen also nicht als Dateien im Repo - der offizielle
+Launcher liefert sie aus seinem Mod-Cache, und der Client installiert sie nicht:
+eine Datei mit ``owner: "launcher"`` laedt der Client nie, denn zwei Kopien
+derselben Mod lassen das Spiel nicht starten.
+
+Die JARs der eigenen Mods des Administrators gehoeren in die ``.noriskpack``,
+nicht in dieses Repo. Unter ``secure-client/files`` landen nur die Dateien, die
+es nirgends anders gibt: Resource Packs und Shader aus einer installierten
+Instanz.
 
 Damit ist der ModPack die einzige Quelle der Wahrheit: der Client laedt die
 erlaubten Dateien bei jedem Start neu herunter und prueft sie anhand der
@@ -131,6 +135,99 @@ SELE_IDS = {
     "nrc-standalone",
 }
 
+# Der Besitzer, den diese Eintraege bekommen. Die beiden Nightly-Packs liefert
+# der offizielle Launcher aus seinem Mod-Cache - sie gehoeren ihm. Die Mod
+# selbst gehoert dem ModPack: der Client laedt sie und aktualisiert sie.
+SELE_OWNER = {
+    "secureclientadditions": OWNER_MODPACK,
+    "nrc-mini": OWNER_LAUNCHER,
+    "nrc-standalone": OWNER_LAUNCHER,
+}
+
+
+def ist_offizieller_eintrag(eintrag: dict) -> bool:
+    """Ob der Eintrag zu einem Mod des offiziellen Packs gehoert.
+
+    Die Mods des offiziellen Packs nennen ihre **Adresse**: der offizielle
+    Launcher liefert sie von dort und legt sie in die Instanz. Sie gehoeren dem
+    Launcher, nicht dem ModPack - der Client darf sie nicht installieren, sonst
+    liegen zwei Kopien derselben Mod im Spiel und es startet nicht.
+
+    Die eigenen Mods des Administrators haben **keine** Adresse: sie kommen aus
+    der .noriskpack des Administrators und stehen mit dem SHA-256 und der
+    Version ihrer JAR festgenagelt in der Allowlist.
+
+    Der Unterschied entscheidet, welcher Eintrag beim Zusammenfuehren ueberlebt:
+    die Mods des offiziellen Packs bleiben, die eigenen Mods des Administrators
+    kommen aus der Instanz.
+
+    **Ein Eintrag ohne `owner`** kommt aus einer Allowlist, die es vor dem
+    Besitzer-Feld gab. Er wird an der **Adresse** erkannt: eine Datei mit
+    Adresse, aber ohne festgenagelten Hash, liefert der offizielle Launcher.
+    Ohne diese Regel wuerde ein Lauf gegen die Instanz alle Mods des
+    offiziellen Packs verlieren - und der Spieler waere nicht mehr spielbar.
+    """
+
+    besitzer = eintrag.get("owner")
+
+    if besitzer is not None and besitzer != OWNER_LAUNCHER:
+        return False
+
+    if besitzer == OWNER_LAUNCHER:
+        # Eine Adresse haben nur die Mods, die der offizielle Launcher liefert.
+        # Sie sind festgenagelt oder nicht - das aendert nichts daran, dass sie
+        # von ihm kommen und nicht aus der Instanz.
+        return bool(eintrag.get("url"))
+
+    # Kein Besitzer angegeben: die Adresse entscheidet. Eine festgenagelte Datei
+    # (mit Hash) gehoert dem ModPack - sie kommt aus der .noriskpack.
+    return bool(eintrag.get("url")) and not eintrag.get("sha256")
+
+
+def merge_instanz_mods(instanz_mods: list[dict], previous: list[dict],
+                      pack_mods: list[dict] | None = None) -> list[dict]:
+    """Fuehrt die Mods der Instanz mit den Mods des offiziellen Packs zusammen.
+
+    Die Mods des offiziellen Packs liegen nicht in der Instanz - der offizielle
+    Launcher haelt sie in seinem Mod-Cache. Ohne sie waere die Allowlist nach
+    einem Lauf gegen eine Instanz unvollstaendig: die Mods des Spielers waeren
+    nicht erlaubt und wuerden gesperrt.
+
+    Die Mods des offiziellen Packs kommen aus der bisherigen Allowlist - sie
+    stehen dort mit ihrer Adresse und ihrem Dateinamen. Fehlen sie dort (eine
+    neue Allowlist), kommen sie aus dem offiziellen Pack.
+
+    Eine Mod, die in beiden steht, gewinnt der Eintrag des offiziellen Packs:
+    die Mod des Launchers ist nicht festgenagelt, weil der Launcher sie in
+    einer anderen Baustufe ausliefert. Ein Eintrag aus der Instanz wuerde den
+    Hash der JAR des Administrators festnageln - das wuerde bei jedem Spieler
+    mit einer anderen Baustufe eine Meldung erzeugen.
+    """
+
+    offiziell = [dict(eintrag) for eintrag in previous if ist_offizieller_eintrag(eintrag)]
+
+    if not offiziell and pack_mods:
+        offiziell = [dict(eintrag) for eintrag in pack_mods]
+        print(f"  {len(offiziell)} Mods des offiziellen Packs aus dem Pack geholt",
+              file=sys.stderr)
+
+    # Der Besitzer wird festgeschrieben: der offizielle Launcher liefert diese
+    # Mods. Steht in der bisherigen Allowlist kein Besitzer, waere der Eintrag
+    # sonst dem ModPack zugeschrieben - und der Client wuerde die Datei selbst
+    # installieren wollen. Zwei Kopien derselben Mod verhindern den Start.
+    for eintrag in offiziell:
+        if eintrag.get("owner") != OWNER_LAUNCHER:
+            eintrag["owner"] = OWNER_LAUNCHER
+
+    ids = {eintrag.get("id") for eintrag in offiziell}
+    eigene = [eintrag for eintrag in instanz_mods if eintrag.get("id") not in ids]
+
+    for eintrag in eigene:
+        if eintrag.get("id") not in ids:
+            print(f"  eigene Mod: {eintrag.get('id')}", file=sys.stderr)
+
+    return offiziell + eigene
+
 
 def keep_extra_mods(mods: list[dict], previous: list[dict]) -> list[dict]:
     """Haelt die Mods, die nicht aus dem Pack stammen, in der Allowlist.
@@ -139,14 +236,17 @@ def keep_extra_mods(mods: list[dict], previous: list[dict]) -> list[dict]:
     selbst und fuer die Nightly-Packs entfernen: das offizielle Produktionspack
     kennt sie nicht. Die Eintraege kommen unveraendert aus der bisherigen
     Allowlist - insbesondere behalten sie ihre Adresse und ihren Hash.
+
+    Der **Besitzer** wird dabei festgeschrieben: die beiden Nightly-Packs
+    (`nrc-mini`, `nrc-standalone`) liefert der offizielle Launcher aus seinem
+    Mod-Cache, sie gehoeren also ihm. Die Mod selbst gehoert dem ModPack.
+    Ohne diese Angabe wuerde der Client die Dateien selbst installieren wollen -
+    und das Spiel startet mit zwei Kopien derselben Mod nicht.
     """
 
     bekannt = {item.get("id") for item in mods}
     extra = [dict(item) for item in previous
              if item.get("id") in SELE_IDS and item.get("id") not in bekannt]
-
-    if not extra:
-        return mods
 
     for item in extra:
         print(f"  uebernommen (nicht im Pack): {item.get('id')}", file=sys.stderr)
@@ -175,6 +275,15 @@ def keep_extra_mods(mods: list[dict], previous: list[dict]) -> list[dict]:
 
     ergebnis += [item for item in mods if item.get("id") not in gesetzt]
     ergebnis += [item for mid, item in offen.items() if mid not in gesetzt]
+
+    # Der Besitzer wird festgeschrieben - auch fuer die Eintraege, die schon
+    # dastanden. Eine Allowlist ohne Besitzerangabe ist aelter als das Feld
+    # und wuerde die Nightly-Mods sonst dem ModPack zuschreiben.
+    for item in ergebnis:
+        soll = SELE_OWNER.get(item.get("id"))
+
+        if soll and item.get("owner") != soll:
+            item["owner"] = soll
 
     return ergebnis
 
@@ -436,8 +545,14 @@ def entry_for(jar: Path, filename: str, fallback_id: str, url: str | None = None
 
     if url:
         entry["url"] = url
-    else:
+    elif owner != OWNER_LAUNCHER:
         entry["file"] = f"files/mods/{filename}"
+    else:
+        # Der Client installiert eine Datei des Launchers nicht. Ein Eintrag, der
+        # trotzdem eine Datei im ModPack nennt, waere ein Fehler - der Checker
+        # meldet ihn. Ohne Adresse bleibt der Eintrag unvollstaendig.
+        print(f"Warnung: {fallback_id} hat keine Adresse - der Eintrag bleibt "
+              f"unvollstaendig", file=sys.stderr)
 
     return entry
 
@@ -812,6 +927,22 @@ def main() -> int:
     pack_sources: dict[str, Path] = {}
     shader_sources: dict[str, Path] = {}
 
+    output = args.output
+    files_root = output / "files"
+
+    allowlist_path = output / "allowlist.json"
+
+    # Die bisherige Allowlist wird vor dem Scan gelesen: sie weiss, welche Mods
+    # des offiziellen Packs schon eingetragen sind. Ohne sie waere die Allowlist
+    # nach einem Lauf gegen eine Instanz unvollstaendig.
+    if allowlist_path.is_file():
+        with allowlist_path.open(encoding="utf-8") as handle:
+            allowlist = json.load(handle)
+    else:
+        allowlist = {}
+
+    previous_mods = allowlist.get("mods") or []
+
     if args.instance:
         instance = args.instance.expanduser()
         mods_folder = instance / "mods"
@@ -819,9 +950,9 @@ def main() -> int:
         shaders_folder = args.shaders or (instance / "shaderpacks")
 
         print(f"Mods aus {mods_folder}:")
-        mods = scan_mods(mods_folder)
+        instanz_mods = scan_mods(mods_folder)
 
-        for entry in mods:
+        for entry in instanz_mods:
             sources[entry["target"]] = mods_folder / entry["target"]
 
         print(f"Resource Packs aus {resource_packs_folder}:")
@@ -835,6 +966,27 @@ def main() -> int:
 
         for entry in shaders:
             shader_sources[entry["target"]] = shaders_folder / entry["target"]
+
+        # Die Mods des offiziellen Packs gehoeren dem Launcher und liegen nicht in
+        # der Instanz. Sie kommen aus der bisherigen Allowlist - oder, wenn die
+        # Allowlist noch keine kennt, aus dem offiziellen Pack.
+        pack_mods = None
+
+        if not any(ist_offizieller_eintrag(eintrag) for eintrag in previous_mods):
+            print("Die Allowlist kennt noch keine Mods des offiziellen Packs - "
+                  "sie werden aus dem Pack geholt:")
+
+            try:
+                pack_mods = [entry_without_jar(item) for item in resolve_pack(args)]
+            except SystemExit as error:
+                raise SystemExit(
+                    "Die Allowlist kennt noch keine Mods des offiziellen Packs und "
+                    "das offizielle Pack war nicht erreichbar. Ohne diese Mods waere "
+                    "die Allowlist unvollstaendig - die Mods des Spielers waeren dann "
+                    "nicht erlaubt. Bitte den Lauf mit Netz wiederholen: " + str(error)
+                ) from error
+
+        mods = merge_instanz_mods(instanz_mods, previous_mods, pack_mods)
     else:
         print(f"Mods aus dem offiziellen Pack '{args.pack}' "
               f"({args.minecraft}/{args.loader}):")
@@ -847,17 +999,6 @@ def main() -> int:
     if not mods:
         print("Keine Mods gefunden - es wird nichts geschrieben.")
         return 1
-
-    output = args.output
-    files_root = output / "files"
-
-    allowlist_path = output / "allowlist.json"
-
-    if allowlist_path.is_file():
-        with allowlist_path.open(encoding="utf-8") as handle:
-            allowlist = json.load(handle)
-    else:
-        allowlist = {}
 
     allowlist.setdefault("_comment", [
         "Allowlist des Secure Client Additions.",
@@ -917,9 +1058,9 @@ def main() -> int:
               "Die Allowlist enthaelt deshalb keine Hashes.")
 
     if args.instance and not args.no_copy:
-        # Nur bei einer installierten Instanz liegen die JARs im ModPack - die
-        # Allowlist verweist dann auf die Datei. Aus dem offiziellen Pack
-        # kommt stattdessen die Adresse der JAR, dort wird nichts abgelegt.
+        # Die JARs der Mods des Launchers werden nicht abgelegt - der Client
+        # installiert sie nicht. Abgelegt werden nur die Dateien, die es
+        # nirgends anders gibt: Resource Packs und Shader.
         copy_files(mods, sources, files_root, "mods")
         copy_files(resource_packs, pack_sources, files_root, "resourcepacks")
         copy_files(shaders, shader_sources, files_root, "shaderpacks")

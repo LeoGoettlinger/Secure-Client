@@ -23,11 +23,13 @@ import net.fabricmc.loader.api.FabricLoader;
  * one - by version. Artefacts that do not fit the allow list are reported as a violation.</p>
  *
  * <p>What happens with a violation depends on who owns the file - see
- * {@link ArtefactRules#actionFor(ArtefactRules.Verdict, ArtefactOwner)}:</p>
+ * {@link ArtefactRules}:</p>
  *
  * <ul>
  *   <li>a file of the launcher is never touched: the launcher is in charge of it and may
  *       update it at any time,</li>
+ *   <li>a file in a place that the launcher manages - its mod cache - is only reported:
+ *       the launcher would only download it again,</li>
  *   <li>a file of the player is blocked: it is renamed and is therefore not loaded the next
  *       time the game starts. It is never deleted,</li>
  *   <li>a file of the mod pack is downloaded again,</li>
@@ -196,7 +198,8 @@ public final class ArtefactChecker {
 			}
 
 			ArtefactOwner owner = ArtefactRules.ownerOf(entry, ownership.ownerOf(artefact.file()), false);
-			ArtefactAction action = actionFor(entry, verdict, owner);
+			ArtefactAction action = ArtefactRules.actionFor(entry, verdict, owner,
+					ownership.isManagedByTheLauncher(artefact.file()));
 
 			if (action == ArtefactAction.NONE) {
 				// The file belongs to the launcher of the player: the launcher is in
@@ -209,31 +212,6 @@ public final class ArtefactChecker {
 					artefact.version(), expectedHash(entry), artefact.sha256(), reasonOf(verdict),
 					artefact.file(), owner, action));
 		}
-	}
-
-	/**
-	 * What the mod does with a file that does not fit the allow list.
-	 *
-	 * <p>A file of the launcher is never touched. A file that was replaced in the meantime is
-	 * only reported - the launcher decides what happens with it, not the mod.</p>
-	 *
-	 * @param entry the entry of the allow list
-	 * @param verdict what the check found
-	 * @param owner who owns the file
-	 * @return what the mod does with the file
-	 */
-	private static ArtefactAction actionFor(ScConfig.AllowedEntry entry, ArtefactRules.Verdict verdict,
-			ArtefactOwner owner) {
-		if (entry != null && entry.isLauncherOwned()) {
-			if (verdict == ArtefactRules.Verdict.HASH_MISMATCH
-					|| verdict == ArtefactRules.Verdict.VERSION_MISMATCH) {
-				return ArtefactAction.REPORT;
-			}
-
-			return ArtefactAction.NONE;
-		}
-
-		return ArtefactRules.actionFor(verdict, owner);
 	}
 
 	/** The hash the allow list expects. */
@@ -319,7 +297,14 @@ public final class ArtefactChecker {
 
 			for (InstalledArtefacts.Artefact artefact : artefacts) {
 				if (entry.matchesName(artefact.id()) || entry.matchesName(artefact.name())
-						|| entry.matchesName(artefact.fileName())) {
+						|| entry.matchesName(artefact.fileName())
+						// Der Unterschied zwischen einem Bindestrich, einem Unterstrich
+						// und einem Leerzeichen ist keiner: das offizielle Paket nennt eine
+						// Mod nach dem Slug ihres Projekts, die Mod selbst kuendigt eine
+						// andere id an.
+						|| ArtefactRules.matchesLoosely(entry, artefact.id())
+						|| ArtefactRules.matchesLoosely(entry, artefact.name())
+						|| ArtefactRules.matchesLoosely(entry, artefact.fileName())) {
 					found = true;
 					break;
 				}
@@ -352,7 +337,11 @@ public final class ArtefactChecker {
 			verdict = applyAdminRules(verdict, artefact.id());
 
 			ArtefactOwner owner = ArtefactRules.ownerOf(entry, ownership.ownerOf(artefact.file()), false);
-			ArtefactAction action = actionFor(entry, verdict, owner);
+			// Resource packs, shaders and injections do not lie in the mod cache of the
+			// launcher - they are always in the game directory or outside of it. The
+			// rule that protects the files of the launcher therefore does not apply
+			// to them.
+			ArtefactAction action = ArtefactRules.actionFor(entry, verdict, owner, false);
 
 			if (action == ArtefactAction.NONE) {
 				allowed.add(artefact.name());

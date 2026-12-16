@@ -88,6 +88,45 @@ jobs:
             echo "Der Generator setzt den Besitzer, die Pins und die Leerlisten richtig."
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Test the launcher check
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 scripts/test_check_launcher.py 2>&1 | tee "$RUNNER_TEMP/launcher.log"
+
+          if ! grep -q "^Fehler: 0$" "$RUNNER_TEMP/launcher.log"; then
+            {
+              echo "### Launcher"
+              echo
+              echo '```'
+              cat "$RUNNER_TEMP/launcher.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            echo "::error title=Launcher::$(grep '^FEHL' "$RUNNER_TEMP/launcher.log" | tr '%' '%25' | tr '\n' '|')"
+            exit 1
+          fi
+
+          {
+            echo "### Launcher"
+            echo
+            echo "Die Mods des Launchers werden richtig dem Launcher oder dem Spieler zugeordnet."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Test the rules of the mod
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew test --stacktrace 2>&1 | tee "$RUNNER_TEMP/test.log"
+
+          {
+            echo "### Tests der Mod"
+            echo
+            echo '```'
+            grep -E "PASSED|FAILED|SKIPPED" "$RUNNER_TEMP/test.log" || tail -c 20000 "$RUNNER_TEMP/test.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Report build errors
         if: always()
         shell: bash

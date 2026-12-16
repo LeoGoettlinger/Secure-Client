@@ -5,10 +5,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.samplecraft.secureclientadditions.AllowlistWriter;
 import com.samplecraft.secureclientadditions.ArtefactAction;
 import com.samplecraft.secureclientadditions.ArtefactOwner;
 import com.samplecraft.secureclientadditions.ArtefactOwnership;
 import com.samplecraft.secureclientadditions.FileBlocking;
+import com.samplecraft.secureclientadditions.ModPackCompare;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.AdminSettings;
 import com.samplecraft.secureclientadditions.config.ScConfig;
@@ -116,10 +118,39 @@ public final class ScAdminData {
 
 		for (InstalledArtefacts.Artefact mod : this.mods) {
 			lines.add("- " + mod.name() + " (" + mod.id() + ") " + mod.version()
-					+ "  [" + ownerOf(mod) + "]");
+					+ "  [" + ownerOf(mod) + ", Allowlist: " + allowlistOwner(mod) + "]");
 		}
 
 		return lines;
+	}
+
+	/**
+	 * What the allow list says about a mod.
+	 *
+	 * <p>That is not the same as the place the file lies in: the official launcher puts the
+	 * mods of the official pack into its mod cache - and the mods that the player installs
+	 * with the built-in mod downloader into the very same cache. Only the allow list knows
+	 * which of the two a mod is.</p>
+	 *
+	 * @param artefact the mod in question
+	 * @return what the allow list says about the mod
+	 */
+	public String allowlistOwner(InstalledArtefacts.Artefact artefact) {
+		ScConfig.AllowedEntry entry = ArtefactChecker.findEntry(this.config.allowedMods(), artefact);
+
+		if (entry == null) {
+			return "nicht erlaubt";
+		}
+
+		if (entry.isLauncherOwned()) {
+			return "Launcher";
+		}
+
+		if (entry.isPlayerOwned()) {
+			return "Spieler";
+		}
+
+		return "ModPack";
 	}
 
 	/** The links of the page "Links". */
@@ -183,6 +214,117 @@ public final class ScAdminData {
 	/** The mods that are loaded. */
 	public List<InstalledArtefacts.Artefact> mods() {
 		return this.mods;
+	}
+
+	/**
+	 * The mods that are loaded, in the form the comparison needs.
+	 *
+	 * <p>Whether a mod is an official mod of the launcher is decided by the allow list and
+	 * not by the path of the file. The official launcher puts the mods of the official pack
+	 * into its own mod cache - and it puts the mods that the player installs with the
+	 * built-in mod downloader into the very same cache. Only the allow list knows which of
+	 * the two a mod is: an official mod is named there with the owner {@code launcher}.</p>
+	 *
+	 * <p>The owner of the path says something else: it says who delivers the file. A file
+	 * of the mod cache of the launcher comes from the launcher, a file in the mods folder
+	 * of the instance is the own mod of the administrator - the launcher delivers it out of
+	 * the {@code .noriskpack}. That is the difference that decides whether a mod gets an
+	 * entry in the allow list at all.</p>
+	 *
+	 * @return the loaded mods
+	 */
+	public List<ModPackCompare.LoadedMod> loadedMods() {
+		List<ModPackCompare.LoadedMod> mods = new ArrayList<>();
+
+		for (InstalledArtefacts.Artefact artefact : this.mods) {
+			ScConfig.AllowedEntry entry = ArtefactChecker.findEntry(this.config.allowedMods(), artefact);
+
+			mods.add(new ModPackCompare.LoadedMod(
+					artefact.id(),
+					artefact.name(),
+					artefact.version(),
+					artefact.sha256(),
+					artefact.fileName(),
+					entry != null && entry.isLauncherOwned(),
+					InstalledArtefacts.isPlayerModFile(artefact.file()),
+					this.ownership.ownerOf(artefact.file())));
+		}
+
+		return mods;
+	}
+
+	/**
+	 * The comparison of the loaded mods with the allow list of the mod pack.
+	 *
+	 * @return the comparison
+	 */
+	public ModPackCompare.Report modPackReport() {
+		return ModPackCompare.compare(loadedMods(), this.config.allowedMods(),
+				this.config.blockedKeywords());
+	}
+
+	/**
+	 * The allow list entries of the loaded mods, as the text of a JSON file.
+	 *
+	 * @return the text
+	 */
+	public String allowlistDraft() {
+		return AllowlistWriter.toJson(
+				AllowlistWriter.entries(loadedMods(), this.config.allowedMods()));
+	}
+
+	/**
+	 * The hints for the entries that the draft adds.
+	 *
+	 * <p>They say what the administrator still has to do: the address of a mod of the
+	 * official pack comes from the official pack, and the jar of an own mod of the
+	 * administrator belongs into the {@code .noriskpack} and not into the repository of
+	 * the mod pack.</p>
+	 *
+	 * @return the hints
+	 */
+	public List<String> allowlistDraftHints() {
+		List<String> hints = new ArrayList<>();
+
+		for (AllowlistWriter.Entry entry : AllowlistWriter.newEntries(loadedMods(),
+				this.config.allowedMods())) {
+			String hint = entry.hint();
+
+			if (hint.isEmpty()) {
+				continue;
+			}
+
+			hints.add(entry.name() + ": " + hint);
+		}
+
+		return hints;
+	}
+
+	/**
+	 * The loaded mods that the draft does not write into the allow list.
+	 *
+	 * <p>They come from the mod cache of the launcher and are not mods of the mod pack:
+	 * the launcher only fetched them. They stay outside of the allow list, so that they
+	 * remain a report and not a permission.</p>
+	 *
+	 * @return the mods that were not written down
+	 */
+	public List<AllowlistWriter.Skipped> allowlistDraftSkipped() {
+		return AllowlistWriter.skipped(loadedMods(), this.config.allowedMods());
+	}
+
+	/**
+	 * The file the draft of the allow list is written to.
+	 *
+	 * <p>The draft stands in the folder of the mod itself - it belongs to the game of the
+	 * player and to nothing else.</p>
+	 *
+	 * @return the path of the draft
+	 */
+	public static Path allowlistDraftFile() {
+		return InstalledArtefacts.gameDirectory()
+				.resolve("secure-client-additions")
+				.resolve("allowlist-entwurf.json");
 	}
 
 	/** The resource packs of the player. */
