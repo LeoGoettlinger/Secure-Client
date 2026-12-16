@@ -4,7 +4,12 @@ Die Aenderungen an der Mod. Der Stand des ModPack-Repos steht in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack); die vollstaendige
 Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
-## Unreleased
+## v1.1.7
+
+Dieses Release schliesst den Vergleich mit dem offiziellen NoRisk-Launcher ab und
+korrigiert eine Meldung des Servers, die dem Spieler etwas Falsches sagte.
+
+Die Mod wird weiterhin gegen **Minecraft 26.3** mit Fabric geprueft.
 
 ### Neu
 
@@ -54,6 +59,17 @@ Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
 ### Behoben
 
+* **Der Server hat dem Spieler gesagt, dass eine Mod gesperrt wurde, die nur gemeldet
+  wurde.** Eine Mod, die der Spieler ueber den Mod-Installer des Launchers holt, liegt
+  im Mod-Cache des Launchers. Der Client kann sie nicht umbenennen - der Launcher
+  laedt sie beim naechsten Start wieder herunter - er meldet sie also nur. Der Server
+  warf den Spieler hinaus und schrieb: "Sie wurde gesperrt und das Spiel startet neu".
+  Das war falsch: es war nichts gesperrt. Der Spieler verband sich wieder, bekam
+  dieselbe Meldung und wiederholte das ohne Ende.
+  * Der Server liest jetzt die **findings** des Reports. Sie sagen, was der Client mit
+    der Datei gemacht hat: `BLOCK` heisst umbenannt, `REPORT` heisst nur gemeldet.
+  * Die Meldung nennt nur noch das, was wirklich geschehen ist. Im Fall der gemeldeten
+    Mod weist sie darauf hin, sie ueber den Mod-Installer des Launchers zu entfernen.
 * **Eine Mod, die der Spieler ueber den eingebauten Mod-Downloader des offiziellen
   Launchers installiert hat, wurde nicht geprueft.** Der offizielle Launcher laedt die
   Mods des offiziellen Packs in seinen Mod-Cache und uebergibt sie dem Loader mit
