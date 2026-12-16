@@ -458,6 +458,57 @@ class ArtefactRulesTest {
 		assertFalse(ArtefactRules.isPlayerModFile(null, loader, game.resolve("mods")));
 	}
 
+	/**
+	 * A mod that the player installed with the mod downloader of the launcher belongs to
+	 * the player - even though it lies in the mod cache of the launcher.
+	 *
+	 * <p>The official launcher keeps the mods of the official pack in its mod cache - and
+	 * it keeps the mods that the player installs with the built-in mod downloader in the
+	 * very same cache. The allow list tells the two apart: a mod that it does not name is
+	 * a mod of the player. That is the only way a cheat client that was installed over the
+	 * launcher can be found at all - it would otherwise look like a mod of the official
+	 * pack and would never be reported.</p>
+	 */
+	@Test
+	void aModOfTheCacheOfTheLauncherThatIsNotNamedBelongsToThePlayer() {
+		// Der Pfad liegt im Mod-Cache des Launchers: der Besitzer nach dem Pfad
+		// ist der Launcher.
+		ArtefactOwner pathOwner = ArtefactOwner.LAUNCHER;
+
+		// Die Allowlist nennt die Mod nicht: sie ist eine Mod des Spielers.
+		ArtefactOwner owner = ArtefactRules.ownerOf(null, pathOwner, false);
+
+		assertEquals(ArtefactOwner.PLAYER, owner,
+				"eine Mod des Launchers, die die Allowlist nicht nennt, gehoert dem Spieler");
+
+		// Und deshalb wird sie gemeldet - der Server haelt den Spieler fest.
+		assertEquals(ArtefactAction.REPORT, ArtefactRules.actionFor(null,
+				ArtefactRules.Verdict.NOT_ALLOWED, owner, true),
+				"die Mod wird gemeldet, damit der Server den Spieler hinauswirft");
+	}
+
+	/**
+	 * A mod of the official pack stays with the launcher.
+	 *
+	 * <p>The allow list names it as a mod of the launcher - with the address of the
+	 * official pack. It is never checked, never blocked and never reported: the launcher
+	 * updates it itself.</p>
+	 */
+	@Test
+	void aModOfTheOfficialPackStaysWithTheLauncher() {
+		ScConfig.AllowedEntry official = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				"", "", null, "sodium-WpLMZKBh.jar",
+				"https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
+				ScConfig.OWNER_LAUNCHER);
+
+		ArtefactOwner owner = ArtefactRules.ownerOf(official, ArtefactOwner.LAUNCHER, false);
+
+		assertEquals(ArtefactOwner.LAUNCHER, owner);
+		assertEquals(ArtefactAction.NONE, ArtefactRules.actionFor(official,
+				ArtefactRules.Verdict.NOT_ALLOWED, owner, true),
+				"eine Mod des offiziellen Packs wird nie angefasst");
+	}
+
 	/** An allow list entry that only names a mod. */
 	private static ScConfig.AllowedEntry entry(String name) {
 		assertNotNull(name);
