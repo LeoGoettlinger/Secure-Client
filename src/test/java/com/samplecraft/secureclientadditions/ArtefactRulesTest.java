@@ -124,6 +124,84 @@ class ArtefactRulesTest {
 				"doomsday-client.jar"));
 	}
 
+	/**
+	 * The official pack delivers a different build of every mod for every Minecraft
+	 * version, and the file name of the Modrinth mods carries the id of the build
+	 * ("sodium-WpLMZKBh.jar" for 26.3 and "sodium-Q5eO2uNw.jar" for 26.4). The suffix does
+	 * not start with a digit, so it is not a version that could be cut off. The entry must
+	 * still be found, because the allow list names the mod and not its build.
+	 */
+	@Test
+	void anEntryIsFoundForTheBuildOfAnotherMinecraftVersion() {
+		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				null, null, null, "sodium-WpLMZKBh.jar",
+				"https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
+				"launcher");
+
+		// The build of 26.3 - the file name is the one of the allow list.
+		assertEquals(entry, ArtefactRules.findEntry(List.of(entry), "sodium", "Sodium",
+				"sodium-WpLMZKBh.jar"));
+
+		// The build of 26.4 - a different file name, the same mod.
+		assertEquals(entry, ArtefactRules.findEntry(List.of(entry), "sodium", "Sodium",
+				"sodium-Q5eO2uNw.jar"));
+
+		// The build of 26.4 of a mod with a longer name.
+		assertEquals(entry, ArtefactRules.findEntry(List.of(entry), "sodium", "Sodium",
+				"sodium-Q5eO2uNw.jar.disabled"));
+	}
+
+	/**
+	 * The four mods that the official pack only delivers for 26.3 are named in the allow
+	 * list as well. They must be found when a player uses another version - the allow list
+	 * may name more mods than the pack delivers, never fewer.
+	 */
+	@Test
+	void anEntryIsFoundEvenIfThePackDoesNotDeliverItForThisVersion() {
+		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("Wavey Capes", "waveycapes", null,
+				null, null, null, "waveycapes-HzJI5xeL.jar", null, "launcher");
+
+		assertEquals(entry, ArtefactRules.findEntry(List.of(entry), "waveycapes", "Wavey Capes",
+				"waveycapes-HzJI5xeL.jar"));
+	}
+
+	/**
+	 * The official pack names a mod by the slug of its project ("wavey-capes"), while the
+	 * mod itself announces another id in its fabric.mod.json. The difference between a dash,
+	 * an underscore and a space is not a difference - otherwise a mod of the official pack
+	 * would look like an unknown mod and the player would be reported for it.
+	 */
+	@Test
+	void anEntryIsFoundWhenOnlyTheSeparatorsDiffer() {
+		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("WaveyCapes", "waveycapes", null,
+				null, null, null, "wavey-capes-HzJI5xeL.jar", null, "launcher");
+
+		// The mod announces an id with a dash.
+		assertEquals(entry, ArtefactRules.findEntry(List.of(entry), "wavey-capes", "Wavey Capes",
+				"wavey-capes-HzJI5xeL.jar"));
+
+		// The mod announces an id with an underscore.
+		assertEquals(entry, ArtefactRules.findEntry(List.of(entry), "wavey_capes", "Wavey Capes",
+				"wavey_capes-HzJI5xeL.jar"));
+
+		// The mod announces an id with a space.
+		assertEquals(entry, ArtefactRules.findEntry(List.of(entry), "wavey capes", "Wavey Capes",
+				"wavey capes.jar"));
+	}
+
+	/**
+	 * The same rule for a mod whose id in the allow list is the slug of the project and
+	 * whose name in the jar is written with a space.
+	 */
+	@Test
+	void anEntryIsFoundWhenTheNameOfTheModCarriesASpace() {
+		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("Cloth Config API", "cloth-config",
+				null, null, null, null, "cloth-config-fg2uyxOW.jar", null, "launcher");
+
+		assertEquals(entry, ArtefactRules.findEntry(List.of(entry), "clothconfig", "Cloth Config API",
+				"cloth-config-fg2uyxOW.jar"));
+	}
+
 	@Test
 	void anEmptyAllowListHasNoEntry() {
 		assertNull(ArtefactRules.findEntry(List.of(), "sodium", "Sodium", "sodium.jar"));

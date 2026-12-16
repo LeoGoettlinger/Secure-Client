@@ -144,6 +144,13 @@ public final class ArtefactRules {
 	 * The file name is also compared without its extension and without its version suffix,
 	 * because a file can be called {@code sodium-0.6.0.jar}.</p>
 	 *
+	 * <p>The comparison also ignores the difference between a dash, an underscore and a
+	 * space. The official pack names a mod by the slug of its project
+	 * ({@code wavey-capes}), while the mod itself announces another id in its
+	 * {@code fabric.mod.json} ({@code waveycapes} or {@code wavey_capes}). Without this
+	 * rule such a mod would look like an unknown mod and the player would be reported
+	 * for a mod of the official pack.</p>
+	 *
 	 * @param allowList the entries of the allow list
 	 * @param id the id of the mod
 	 * @param name the display name of the mod
@@ -176,9 +183,43 @@ public final class ArtefactRules {
 					|| entry.matchesName(stripVersion(stripFileName(fileName))))) {
 				return entry;
 			}
+
+			// The pack names a mod by the slug of its project, the mod itself announces
+			// another id. The difference between a dash, an underscore and a space is
+			// not a difference.
+			if (matchesLoosely(entry, name) || matchesLoosely(entry, id)
+					|| matchesLoosely(entry, fileName)
+					|| matchesLoosely(entry, stripFileName(fileName))
+					|| matchesLoosely(entry, stripVersion(stripFileName(fileName)))) {
+				return entry;
+			}
 		}
 
 		return null;
+	}
+
+	/**
+	 * Whether the entry belongs to a name, ignoring the difference between a dash, an
+	 * underscore and a space.
+	 *
+	 * @param entry the entry of the allow list
+	 * @param other the name that is compared
+	 * @return whether both names mean the same mod
+	 */
+	private static boolean matchesLoosely(ScConfig.AllowedEntry entry, String other) {
+		if (entry == null || other == null || other.isBlank()) {
+			return false;
+		}
+
+		String wanted = ScConfig.normalize(other);
+
+		if (wanted.isEmpty()) {
+			return false;
+		}
+
+		return wanted.equals(ScConfig.normalize(entry.name()))
+				|| wanted.equals(ScConfig.normalize(entry.id()))
+				|| wanted.equals(ScConfig.normalize(entry.modId()));
 	}
 
 	/**
