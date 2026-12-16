@@ -319,12 +319,19 @@ python3 scripts/generate_allowlist.py ~/.local/share/PrismLauncher/instances/nor
 
 **Es gibt zwei Wege, und nur diese beiden:**
 
-1. **Die echten JARs besorgen.** Wenn du an die JARs kommst (aus einer installierten
-   Instanz oder vom NoRisk-Server), lege sie unter `secure-client/files/mods/` ab. Der
-   Generator uebernimmt den Hash von der Datei, die er dort findet.
+1. **Die echten JARs besorgen.** Der Generator nimmt den Hash von der Datei, die er
+   selbst findet: im **Cache** (`.cache/norisk-pack`) beim Lauf ohne Instanzpfad, in
+   `<Instanz>/mods/` beim Lauf mit Instanzpfad. Leg die JARs also dorthin, wo der
+   Generator sie sucht — **nicht** nach `secure-client/files/mods/`: dort landen nur
+   die Dateien, die es nirgends anders gibt (Resource Packs und Shader), und der
+   Generator liest dort nichts.
 2. **Die Dateien beim ModPack hosten.** Wenn die Originaladressen dauerhaft nicht
-   erreichbar sind, leg die JARs in dieses Repo (`secure-client/files/mods/`) und lass den
-   Generator die Allowlist daraus bauen.
+   erreichbar sind, leg die JARs in dieses Repo — aber **nur** für Mods, die der
+   **ModPack** besitzt (`owner: "modpack"`). Die 25 Mods des offiziellen Packs gehören
+   dem **Launcher**: er liefert sie aus seinem Mod-Cache, und der Client installiert
+   sie nicht. Ein Eintrag, der sie mit `owner: "launcher"` und einem `file` im ModPack
+   beschreibt, wird vom Checker als Fehler gemeldet — zwei Kopien derselben Mod lassen
+   das Spiel nicht starten.
 
 **Regel:** Ein Hash, den du nicht selbst nachgerechnet hast, kommt nicht in die Allowlist.
 Ein falscher Hash ist schlimmer als ein fehlender: Der Client verwirft die Datei dann und

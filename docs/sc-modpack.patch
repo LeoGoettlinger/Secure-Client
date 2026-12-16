@@ -213,7 +213,7 @@ index 0206b06..bc832d1 100644
    gehoeren hier nicht hinein.
  * **Der Server bleibt konfigurationsfrei.** Es gibt keine Server-Config-Datei und keine
 diff --git a/README.md b/README.md
-index 40327f7..b8593c6 100644
+index 40327f7..f116e82 100644
 --- a/README.md
 +++ b/README.md
 @@ -28,7 +28,7 @@ secure-client/
@@ -225,10 +225,19 @@ index 40327f7..b8593c6 100644
  | `allowed-usernames.json` | `Sample_Craft` (Administrator, bleibt drin) |
  | `admins.json` | `Sample_Craft` mit seiner UUID - die Spieler, die auf dem Server handeln duerfen |
  | `disabled-norisk-functions.json` | leer - es wird aktuell **kein** NoRisk-Modul abgeschaltet |
-@@ -44,6 +44,28 @@ derzeit wirkungslos (sie zeigen nur, was geholt werden *soll*), aber nicht schae
- Sobald die echten JARs unter `secure-client/files/mods/` liegen, traegt der Generator die
- Hashes ein und die Eintraege werden wieder wirksam.
- 
+@@ -41,8 +41,34 @@ Umgebung des letzten Laufs nicht erreichbar waren (`maven.norisk.gg` und `api.mo
+ gesperrt). Seit Mod-Version 1.1.3 hat das eine Folge: **ein Eintrag ohne Hash wird nicht
+ heruntergeladen** - die Datei waere sonst ungeprueft im Spiel. Die 25 Eintraege sind damit
+ derzeit wirkungslos (sie zeigen nur, was geholt werden *soll*), aber nicht schaedlich.
+-Sobald die echten JARs unter `secure-client/files/mods/` liegen, traegt der Generator die
+-Hashes ein und die Eintraege werden wieder wirksam.
++Sobald der Generator wieder an die echten JARs kommt, traegt er ihre Hashes ein und die
++Eintraege werden wieder wirksam. Er findet sie im **Cache** (`.cache/norisk-pack`) beim
++Lauf ohne Instanzpfad und in `<Instanz>/mods/` beim Lauf mit Instanzpfad - nicht unter
++`secure-client/files/mods/`: dort landen nur Resource Packs und Shader, also die Dateien,
++die es nirgends anders gibt. Die Mods des Launchers gehoeren ihm, und der Client
++installiert sie nicht.
++
 +### Die Allowlist entscheidet, nicht der Pfad
 +
 +Der offizielle NoRisk-Launcher laedt die Mods des offiziellen Packs in seinen **Mod-Cache**
@@ -250,11 +259,10 @@ index 40327f7..b8593c6 100644
 +Fabric** genau die **23** Mods, die diese Allowlist nennt. `nrc-mixin-bootstrap` und
 +`optifine` stehen zwar im Pack, haben aber **keine** Kompatibilitaet fuer 26.3 - sie
 +werden bei `norisk-prod` gar nicht installiert.
-+
+ 
  > **Warum das dringend war:** Auf `main` stand hier noch `1.1.1`. Ein Client auf 1.1.3 haette
  > sich damit auf die alte JAR **zurueckgestuft** - und genau die konnte sich beim
- > Selbst-Update selbst loeschen. Die Allowlist nennt die Version, die der Client haben soll,
-@@ -132,10 +154,13 @@ python3 scripts/generate_allowlist.py --no-download
+@@ -132,10 +158,13 @@ python3 scripts/generate_allowlist.py --no-download
  ## Warum die Mods nicht im Repo liegen
  
  Die Mods des offiziellen Packs stehen **mit ihrer Adresse** in der Allowlist, nicht als JAR.
