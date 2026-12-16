@@ -272,6 +272,17 @@ unzip -p "<Pfad zur .noriskpack>" profile.json | head -40
 das ist ein Befund, den du meldest, kein Fehler, den du reparierst. Für ein ModPack **ohne**
 eigene Mods ist das genau richtig.*
 
+> **Warum die `.noriskpack` so wichtig ist:** in `<Instanz>/mods` liegen zweierlei — die
+> eigene Mod des Administrators (aus der `.noriskpack`) **und** eine Mod, die der Spieler von
+> Hand gelegt hat. Der Pfad kann die beiden nicht unterscheiden. **Nur die `.noriskpack` sagt,
+> welche Mod dem Administrator gehört** — und damit, welche Mod in die Allowlist darf und
+> welche nicht. Eine Mod, die dort nicht steht, gehört dem Spieler: sie wird gemeldet und
+> beim nächsten Start gesperrt (umbenannt, **nicht gelöscht**).
+>
+> Deshalb musst du dem Generator die `.noriskpack` mitgeben (`--noriskpack`). Ohne diese
+> Angabe nimmt er **jede** Mod aus `<Instanz>/mods` auf — und eine eingetragene Mod gilt für
+> **alle** Spieler.
+
 ### B7 — Der Launcher bringt **keinen** Java-Agent mit
 
 > Im ganzen Quelltext des Launchers gibt es `-javaagent` nur in den Tests.
