@@ -322,18 +322,32 @@ in die Allowlist des Spielers geschrieben. Es bleibt eine Meldung.
 
 **Frage 3: Wer darf das Admin-Menue oeffnen?**
 
-Das Menue oeffnet sich **ohne Rollenpruefung**. Das ist so gewollt und so dokumentiert:
-Es ist eine **Diagnoseflaeche vor Ort** — sie zeigt, welche Mods geladen sind, was die
-Allowlist sagt und was der Server melden wuerde. Sie aendert nichts am Spiel.
+**Nur die ausgenommenen Spieler, die Administratoren und der Besitzer der Maschine.**
 
-Alles, was **tut**, ist serverseitig geschuetzt: `ScServer.handleAdminAction` weist
-`LIST`, `CLOSE`, `DEACTIVATE` und `INFO` zurueck, wenn der Spieler kein Administrator
-ist. Die Administratoren stehen als **UUID** in `admins.json`; ein Name allein wird nur
-mit einer Warnung benutzt, weil ein Name geaendert werden kann.
+Das Menue zeigt, welche Mods geladen sind, was die Allowlist sagt und was der Server
+ueber den Spieler melden wuerde. Das sind Angaben ueber die **Maschine** des Spielers -
+sie gehoeren nicht jedem. Fuer alle anderen bleibt das Menue zu; sie sehen eine kurze
+Meldung und sonst nichts.
+
+| Wer | Woran das erkannt wird |
+|---|---|
+| ausgenommene Spieler | `allowed-usernames.json` (Name) |
+| Administratoren | `admins.json` (**UUID**) - der Name reicht nur, wenn die Liste ueberhaupt keine UUID nennt |
+| Besitzer der Maschine | `checksForMe` in `admin.json` neben dem Cache der Mod - eine **lokale** Datei, die nur der Besitzer schreiben kann |
+
+Laesst sich die Konfiguration des ModPacks **nicht lesen**, bleibt das Menue ebenfalls
+zu: ohne die Listen der ausgenommenen Spieler und der Administratoren laesst sich niemand
+erkennen. Ein leeres `admins.json` heisst also nicht "alle duerfen", sondern
+"niemand wird als Administrator erkannt".
+
+Alles, was das Menue **tut**, ist zusaetzlich serverseitig geschuetzt:
+`ScServer.handleAdminAction` weist `LIST`, `CLOSE`, `DEACTIVATE` und `INFO` zurueck,
+wenn der Spieler kein Administrator ist.
 
 Ein Spieler, der nur auf der Positivliste steht (`allowedUsernames`), ist von der
 Mod-Pruefung befreit — er ist aber **kein** Administrator, ausser er steht auch in
-`admins.json`.
+`admins.json`. Er darf das Menue oeffnen (er ist ausgenommen), aber keine der
+Server-Aktionen ausfuehren.
 
 ### 1.4e Der vollstaendige Vergleich mit dem offiziellen Launcher
 

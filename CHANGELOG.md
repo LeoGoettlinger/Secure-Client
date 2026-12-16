@@ -4,15 +4,31 @@ Die Aenderungen an der Mod. Der Stand des ModPack-Repos steht in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack); die vollstaendige
 Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
-## v1.1.7
+## v1.1.8
 
-Dieses Release schliesst den Vergleich mit dem offiziellen NoRisk-Launcher ab und
-korrigiert eine Meldung des Servers, die dem Spieler etwas Falsches sagte.
+Dieses Release schliesst den Vergleich mit dem offiziellen NoRisk-Launcher ab,
+korrigiert eine Meldung des Servers, die dem Spieler etwas Falsches sagte, und
+schliesst das Admin-Menue gegen alle anderen zu.
 
 Die Mod wird weiterhin gegen **Minecraft 26.3** mit Fabric geprueft.
 
 ### Neu
 
+* **Das Admin-Menue oeffnet nicht mehr fuer jeden.** Es zeigt, welche Mods geladen
+  sind, was die Allowlist sagt und was der Server ueber den Spieler melden wuerde -
+  das sind Angaben ueber die **Maschine** des Spielers. Duerfen oeffnen es nur noch:
+  * die Spieler aus `allowed-usernames.json` - sie sind von den Pruefungen ausgenommen
+    und sehen deshalb den Zustand ihrer eigenen Maschine;
+  * die Administratoren aus `admins.json` - erkannt **ueber die UUID**. Der Name reicht
+    nur, wenn die Liste ueberhaupt keine UUID nennt (auf einem Server im Offline-Modus
+    kann jeder jeden Namen benutzen);
+  * der Besitzer der Maschine, wenn er die Pruefungen auch fuer sich laufen laesst
+    (`checksForMe` in `admin.json` neben dem Cache der Mod - eine lokale Datei, die nur
+    der Besitzer der Maschine schreiben kann).
+  * Alle anderen sehen eine kurze Meldung und **keinen** Inhalt des Menues.
+  * Laesst sich die Konfiguration des ModPacks nicht lesen, bleibt das Menue ebenfalls
+    zu. Ohne die Listen der ausgenommenen Spieler und der Administratoren laesst sich
+    niemand erkennen - eine leere Liste heisst nicht "alle duerfen".
 * **Das Admin-Menue hat die Seite "Modpack".** Sie vergleicht die Mods, die gerade
   geladen sind, mit der Allowlist des ModPacks und sagt, ob sie zusammenpassen. Zu
   jeder Mod steht, ob sie erlaubt ist, ob ihr SHA-256 abweicht und ob ihre Version

@@ -835,9 +835,26 @@ immer die UUID in die Datei.
 kann, ist ebenfalls eine leere Liste - nicht "alle duerfen".
 
 Die Rechte aus `admins.json` gelten fuer die **Server**-Aktionen. Das lokale
-Admin-Menue des Clients (Minus-Taste) ist davon getrennt: es zeigt die Daten des
-Clients und erlaubt die lokale Verwaltung (Pruefungen, Sperren zurueckholen,
-Handregeln) - diese Rechte braucht niemandem.
+Admin-Menue des Clients (Minus-Taste) zeigt die Daten des Clients und erlaubt die
+lokale Verwaltung (Pruefungen, Sperren zurueckholen, Handregeln).
+
+**Das Admin-Menue oeffnet nicht fuer jeden.** Es zeigt, welche Mods geladen sind und
+was der Server ueber den Spieler bekommen wuerde - das sind Angaben ueber die Maschine
+des Spielers. Duerfen oeffnen es nur:
+
+* die Spieler aus `allowed-usernames.json` - sie sind von den Pruefungen ausgenommen
+  und sehen deshalb den Zustand ihrer eigenen Maschine;
+* die Administratoren aus `admins.json` - sie entscheiden, was der Server mit einer
+  Meldung macht. Erkannt werden sie **ueber die UUID**; der Name reicht nur, wenn die
+  Liste ueberhaupt keine UUID nennt;
+* der Besitzer der Maschine, wenn er die Pruefungen auch fuer sich laufen laesst
+  (`checksForMe` in `admin.json` neben dem Cache der Mod - das ist eine lokale Datei,
+  die nur der Besitzer der Maschine schreiben kann).
+
+Fuer alle anderen bleibt das Menue zu. Sie sehen eine kurze Meldung, **keinen** Inhalt.
+Laesst sich die Konfiguration des ModPacks nicht lesen, bleibt das Menue ebenfalls zu:
+ohne die Listen der ausgenommenen Spieler und der Administratoren laesst sich niemand
+erkennen.
 
 ---
 
