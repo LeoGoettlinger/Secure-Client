@@ -215,6 +215,12 @@ Allowlist daraus abzuleiten: jede JAR unter `overrides/mods/…` braucht einen E
 `owner: "launcher"`, Version und SHA-256 — und umgekehrt darf die Allowlist keine Mod
 führen, die nicht in der `.noriskpack` steht.
 
+**Deshalb musst du dem Generator die `.noriskpack` mitgeben** (`--noriskpack`). Ohne diese
+Angabe nimmt er **jede** Mod aus `<Instanz>/mods` auf — und dort liegt auch das, was ein
+Spieler von Hand gelegt hat. Eine eingetragene Mod gilt für **alle** Spieler: sie wird nie
+angefasst und nie gemeldet. Dieselbe Mod wäre beim einen Spieler erlaubt und beim anderen
+gesperrt, je nachdem, ob der Administrator sie in seiner Allowlist hatte.
+
 Damit der Client sie **nicht als Verletzung** meldet, müssen sie in der Allowlist stehen:
 
 * `"owner": "launcher"` — der Client installiert sie nicht (sie kommen ja schon mit).
@@ -471,15 +477,20 @@ der Client prüft sie nur nach dem Namen.
 
 ```bash
 # 1. Alles in einem Schritt: Allowlist erzeugen, pruefen, committen
-python3 scripts/update_modpack.py /pfad/zu/deiner/Instanz /pfad/zu/SC-ModPack
+python3 scripts/update_modpack.py /pfad/zu/deiner/Instanz /pfad/zu/SC-ModPack \
+    --noriskpack /pfad/zu/deiner/admin.noriskpack
 #    Erwartet: "Fehler: 0" und ein Commit. Gepusht wird nicht.
+#    DIE ANGABE DER .NORISKPACK IST WICHTIG: ohne sie nimmt der Generator JEDE Mod
+#    aus <Instanz>/mods in die Allowlist auf - auch eine, die ein Spieler von Hand
+#    gelegt hat. Eine eingetragene Mod ist fuer alle Spieler erlaubt.
 
 # 2. Nur die Konfiguration pruefen
 python3 scripts/check_prompt.py secure-client --strict
 #    muss mit "Fehler: 0" enden
 
 # 3. Nur der Generator, ohne Commit
-python3 scripts/generate_allowlist.py /pfad/zu/deiner/Instanz
+python3 scripts/generate_allowlist.py /pfad/zu/deiner/Instanz \
+    --noriskpack /pfad/zu/deiner/admin.noriskpack
 
 # 4. Die Regressionstests des Generators
 python3 scripts/test_generate_allowlist.py

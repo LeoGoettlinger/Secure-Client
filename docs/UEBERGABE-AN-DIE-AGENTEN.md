@@ -350,6 +350,59 @@ laufendes Spiel pruefbar — die Aenderung waere also klein und testbar.
 lokal, kann fehlen und ist bei nicht ausgewaehltem NoRisk-Pack **aus** — der Client darf
 sich nicht auf sie verlassen.
 
+### 1.4f Der Test gegen das echte Produktionspack — und was er gefunden hat
+
+Der Quellcode des echten Produktionspacks (`NoRiskClient/nrc-configs`, Commit vom
+2026-12-04) wurde geholt und der Generator **live** dagegen laufen gelassen. Das Ergebnis:
+
+| Prüfung | Ergebnis |
+|---|---|
+| `generate_allowlist.py --no-download` gegen `norisk-prod` | **23 Mods** fuer 26.3/Fabric |
+| Diese 23 gegen die ausgelieferte Allowlist | **keine fehlt, keine ist zu viel** |
+| URL und Dateiname der 23 | **0 Abweichungen** |
+| Die 3 weiteren Eintraege | `secureclientadditions` (die Mod selbst), `nrc-mini`, `nrc-standalone` — genau die erwarteten |
+| Besitzer der ausgelieferten Allowlist | 25 × `launcher`, 1 × `modpack` |
+| `norisk-prod` in **26.4** | 19 Mods — **4 weniger** (`appleskin`, `ferrite-core`, `shulkerboxtooltip`, `waveycapes`) |
+| Die Build-IDs unterscheiden sich | `sodium-WpLMZKBh.jar` (26.3) gegen `sodium-Q5eO2uNw.jar` (26.4) |
+
+**Zwei Befunde daraus — beide sind behoben.**
+
+#### Befund 1: eine Mod, die sich nur durch einen Bindestrich unterscheidet, wurde nicht gefunden
+
+Das Paket nennt eine Mod nach dem Slug ihres Projekts (`wavey-capes`), die Mod selbst
+kündigt in ihrer `fabric.mod.json` eine andere id an (`waveycapes` oder `wavey_capes`). Ohne
+die JAR zu haben, kann der Generator diese id nicht eintragen — das Feld `modId` ist bei
+**allen 14** Modrinth-Mods leer, weil die JARs beim letzten Lauf nicht erreichbar waren.
+
+Der Vergleich stützte sich auf `id`, `name` und den Dateinamen. Der Dateiname trägt aber den
+Slug, und das Abschneiden der Version hilft nicht: die Modrinth-Build-Ids wie `WpLMZKBh`
+beginnen **nicht** mit einer Ziffer. Eine Mod, deren id sich nur durch Bindestrich oder
+Unterstrich unterscheidet, wurde deshalb nicht gefunden — sie galt als unbekannte Mod des
+Spielers, und der Spieler wurde **gemeldet**.
+
+**Behoben:** der Vergleich ignoriert jetzt den Unterschied zwischen Bindestrich,
+Unterstrich und Leerzeichen (`ArtefactRules.findEntry`). Eine fremde Mod passt weiterhin
+nicht — es muss sich derselbe Name ohne Trennzeichen ergeben.
+
+#### Befund 2: der Generator trug eine fremde Mod des Spielers in die Allowlist ein
+
+Der Generator nimmt **jede** Mod aus `<Instanz>/mods` auf. Dort liegen aber zweierlei: die
+eigene Mod des Administrators (aus der `.noriskpack`) **und** eine Mod, die der Spieler von
+Hand gelegt hat. Der Pfad kann die beiden nicht unterscheiden — nur die `.noriskpack`.
+
+Das Ergebnis im Test: eine fremde Mod (`evilclient`) landete in der Allowlist mit
+`owner: "launcher"`. Eine eingetragene Mod gilt für **alle** Spieler — sie wird nie
+angefasst und nie gemeldet. Dieselbe Mod wäre beim einen Spieler erlaubt und beim anderen
+gesperrt, je nachdem, ob der Administrator sie in seiner Allowlist hatte.
+
+**Behoben:** der Generator liest die `.noriskpack` (`--noriskpack`) und übernimmt aus der
+Instanz nur die Mods, die dort stehen. Die anderen werden gemeldet und **nicht** eingetragen.
+Ohne die Angabe bleibt das alte Verhalten.
+
+> Das ist übrigens der Beleg dafür, dass die Allowlist die richtige Stelle ist: die
+> `.noriskpack` des Administrators ist die einzige Quelle, die sagt, welche Mod dem
+> Administrator gehört. Der Client kann das nicht wissen — er sieht nur den Ordner.
+
 ### 1.5 Die Spezifikation
 
 `Prompt.md` ist die **einzige** Format-Spezifikation und wird von `check_prompt.py`

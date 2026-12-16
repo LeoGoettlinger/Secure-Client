@@ -540,7 +540,8 @@ SC-ModPack kopiert. **Nutze sie, statt die Allowlist von Hand zu tippen.**
 ### 5.1 Alles in einem Schritt (empfohlen)
 
 ```bash
-python3 scripts/update_modpack.py "<Instanz>" "<Pfad zum SC-ModPack-Repo>"
+python3 scripts/update_modpack.py "<Instanz>" "<Pfad zum SC-ModPack-Repo>" \
+    --noriskpack "<Pfad zur .noriskpack>"
 ```
 
 Das Skript:
