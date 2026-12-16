@@ -1,5 +1,5 @@
 diff --git a/Prompt.md b/Prompt.md
-index c44526c..3d0d8d6 100644
+index c44526c..2fc361d 100644
 --- a/Prompt.md
 +++ b/Prompt.md
 @@ -47,11 +47,13 @@ SC-ModPack/
@@ -44,10 +44,10 @@ index c44526c..3d0d8d6 100644
 -  "sha256": "5e82321a1082fd8137e74b84159fedcc606e9868b6948f835ebfe4da0fc2d832",
 -  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.4/secure-client-additions-1.1.4.jar",
 -  "target": "secure-client-additions-1.1.4.jar"
-+  "version": "1.1.5",
-+  "sha256": "2249cd8b7ba60ca1d53e8545b070e0de55d73080719858dcc3978a22b8e81e54",
-+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.5/secure-client-additions-1.1.5.jar",
-+  "target": "secure-client-additions-1.1.5.jar",
++  "version": "1.1.6",
++  "sha256": "fdf20cbf548a1bc5a3b67e06dc2ce7e63ed7a5bbeb936907133faa1895e71d04",
++  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.6/secure-client-additions-1.1.6.jar",
++  "target": "secure-client-additions-1.1.6.jar",
 +  "owner": "modpack"
  }
  ```
@@ -405,6 +405,114 @@ index c44526c..3d0d8d6 100644
  ---
  
  ## 11. Base-URL / Ablageort
+diff --git a/README.md b/README.md
+index 4e9eed5..84f65a1 100644
+--- a/README.md
++++ b/README.md
+@@ -16,6 +16,7 @@ secure-client/
+ ├── main.json                      # Server-IP, Feature-Schalter, erzwungene Config-Dateien
+ ├── allowlist.json                 # Erlaubte Mods, Resource Packs, Shader, Agents
+ ├── allowed-usernames.json         # Benutzernamen ohne Pruefungen
++├── admins.json                    # Administratoren des Servers, mit UUID
+ ├── disabled-norisk-functions.json # Zu deaktivierende NoRisk-Module
+ ├── bans.json                      # Sperren und Deaktivierungen
+ ├── files/                         # nur Dateien, die es nirgends anders gibt
+@@ -27,8 +28,9 @@ secure-client/
+ | Datei | Stand |
+ |---|---|
+ | `main.json` | `server.address = play.samplecraft.net`, Port `25565` (SRV-Eintrag loest den Port auf) |
+-| `allowlist.json` | 26 Eintraege: die Mod **selbst** (`secureclientadditions` 1.1.4, mit `url` + `sha256`), die 23 Mods des Packs `norisk-prod` und die beiden Nightly-Mods `nrc-mini` / `nrc-standalone` (MC 26.3 / Fabric), alle mit `url` |
++| `allowlist.json` | 26 Eintraege: die Mod **selbst** (`secureclientadditions` 1.1.6, mit `url` + `sha256`), die 23 Mods des Packs `norisk-prod` und die beiden Nightly-Mods `nrc-mini` / `nrc-standalone` (MC 26.3 / Fabric), alle mit `url`. Jeder Eintrag nennt seinen **Besitzer** (`owner`) |
+ | `allowed-usernames.json` | `Sample_Craft` (Administrator, bleibt drin) |
++| `admins.json` | `Sample_Craft` mit seiner UUID - die Spieler, die auf dem Server handeln duerfen |
+ | `disabled-norisk-functions.json` | leer - es wird aktuell **kein** NoRisk-Modul abgeschaltet |
+ | `bans.json` | leer |
+ | `files/` | leer - das offizielle Pack besteht nur aus Mods, siehe unten |
+@@ -71,11 +73,12 @@ die Mod als **erster** Eintrag in `secure-client/allowlist.json`:
+ {
+   "id": "secureclientadditions",
+   "name": "Secure Client Additions",
+-  "version": "1.1.3",
++  "version": "1.1.6",
+   "versionFromJar": true,
+-  "sha256": "d85d77744ec62facdab54b1119677f52d4aa896170f73da1a2a8acaadc107480",
+-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.3/secure-client-additions-1.1.3.jar",
+-  "target": "secure-client-additions-1.1.3.jar"
++  "sha256": "fdf20cbf548a1bc5a3b67e06dc2ce7e63ed7a5bbeb936907133faa1895e71d04",
++  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.6/secure-client-additions-1.1.6.jar",
++  "target": "secure-client-additions-1.1.6.jar",
++  "owner": "modpack"
+ }
+ ```
+ 
+@@ -162,23 +165,41 @@ Ueberschreiben laesst sich die Basis-URL auf Client-Seite:
+ 
+ ## Wichtige Regeln
+ 
+-* **Nicht gelistete Mods werden entfernt** und das Spiel wird neu gestartet.
++* **Nicht gelistete Mods werden gesperrt, nicht geloescht.** Die Datei wird in
++  `<name>.jar.disabled` umbenannt und damit beim naechsten Start nicht mehr geladen. Sie
++  bleibt auf der Festplatte und laesst sich aus dem Admin-Menue des Clients zurueckholen.
+   Ausgenommen sind nur `secureclientadditions`, `fabric-api` und `fabricloader`.
++* **Jeder Eintrag nennt seinen Besitzer** (`owner`), und der Besitzer entscheidet, was
++  passiert:
++  * `modpack` (Vorgabe) - das ModPack besitzt die Datei: der Client laedt, aktualisiert
++    und ersetzt sie.
++  * `launcher` - der offizielle Launcher des Spielers besitzt die Datei: der Client
++    installiert sie **nicht** (zwei Kopien derselben Mod verhindern den Start), prueft sie
++    aber weiterhin. Ein Eintrag des Launchers nennt **kein** `file`.
++  * `player` - der Spieler besitzt die Datei: der Client installiert sie nicht, ersetzt sie
++    nicht und stellt sie nicht wieder her - er meldet sie nur.
++* **Ein Agent stoppt das Spiel immer.** Er laeuft bereits im Prozess, eine umbenannte Datei
++  nimmt ihn nicht heraus. Liegt seine Datei ausserhalb des Spiels, gehoert sie der
++  Installation und darf nicht angefasst werden - das Spiel wird trotzdem gestoppt.
+ * Ein Eintrag **ohne** `sha256` erlaubt die Mod, prueft aber nur den Namen.
+ * Ein Eintrag **ohne** `version` ignoriert den Versionsvergleich.
+ * `blockedKeywords` sperrt Mods immer - auch wenn sie auf der Allowlist stehen.
+   Der Vergleich ist ein **Substring** auf ID und Name (normalisiert, ohne Leerzeichen und
+   Bindestriche). Deshalb stehen dort nur eindeutige Clientnamen - ein kurzes oder
+   allgemeines Wort wuerde normale Mods mitreffen.
+-* `resourcePacks` und `shaders` sind **absichtlich leer**: damit wird die Kategorie nicht
+-  geprueft und jeder Spieler behaelt seine Shader und Texture Packs. Mit einem Eintrag wird
+-  die Liste zur Positivliste - alles andere gilt dann als Verletzung. Das offizielle Pack
+-  besteht nur aus Mods und enthaelt weder Packs noch Shader.
++* `resourcePacks` und `shaders` sind **Positivlisten**: ist die Allowlist gelesen und die
++  Liste leer, ist in der Kategorie **nichts erlaubt**. Ist das Repository nicht erreichbar,
++  wird nichts geprueft und nichts gesperrt. Das offizielle Pack besteht nur aus Mods und
++  enthaelt weder Packs noch Shader - die Listen bleiben deshalb leer.
+ * `agents` ist eine **Sonderliste**: ist sie leer, ist **jede** Injection verboten.
+ * Benutzernamen aus `allowed-usernames.json` werden von **allen** Pruefungen ausgenommen.
+ * `restoreMissingFiles` (Standard `true`) laedt erlaubte Dateien nach, wenn sie fehlen oder
+   einen anderen SHA-256 haben.
+-* `agents` ist eine **Sonderliste**: ist sie leer, ist **jede** Injection verboten.
++* **Die Administratoren des Servers** stehen in `admins.json`. Der Nachweis ist die
++  **UUID** des Kontos, nicht der Name: auf einem Server im Offline-Modus darf jeder jeden
++  Namen benutzen. Ein Eintrag **ohne** UUID wird nur ueber den Namen erkannt - das ist
++  schwaecher, und der Server schreibt dann eine Warnung in sein Log. Eine leere Liste
++  heisst: niemand darf auf dem Server handeln.
+ * `Sample_Craft` ist der fest eingetragene Administrator und darf aus
+   `allowed-usernames.json` nicht entfernt werden.
+ * Der NoRisk Client ist ein Utility-Client, kein Hack-Client. In
+@@ -195,6 +216,7 @@ Die Skripte unter `scripts/` sind **Werkzeug, kein Inhalt**. Sie stammen aus dem
+ |---|---|
+ | `scripts/check_prompt.py` | prueft, dass `Prompt.md` und die Dateien unter `secure-client/` zusammenpassen |
+ | `scripts/generate_allowlist.py` | erzeugt `allowlist.json` (und bei einer Instanz `files/`) |
++| `scripts/test_generate_allowlist.py` | Regressionstests des Generators (Besitzer, Pins, Leerlisten) |
+ | `scripts/update_modpack.py` | alles in einem Schritt: Allowlist erzeugen, pruefen, committen |
+ 
+ ```bash
+@@ -211,8 +233,9 @@ python3 scripts/update_modpack.py /pfad/zu/deiner/Instanz .
+ python3 scripts/update_modpack.py /pfad/zu/deiner/Instanz . --dry-run   # nur zeigen
+ ```
+ 
+-Das Skript fasst `allowed-usernames.json`, `bans.json`, `disabled-norisk-functions.json`
+-und `forced-configs/` **nicht** an - die gehoeren dem Betreiber.
++Das Skript fasst `allowed-usernames.json`, `admins.json`, `bans.json`,
++`disabled-norisk-functions.json` und `forced-configs/` **nicht** an - die gehoeren dem
++Betreiber.
+ 
+ ## Verweise
+ 
 diff --git a/scripts/check_prompt.py b/scripts/check_prompt.py
 index b948844..64e0f35 100755
 --- a/scripts/check_prompt.py
@@ -1204,7 +1312,7 @@ index 0000000..314d849
 +  ]
 +}
 diff --git a/secure-client/allowlist.json b/secure-client/allowlist.json
-index a24ae0b..97f7f88 100644
+index a24ae0b..53e643f 100644
 --- a/secure-client/allowlist.json
 +++ b/secure-client/allowlist.json
 @@ -3,15 +3,21 @@
@@ -1239,14 +1347,14 @@ index a24ae0b..97f7f88 100644
        "id": "secureclientadditions",
        "name": "Secure Client Additions",
 -      "version": "1.1.4",
-+      "version": "1.1.5",
++      "version": "1.1.6",
        "versionFromJar": true,
 -      "sha256": "5e82321a1082fd8137e74b84159fedcc606e9868b6948f835ebfe4da0fc2d832",
 -      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.4/secure-client-additions-1.1.4.jar",
 -      "target": "secure-client-additions-1.1.4.jar"
-+      "sha256": "2249cd8b7ba60ca1d53e8545b070e0de55d73080719858dcc3978a22b8e81e54",
-+      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.5/secure-client-additions-1.1.5.jar",
-+      "target": "secure-client-additions-1.1.5.jar",
++      "sha256": "fdf20cbf548a1bc5a3b67e06dc2ce7e63ed7a5bbeb936907133faa1895e71d04",
++      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.6/secure-client-additions-1.1.6.jar",
++      "target": "secure-client-additions-1.1.6.jar",
 +      "owner": "modpack"
      },
      {

@@ -2,9 +2,10 @@
 
 **An:** den Agenten, der das [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack) pflegt.
 **Von:** dem Agenten, der [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client) pflegt.
-**Stand:** 2026-12-14 — Secure-Client `main` = `1775394`, PR #17 (Branch
-`arena/9a0ea310-secure-client`), Release `v1.1.5` veröffentlicht,
-die Änderungen unten sind **noch nicht** veröffentlicht (v1.1.6).
+**Stand:** 2026-12-15 — Secure-Client `main` = `d3c4e45`, PR #17 (Branch
+`arena/9a0ea310-secure-client`) **zusammengeführt**, Release `v1.1.6` veröffentlicht.
+Die Änderungen unten sind damit **veröffentlicht** — sie brauchen nur noch die
+Allowlist dieses Repos.
 
 Die Änderungen aus PR #17: der Besitzer einer Datei (`owner`) mit **drei** Werten, der
 Client **löscht nichts mehr** (er sperrt), die Administratoren in `admins.json` und der
@@ -12,6 +13,32 @@ Report des Clients an den Server.
 
 Dieser Text ist die vollständige Aufgabe. Er steht im Repo, damit beide Seiten dieselbe
 Spezifikation haben.
+
+---
+
+## 0. Der Auftrag in einem Satz
+
+**Wende den Patch `docs/sc-modpack.patch` aus dem Secure-Client-Repo an.** Er enthält den
+**fertigen** Stand: die Allowlist mit dem Besitzer einer Datei, die Administratoren in
+`admins.json`, die Positivlisten, das Selbst-Update auf v1.1.6 und ein README, das nichts
+Falsches mehr verspricht. Er wurde gegen einen frischen Klon von `main` geprüft — er
+lässt sich sauber anwenden, und der Checker mit `--strict` sowie die Regressionstests des
+Generators melden danach **`Fehler: 0`**.
+
+```bash
+git clone https://github.com/LeoGoettlinger/SC-ModPack.git
+cd SC-ModPack
+git apply /pfad/zu/Secure-Client/docs/sc-modpack.patch
+git add -A
+git commit -m "Traegt den Besitz einer Datei ein und stellt auf v1.1.6 um"
+git push origin main
+```
+
+Die Abschnitte unten erklären **warum** — damit du das Ergebnis prüfen kannst, statt es
+blind zu übernehmen. Wenn du den Generator mit Netz laufen lässt, um die Hashes der
+NoRisk-Mods zu holen (Abschnitt 7), dann **hinterher** noch einmal
+`python3 scripts/check_prompt.py secure-client --strict` laufen lassen: es muss
+`Fehler: 0` bleiben.
 
 ---
 
@@ -195,17 +222,17 @@ unter der Überschrift `### Die Mod aktualisiert sich selbst` in `Prompt.md` mü
 Stellen Feld für Feld (`version`, `sha256`, `url`, `target`) — änderst du nur eine, meldet er
 `Fehler:`.
 
-**Für `v1.1.5` sind die Werte fest:**
+**Für `v1.1.6` sind die Werte fest:**
 
 ```json
 {
   "id": "secureclientadditions",
   "name": "Secure Client Additions",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "versionFromJar": true,
-  "sha256": "2249cd8b7ba60ca1d53e8545b070e0de55d73080719858dcc3978a22b8e81e54",
-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.5/secure-client-additions-1.1.5.jar",
-  "target": "secure-client-additions-1.1.5.jar",
+  "sha256": "fdf20cbf548a1bc5a3b67e06dc2ce7e63ed7a5bbeb936907133faa1895e71d04",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.6/secure-client-additions-1.1.6.jar",
+  "target": "secure-client-additions-1.1.6.jar",
   "owner": "modpack"
 }
 ```
@@ -213,9 +240,8 @@ Stellen Feld für Feld (`version`, `sha256`, `url`, `target`) — änderst du nu
 Der SHA-256 ist **echt**: er ist der `digest` des Release-Assets in der GitHub-API
 (`repos/LeoGoettlinger/Secure-Client/releases` → `.assets[].digest`).
 
-**Für `v1.1.6` gibt es noch keinen Hash.** Das Release ist noch nicht veröffentlicht. Wenn
-es da ist, trägst du die Werte genauso ein — **nicht** raten, **nicht** erfinden. Der
-Generator holt sie sich selbst:
+**Für `v1.1.6` gibt es den Hash** — er steht oben und im Text des Releases. Wenn du
+ihn einträgst: **nicht** raten, **nicht** erfinden. Der Generator holt ihn sich selbst:
 
 ```bash
 python3 scripts/generate_allowlist.py
@@ -225,7 +251,7 @@ Prüfe die Werte selbst, bevor du sie einträgst:
 
 ```bash
 gh api repos/LeoGoettlinger/Secure-Client/releases \
-  --jq '.[] | select(.tag_name=="v1.1.5") | .assets[] | .name + " " + .digest + " " + .browser_download_url'
+  --jq '.[] | select(.tag_name=="v1.1.6") | .assets[] | .name + " " + .digest + " " + .browser_download_url'
 ```
 
 ---
@@ -313,10 +339,11 @@ Secure-Client-Repos bereits enthalten.
 
 ## 9. Was sich im Client geändert hat
 
-**`v1.1.5`** war das erste Release, das den ganzen Sicherheitsstand aus dem Repo enthält.
-Das veröffentlichte `v1.1.3` war **älter** als diese Prüfungen. Der wichtigste Punkt für
+**`v1.1.6`** ist das Release, das den ganzen Sicherheitsstand aus dem Repo enthält: den
+Besitz einer Datei, das Sperren statt dem Löschen, die Administratoren und den Report.
+`v1.1.5` war der letzte Stand **ohne** diese Regeln. Der wichtigste Punkt für
 dich: **Der Attach-Mechanismus** der JVM wird beim Start geschlossen, und **ein Agent stoppt
-das Spiel immer** — er läuft bereits im Prozess, eine gelöschte Datei nimmt ihn nicht
+das Spiel immer** — er läuft bereits im Prozess, eine umbenannte Datei nimmt ihn nicht
 heraus.
 
 **Die Änderungen, die mit dieser Aufgabe kommen (`v1.1.6`):**

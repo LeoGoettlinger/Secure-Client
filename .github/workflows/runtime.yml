@@ -330,8 +330,27 @@ jobs:
       - name: Install the software renderer
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa
+          # Der Client laeuft in einem virtuellen Display: dafuer braucht er xvfb
+          # und die Mesa-Bibliotheken. Das `apt-get update` schlaegt manchmal fehl,
+          # wenn ein Spiegelserver gerade stoert - der Schritt wiederholt sich dann,
+          # statt den ganzen Test zu kippen.
+          INSTALLED=0
+
+          for ATTEMPT in 1 2 3; do
+            if sudo apt-get update \
+               && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
+              INSTALLED=1
+              break
+            fi
+
+            echo "::warning title=Apt::Der Versuch ${ATTEMPT} ist fehlgeschlagen - es wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$INSTALLED" -ne 1 ]; then
+            echo "::error title=Apt::xvfb und die Mesa-Bibliotheken liessen sich nicht installieren"
+            exit 1
+          fi
 
       - name: Serve the mod pack
         shell: bash
@@ -498,8 +517,27 @@ jobs:
       - name: Install the software renderer
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa
+          # Der Client laeuft in einem virtuellen Display: dafuer braucht er xvfb
+          # und die Mesa-Bibliotheken. Das `apt-get update` schlaegt manchmal fehl,
+          # wenn ein Spiegelserver gerade stoert - der Schritt wiederholt sich dann,
+          # statt den ganzen Test zu kippen.
+          INSTALLED=0
+
+          for ATTEMPT in 1 2 3; do
+            if sudo apt-get update \
+               && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
+              INSTALLED=1
+              break
+            fi
+
+            echo "::warning title=Apt::Der Versuch ${ATTEMPT} ist fehlgeschlagen - es wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$INSTALLED" -ne 1 ]; then
+            echo "::error title=Apt::xvfb und die Mesa-Bibliotheken liessen sich nicht installieren"
+            exit 1
+          fi
 
       - name: Serve the mod pack
         shell: bash
@@ -758,8 +796,27 @@ jobs:
       - name: Install the software renderer
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa
+          # Der Client laeuft in einem virtuellen Display: dafuer braucht er xvfb
+          # und die Mesa-Bibliotheken. Das `apt-get update` schlaegt manchmal fehl,
+          # wenn ein Spiegelserver gerade stoert - der Schritt wiederholt sich dann,
+          # statt den ganzen Test zu kippen.
+          INSTALLED=0
+
+          for ATTEMPT in 1 2 3; do
+            if sudo apt-get update \
+               && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
+              INSTALLED=1
+              break
+            fi
+
+            echo "::warning title=Apt::Der Versuch ${ATTEMPT} ist fehlgeschlagen - es wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$INSTALLED" -ne 1 ]; then
+            echo "::error title=Apt::xvfb und die Mesa-Bibliotheken liessen sich nicht installieren"
+            exit 1
+          fi
 
       - name: Serve the mod pack
         shell: bash
@@ -956,8 +1013,27 @@ jobs:
       - name: Install the software renderer
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa
+          # Der Client laeuft in einem virtuellen Display: dafuer braucht er xvfb
+          # und die Mesa-Bibliotheken. Das `apt-get update` schlaegt manchmal fehl,
+          # wenn ein Spiegelserver gerade stoert - der Schritt wiederholt sich dann,
+          # statt den ganzen Test zu kippen.
+          INSTALLED=0
+
+          for ATTEMPT in 1 2 3; do
+            if sudo apt-get update \
+               && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
+              INSTALLED=1
+              break
+            fi
+
+            echo "::warning title=Apt::Der Versuch ${ATTEMPT} ist fehlgeschlagen - es wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$INSTALLED" -ne 1 ]; then
+            echo "::error title=Apt::xvfb und die Mesa-Bibliotheken liessen sich nicht installieren"
+            exit 1
+          fi
 
       - name: Serve the mod pack
         shell: bash
@@ -1254,8 +1330,27 @@ jobs:
       - name: Install the software renderer
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa
+          # Der Client laeuft in einem virtuellen Display: dafuer braucht er xvfb
+          # und die Mesa-Bibliotheken. Das `apt-get update` schlaegt manchmal fehl,
+          # wenn ein Spiegelserver gerade stoert - der Schritt wiederholt sich dann,
+          # statt den ganzen Test zu kippen.
+          INSTALLED=0
+
+          for ATTEMPT in 1 2 3; do
+            if sudo apt-get update \
+               && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
+              INSTALLED=1
+              break
+            fi
+
+            echo "::warning title=Apt::Der Versuch ${ATTEMPT} ist fehlgeschlagen - es wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$INSTALLED" -ne 1 ]; then
+            echo "::error title=Apt::xvfb und die Mesa-Bibliotheken liessen sich nicht installieren"
+            exit 1
+          fi
 
       - name: Serve the mod pack
         shell: bash
@@ -1436,8 +1531,27 @@ jobs:
       - name: Install the software renderer
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa
+          # Der Client laeuft in einem virtuellen Display: dafuer braucht er xvfb
+          # und die Mesa-Bibliotheken. Das `apt-get update` schlaegt manchmal fehl,
+          # wenn ein Spiegelserver gerade stoert - der Schritt wiederholt sich dann,
+          # statt den ganzen Test zu kippen.
+          INSTALLED=0
+
+          for ATTEMPT in 1 2 3; do
+            if sudo apt-get update \
+               && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
+              INSTALLED=1
+              break
+            fi
+
+            echo "::warning title=Apt::Der Versuch ${ATTEMPT} ist fehlgeschlagen - es wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$INSTALLED" -ne 1 ]; then
+            echo "::error title=Apt::xvfb und die Mesa-Bibliotheken liessen sich nicht installieren"
+            exit 1
+          fi
 
       - name: Serve the test mod pack
         shell: bash
@@ -1586,8 +1700,27 @@ jobs:
       - name: Install the software renderer
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa
+          # Der Client laeuft in einem virtuellen Display: dafuer braucht er xvfb
+          # und die Mesa-Bibliotheken. Das `apt-get update` schlaegt manchmal fehl,
+          # wenn ein Spiegelserver gerade stoert - der Schritt wiederholt sich dann,
+          # statt den ganzen Test zu kippen.
+          INSTALLED=0
+
+          for ATTEMPT in 1 2 3; do
+            if sudo apt-get update \
+               && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
+              INSTALLED=1
+              break
+            fi
+
+            echo "::warning title=Apt::Der Versuch ${ATTEMPT} ist fehlgeschlagen - es wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$INSTALLED" -ne 1 ]; then
+            echo "::error title=Apt::xvfb und die Mesa-Bibliotheken liessen sich nicht installieren"
+            exit 1
+          fi
 
       - name: Serve the test mod pack
         shell: bash
@@ -1745,8 +1878,27 @@ jobs:
       - name: Install the software renderer
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa
+          # Der Client laeuft in einem virtuellen Display: dafuer braucht er xvfb
+          # und die Mesa-Bibliotheken. Das `apt-get update` schlaegt manchmal fehl,
+          # wenn ein Spiegelserver gerade stoert - der Schritt wiederholt sich dann,
+          # statt den ganzen Test zu kippen.
+          INSTALLED=0
+
+          for ATTEMPT in 1 2 3; do
+            if sudo apt-get update \
+               && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
+              INSTALLED=1
+              break
+            fi
+
+            echo "::warning title=Apt::Der Versuch ${ATTEMPT} ist fehlgeschlagen - es wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$INSTALLED" -ne 1 ]; then
+            echo "::error title=Apt::xvfb und die Mesa-Bibliotheken liessen sich nicht installieren"
+            exit 1
+          fi
 
       - name: Serve the test mod pack
         shell: bash
@@ -1943,8 +2095,27 @@ jobs:
       - name: Install the software renderer
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa
+          # Der Client laeuft in einem virtuellen Display: dafuer braucht er xvfb
+          # und die Mesa-Bibliotheken. Das `apt-get update` schlaegt manchmal fehl,
+          # wenn ein Spiegelserver gerade stoert - der Schritt wiederholt sich dann,
+          # statt den ganzen Test zu kippen.
+          INSTALLED=0
+
+          for ATTEMPT in 1 2 3; do
+            if sudo apt-get update \
+               && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
+              INSTALLED=1
+              break
+            fi
+
+            echo "::warning title=Apt::Der Versuch ${ATTEMPT} ist fehlgeschlagen - es wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$INSTALLED" -ne 1 ]; then
+            echo "::error title=Apt::xvfb und die Mesa-Bibliotheken liessen sich nicht installieren"
+            exit 1
+          fi
 
       - name: Install a mod that belongs to the player
         shell: bash
