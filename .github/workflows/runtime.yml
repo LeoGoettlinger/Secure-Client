@@ -334,17 +334,23 @@ jobs:
           # und die Mesa-Bibliotheken. Das `apt-get update` schlaegt manchmal fehl,
           # wenn ein Spiegelserver gerade stoert - der Schritt wiederholt sich dann,
           # statt den ganzen Test zu kippen.
+          #
+          # Der Schritt hat im December 2026 dreimal hintereinander alle drei
+          # Versuche verloren: der Spiegelserver war laenger nicht erreichbar.
+          # Deshalb versucht er es jetzt fuenfmal, wartet laenger zwischen den
+          # Versuchen und laesst apt selbst noch einmal wiederholen, bevor es
+          # aufgibt. `-o Acquire::Retries=3` fasst jeden einzelnen Download an.
           INSTALLED=0
 
-          for ATTEMPT in 1 2 3; do
-            if sudo apt-get update \
-               && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
+          for ATTEMPT in 1 2 3 4 5; do
+            if sudo apt-get -o Acquire::Retries=3 update \
+               && sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
               INSTALLED=1
               break
             fi
 
             echo "::warning title=Apt::Der Versuch ${ATTEMPT} ist fehlgeschlagen - es wird erneut versucht"
-            sleep 10
+            sleep $((ATTEMPT * 15))
           done
 
           if [ "$INSTALLED" -ne 1 ]; then
@@ -521,17 +527,23 @@ jobs:
           # und die Mesa-Bibliotheken. Das `apt-get update` schlaegt manchmal fehl,
           # wenn ein Spiegelserver gerade stoert - der Schritt wiederholt sich dann,
           # statt den ganzen Test zu kippen.
+          #
+          # Der Schritt hat im December 2026 dreimal hintereinander alle drei
+          # Versuche verloren: der Spiegelserver war laenger nicht erreichbar.
+          # Deshalb versucht er es jetzt fuenfmal, wartet laenger zwischen den
+          # Versuchen und laesst apt selbst noch einmal wiederholen, bevor es
+          # aufgibt. `-o Acquire::Retries=3` fasst jeden einzelnen Download an.
           INSTALLED=0
 
-          for ATTEMPT in 1 2 3; do
-            if sudo apt-get update \
-               && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
+          for ATTEMPT in 1 2 3 4 5; do
+            if sudo apt-get -o Acquire::Retries=3 update \
+               && sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
               INSTALLED=1
               break
             fi
 
             echo "::warning title=Apt::Der Versuch ${ATTEMPT} ist fehlgeschlagen - es wird erneut versucht"
-            sleep 10
+            sleep $((ATTEMPT * 15))
           done
 
           if [ "$INSTALLED" -ne 1 ]; then
@@ -800,17 +812,23 @@ jobs:
           # und die Mesa-Bibliotheken. Das `apt-get update` schlaegt manchmal fehl,
           # wenn ein Spiegelserver gerade stoert - der Schritt wiederholt sich dann,
           # statt den ganzen Test zu kippen.
+          #
+          # Der Schritt hat im December 2026 dreimal hintereinander alle drei
+          # Versuche verloren: der Spiegelserver war laenger nicht erreichbar.
+          # Deshalb versucht er es jetzt fuenfmal, wartet laenger zwischen den
+          # Versuchen und laesst apt selbst noch einmal wiederholen, bevor es
+          # aufgibt. `-o Acquire::Retries=3` fasst jeden einzelnen Download an.
           INSTALLED=0
 
-          for ATTEMPT in 1 2 3; do
-            if sudo apt-get update \
-               && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
+          for ATTEMPT in 1 2 3 4 5; do
+            if sudo apt-get -o Acquire::Retries=3 update \
+               && sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
               INSTALLED=1
               break
             fi
 
             echo "::warning title=Apt::Der Versuch ${ATTEMPT} ist fehlgeschlagen - es wird erneut versucht"
-            sleep 10
+            sleep $((ATTEMPT * 15))
           done
 
           if [ "$INSTALLED" -ne 1 ]; then
@@ -1017,17 +1035,23 @@ jobs:
           # und die Mesa-Bibliotheken. Das `apt-get update` schlaegt manchmal fehl,
           # wenn ein Spiegelserver gerade stoert - der Schritt wiederholt sich dann,
           # statt den ganzen Test zu kippen.
+          #
+          # Der Schritt hat im December 2026 dreimal hintereinander alle drei
+          # Versuche verloren: der Spiegelserver war laenger nicht erreichbar.
+          # Deshalb versucht er es jetzt fuenfmal, wartet laenger zwischen den
+          # Versuchen und laesst apt selbst noch einmal wiederholen, bevor es
+          # aufgibt. `-o Acquire::Retries=3` fasst jeden einzelnen Download an.
           INSTALLED=0
 
-          for ATTEMPT in 1 2 3; do
-            if sudo apt-get update \
-               && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
+          for ATTEMPT in 1 2 3 4 5; do
+            if sudo apt-get -o Acquire::Retries=3 update \
+               && sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
               INSTALLED=1
               break
             fi
 
             echo "::warning title=Apt::Der Versuch ${ATTEMPT} ist fehlgeschlagen - es wird erneut versucht"
-            sleep 10
+            sleep $((ATTEMPT * 15))
           done
 
           if [ "$INSTALLED" -ne 1 ]; then
@@ -1334,17 +1358,23 @@ jobs:
           # und die Mesa-Bibliotheken. Das `apt-get update` schlaegt manchmal fehl,
           # wenn ein Spiegelserver gerade stoert - der Schritt wiederholt sich dann,
           # statt den ganzen Test zu kippen.
+          #
+          # Der Schritt hat im December 2026 dreimal hintereinander alle drei
+          # Versuche verloren: der Spiegelserver war laenger nicht erreichbar.
+          # Deshalb versucht er es jetzt fuenfmal, wartet laenger zwischen den
+          # Versuchen und laesst apt selbst noch einmal wiederholen, bevor es
+          # aufgibt. `-o Acquire::Retries=3` fasst jeden einzelnen Download an.
           INSTALLED=0
 
-          for ATTEMPT in 1 2 3; do
-            if sudo apt-get update \
-               && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
+          for ATTEMPT in 1 2 3 4 5; do
+            if sudo apt-get -o Acquire::Retries=3 update \
+               && sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
               INSTALLED=1
               break
             fi
 
             echo "::warning title=Apt::Der Versuch ${ATTEMPT} ist fehlgeschlagen - es wird erneut versucht"
-            sleep 10
+            sleep $((ATTEMPT * 15))
           done
 
           if [ "$INSTALLED" -ne 1 ]; then
@@ -1535,17 +1565,23 @@ jobs:
           # und die Mesa-Bibliotheken. Das `apt-get update` schlaegt manchmal fehl,
           # wenn ein Spiegelserver gerade stoert - der Schritt wiederholt sich dann,
           # statt den ganzen Test zu kippen.
+          #
+          # Der Schritt hat im December 2026 dreimal hintereinander alle drei
+          # Versuche verloren: der Spiegelserver war laenger nicht erreichbar.
+          # Deshalb versucht er es jetzt fuenfmal, wartet laenger zwischen den
+          # Versuchen und laesst apt selbst noch einmal wiederholen, bevor es
+          # aufgibt. `-o Acquire::Retries=3` fasst jeden einzelnen Download an.
           INSTALLED=0
 
-          for ATTEMPT in 1 2 3; do
-            if sudo apt-get update \
-               && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
+          for ATTEMPT in 1 2 3 4 5; do
+            if sudo apt-get -o Acquire::Retries=3 update \
+               && sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
               INSTALLED=1
               break
             fi
 
             echo "::warning title=Apt::Der Versuch ${ATTEMPT} ist fehlgeschlagen - es wird erneut versucht"
-            sleep 10
+            sleep $((ATTEMPT * 15))
           done
 
           if [ "$INSTALLED" -ne 1 ]; then
@@ -1704,17 +1740,23 @@ jobs:
           # und die Mesa-Bibliotheken. Das `apt-get update` schlaegt manchmal fehl,
           # wenn ein Spiegelserver gerade stoert - der Schritt wiederholt sich dann,
           # statt den ganzen Test zu kippen.
+          #
+          # Der Schritt hat im December 2026 dreimal hintereinander alle drei
+          # Versuche verloren: der Spiegelserver war laenger nicht erreichbar.
+          # Deshalb versucht er es jetzt fuenfmal, wartet laenger zwischen den
+          # Versuchen und laesst apt selbst noch einmal wiederholen, bevor es
+          # aufgibt. `-o Acquire::Retries=3` fasst jeden einzelnen Download an.
           INSTALLED=0
 
-          for ATTEMPT in 1 2 3; do
-            if sudo apt-get update \
-               && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
+          for ATTEMPT in 1 2 3 4 5; do
+            if sudo apt-get -o Acquire::Retries=3 update \
+               && sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
               INSTALLED=1
               break
             fi
 
             echo "::warning title=Apt::Der Versuch ${ATTEMPT} ist fehlgeschlagen - es wird erneut versucht"
-            sleep 10
+            sleep $((ATTEMPT * 15))
           done
 
           if [ "$INSTALLED" -ne 1 ]; then
@@ -1882,17 +1924,23 @@ jobs:
           # und die Mesa-Bibliotheken. Das `apt-get update` schlaegt manchmal fehl,
           # wenn ein Spiegelserver gerade stoert - der Schritt wiederholt sich dann,
           # statt den ganzen Test zu kippen.
+          #
+          # Der Schritt hat im December 2026 dreimal hintereinander alle drei
+          # Versuche verloren: der Spiegelserver war laenger nicht erreichbar.
+          # Deshalb versucht er es jetzt fuenfmal, wartet laenger zwischen den
+          # Versuchen und laesst apt selbst noch einmal wiederholen, bevor es
+          # aufgibt. `-o Acquire::Retries=3` fasst jeden einzelnen Download an.
           INSTALLED=0
 
-          for ATTEMPT in 1 2 3; do
-            if sudo apt-get update \
-               && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
+          for ATTEMPT in 1 2 3 4 5; do
+            if sudo apt-get -o Acquire::Retries=3 update \
+               && sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
               INSTALLED=1
               break
             fi
 
             echo "::warning title=Apt::Der Versuch ${ATTEMPT} ist fehlgeschlagen - es wird erneut versucht"
-            sleep 10
+            sleep $((ATTEMPT * 15))
           done
 
           if [ "$INSTALLED" -ne 1 ]; then
@@ -2099,17 +2147,23 @@ jobs:
           # und die Mesa-Bibliotheken. Das `apt-get update` schlaegt manchmal fehl,
           # wenn ein Spiegelserver gerade stoert - der Schritt wiederholt sich dann,
           # statt den ganzen Test zu kippen.
+          #
+          # Der Schritt hat im December 2026 dreimal hintereinander alle drei
+          # Versuche verloren: der Spiegelserver war laenger nicht erreichbar.
+          # Deshalb versucht er es jetzt fuenfmal, wartet laenger zwischen den
+          # Versuchen und laesst apt selbst noch einmal wiederholen, bevor es
+          # aufgibt. `-o Acquire::Retries=3` fasst jeden einzelnen Download an.
           INSTALLED=0
 
-          for ATTEMPT in 1 2 3; do
-            if sudo apt-get update \
-               && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
+          for ATTEMPT in 1 2 3 4 5; do
+            if sudo apt-get -o Acquire::Retries=3 update \
+               && sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends xvfb libgl1-mesa-dri libglu1-mesa; then
               INSTALLED=1
               break
             fi
 
             echo "::warning title=Apt::Der Versuch ${ATTEMPT} ist fehlgeschlagen - es wird erneut versucht"
-            sleep 10
+            sleep $((ATTEMPT * 15))
           done
 
           if [ "$INSTALLED" -ne 1 ]; then

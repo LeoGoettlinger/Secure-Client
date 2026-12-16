@@ -338,10 +338,10 @@ Adresse aus der Allowlist:
 {
   "id": "secureclientadditions",
   "name": "Secure Client Additions",
-  "version": "1.1.7",
-  "sha256": "b097ead855be3604afa6ea9461667fbe33d196d4bc6d9a94ed7555f98be3b4e9",
-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.7/secure-client-additions-1.1.7.jar",
-  "target": "secure-client-additions-1.1.7.jar",
+  "version": "1.1.8",
+  "sha256": "01dd67e4c4779bed82f81f765a32e9589d9495a8b97f3bfd221417e9949e1aad",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.8/secure-client-additions-1.1.8.jar",
+  "target": "secure-client-additions-1.1.8.jar",
   "owner": "modpack"
 }
 ```
@@ -835,9 +835,26 @@ immer die UUID in die Datei.
 kann, ist ebenfalls eine leere Liste - nicht "alle duerfen".
 
 Die Rechte aus `admins.json` gelten fuer die **Server**-Aktionen. Das lokale
-Admin-Menue des Clients (Minus-Taste) ist davon getrennt: es zeigt die Daten des
-Clients und erlaubt die lokale Verwaltung (Pruefungen, Sperren zurueckholen,
-Handregeln) - diese Rechte braucht niemandem.
+Admin-Menue des Clients (Minus-Taste) zeigt die Daten des Clients und erlaubt die
+lokale Verwaltung (Pruefungen, Sperren zurueckholen, Handregeln).
+
+**Das Admin-Menue oeffnet nicht fuer jeden.** Es zeigt, welche Mods geladen sind und
+was der Server ueber den Spieler bekommen wuerde - das sind Angaben ueber die Maschine
+des Spielers. Duerfen oeffnen es nur:
+
+* die Spieler aus `allowed-usernames.json` - sie sind von den Pruefungen ausgenommen
+  und sehen deshalb den Zustand ihrer eigenen Maschine;
+* die Administratoren aus `admins.json` - sie entscheiden, was der Server mit einer
+  Meldung macht. Erkannt werden sie **ueber die UUID**; der Name reicht nur, wenn die
+  Liste ueberhaupt keine UUID nennt;
+* der Besitzer der Maschine, wenn er die Pruefungen auch fuer sich laufen laesst
+  (`checksForMe` in `admin.json` neben dem Cache der Mod - das ist eine lokale Datei,
+  die nur der Besitzer der Maschine schreiben kann).
+
+Fuer alle anderen bleibt das Menue zu. Sie sehen eine kurze Meldung, **keinen** Inhalt.
+Laesst sich die Konfiguration des ModPacks nicht lesen, bleibt das Menue ebenfalls zu:
+ohne die Listen der ausgenommenen Spieler und der Administratoren laesst sich niemand
+erkennen.
 
 ---
 

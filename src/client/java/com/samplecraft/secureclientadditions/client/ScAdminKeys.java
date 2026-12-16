@@ -1,6 +1,10 @@
 package com.samplecraft.secureclientadditions.client;
 
+import java.util.UUID;
+
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
+import com.samplecraft.secureclientadditions.config.AdminSettings;
+import com.samplecraft.secureclientadditions.config.ScConfigService;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
@@ -78,8 +82,45 @@ public final class ScAdminKeys {
 
 	/** Opens the admin menu. */
 	private static void open(Minecraft client) {
-		SecureClientAdditions.LOGGER.info("The admin menu is opened");
+		AdminMenuAccess.Decision decision = decide(client);
+
+		if (!AdminMenuAccess.mayOpen(decision)) {
+			// Das Menue zeigt, welche Mods geladen sind und was der Server ueber
+			// diesen Spieler bekommen wuerde. Das ist eine Angabe ueber die Maschine
+			// des Spielers - sie gehoert nur den Leuten, die sie auch bekommen
+			// duerfen: den ausgenommenen Spielern und den Administratoren.
+			SecureClientAdditions.LOGGER.info("The admin menu stays closed: {}", decision);
+
+			client.execute(() -> client.gui.setScreen(
+					new ScInfoScreen("Admin-Menue", AdminMenuAccess.refusal(decision))));
+
+			return;
+		}
+
+		SecureClientAdditions.LOGGER.info("The admin menu is opened ({})", decision);
 
 		client.execute(() -> client.gui.setScreen(new ScAdminScreen()));
+	}
+
+	/**
+	 * Determines who the player is.
+	 *
+	 * @param client the client
+	 * @return the decision
+	 */
+	private static AdminMenuAccess.Decision decide(Minecraft client) {
+		String username = "";
+
+		UUID uuid = null;
+
+		try {
+			username = client.getGameProfile().name();
+			uuid = client.getGameProfile().id();
+		} catch (Exception e) {
+			SecureClientAdditions.LOGGER.warn("The name of the player is unknown: {}", e.toString());
+		}
+
+		return AdminMenuAccess.decide(ScConfigService.get().config(), ScConfigService.get().loaded(),
+				username, uuid, AdminSettings.get().checksForMe());
 	}
 }
