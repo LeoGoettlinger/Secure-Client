@@ -20,6 +20,7 @@ und ueber GitHub Actions gebaut.
 | **"Server Spielen"-Button** | Der Mehrspieler-Knopf im Hauptmenü wird durch **"Server Spielen"** ersetzt. Der Knopf verbindet sich direkt mit der IP aus der Haupt-Config des ModPack-Repos. |
 | **Ban-/Deaktivierungs-Screen** | Bei einer Sperre zeigt der Client einen Vollbild-Screen mit **Grund** und **Dauer**. |
 | **Erlaubte Benutzernamen** | Namen auf der Allowlist werden von **allen** Pruefungen und Blockaden ausgenommen. |
+| **Admin-Menue** | Die **Minus-Taste** oeffnet ein Menue mit den Antworten des Servers, den gesperrten Dateien und der Moeglichkeit, eine Sperre zurueckzunehmen. |
 | **Server-Kommunikation** | Der Server erkennt Clients ohne Mod und entfernt sie. |
 
 ## Server
@@ -46,8 +47,10 @@ geladen werden.
 
 ### Konfiguration einrichten (einmalig)
 
-Die Mod liest ihre Konfiguration aus `SC-ModPack/main/secure-client/`. Der fertige Stand
-liegt dort bereits (PR #6, Merge-Commit `03e693d`). Für ein späteres Update genügt:
+Die Mod liest ihre Konfiguration aus `SC-ModPack/main/secure-client/`. Der Stand von
+**v1.1.6** — der Besitz einer Datei, das Sperren statt dem Löschen, die Administratoren in
+`admins.json` — liegt dort **noch nicht**; er steckt im Patch `docs/sc-modpack.patch`
+dieses Repos. Für ein späteres Update genügt:
 
 ```bash
 bash scripts/publish_modpack.sh
