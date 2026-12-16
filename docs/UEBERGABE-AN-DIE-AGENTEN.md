@@ -362,7 +362,7 @@ Der Quellcode des echten Produktionspacks (`NoRiskClient/nrc-configs`, Commit vo
 | URL und Dateiname der 23 | **0 Abweichungen** |
 | Die 3 weiteren Eintraege | `secureclientadditions` (die Mod selbst), `nrc-mini`, `nrc-standalone` — genau die erwarteten |
 | Besitzer der ausgelieferten Allowlist | 25 × `launcher`, 1 × `modpack` |
-| `norisk-prod` in **26.4** | 19 Mods — **4 weniger** (`appleskin`, `ferrite-core`, `shulkerboxtooltip`, `waveycapes`) |
+| `norisk-prod` in **26.4** | 19 Mods — **4 weniger** (`appleskin`, `ferrite-core`, `shulkerboxtooltip`, `waveycapes`). **Kein Risiko:** die Allowlist nennt **mehr** Mods als das Pack liefert, und der Client meldet eine fehlende Datei nur, wenn der Eintrag **gepinnt** ist (Version oder Hash). Die 25 offiziellen Einträge sind **nicht** gepinnt — es gibt **0** davon. |
 | Die Build-IDs unterscheiden sich | `sodium-WpLMZKBh.jar` (26.3) gegen `sodium-Q5eO2uNw.jar` (26.4) |
 
 **Zwei Befunde daraus — beide sind behoben.**
