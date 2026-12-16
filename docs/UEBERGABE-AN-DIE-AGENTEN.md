@@ -303,6 +303,8 @@ dieser Arbeit bekannt waren. Das Ergebnis:
 | Der Launcher **traescht** Mods aus dem Profil-Ordner, die nicht zum Pack gehoeren | `mod_downloader.rs:250` | der Client darf dort nichts umbenennen, was der Launcher als Verwaltungssache behandelt |
 | Der Launcher **loescht** bei einer Reparatur den ganzen Mod-Ordner | `repair_utils.rs:117` | Argument gegen Eingriffe in den Launcher-Ordner |
 | Der Import aus anderen Launchern **befuellt den Cache** | `launcher_import/resolve.rs:394` | eine importierte Mod sieht aus wie eine Mod des Launchers — der Allowlist entscheidet, nicht der Pfad |
+| Die **Overrides einer `.noriskpack`** landen in `<Instanz>/mods` (Top-Level) | `norisk_packs.rs:417`, `:503` | **das ist der entscheidende Beleg fuer die Administrator-Regel**: die eigene Mod des Administrators kommt vom Launcher in genau den Ordner, in dem sonst die Mods des Spielers liegen. Nur die Allowlist kann sie unterscheiden. |
+| **Sync-Pack-Mods** laufen durch dieselbe Aufloesung und stehen in der Meta-Liste | `installer.rs:695`, `mod_resolver.rs:615` | sie stehen damit in `fabric.addMods` — der Client erkennt sie als Dateien des Launchers |
 
 **Die eine echte Luecke: Forge und NeoForge.**
 
@@ -328,6 +330,19 @@ er `nrc.addMods` und `nrc.modsFolder` mitlesen und beide Meta-Dateinamen kennen.
 Stelle ist `ModsFolder.resolve()` (nur `fabric.modsFolder`) und
 `ArtefactOwnership.launcherFiles()` (nur `fabric.addMods`). Beide sind **rein** und ohne
 laufendes Spiel pruefbar — die Aenderung waere also klein und testbar.
+
+**Die Ordner, die der Client kennen muss — vollstaendig:**
+
+| Ordner | Was der Launcher damit macht | Wie der Client ihn behandelt |
+|---|---|---|
+| `<Launcher-Daten>/mod_cache` | der gemeinsame Cache aller Mods | Dateien daraus stehen in der Meta-Liste → Launcher |
+| `<Launcher-Daten>/runtime/nrc_fabric_mods_*.txt` | die Liste fuer Fabric | die Quelle von `fabric.addMods` |
+| `<Launcher-Daten>/runtime/nrc_forge_mods_*.txt` | die Liste fuer Forge | die Quelle von `nrc.addMods` |
+| `<Instanz>/mods/nrc-<Version>-fabric` | der Ordner des Launchers | gehoert dem Launcher (`loaderHasItsOwnFolder`) |
+| `<Instanz>/mods/nrc-<Version>-forge`, `-neoforge` | dasselbe fuer die anderen Loader | gehoert dem Launcher |
+| `<Instanz>/mods` (Top-Level) | **hier** landen die Overrides der `.noriskpack` **und** die Mods, die der Spieler von Hand legt | gehoert dem **Spieler** — die Allowlist entscheidet |
+| `<Instanz>/custom_mods` | Legacy-Ordner fuer lokal importierte Mods; sie gehen mit ihrem Pfad in die Meta-Liste | gehoert dem Spieler (liegt im Spielverzeichnis) |
+| `<Instanz>/mods/nrc-<Version>-fabric-<Kuerzel>` | geteilte Profile | gehoert dem Launcher |
 
 **Was der Client nicht mit dem Launcher teilt:** die lokale Blockliste des Launchers
 (`blocked_mods_commands.rs`) wird **nicht** gelesen. Der Client hat seine eigene
