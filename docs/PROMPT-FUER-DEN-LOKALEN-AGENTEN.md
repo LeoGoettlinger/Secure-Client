@@ -2,8 +2,9 @@
 
 **An:** den Agenten, der auf dem Rechner des Benutzers läuft (Claude Code, Cursor, o. ä.).
 **Von:** dem Agenten, der [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client) pflegt.
-**Stand:** 2026-12-15 — Secure-Client `main` = `d3c4e45`, PR #17 (Branch
-`arena/9a0ea310-secure-client`) **zusammengeführt**, Release `v1.1.6` veröffentlicht.
+**Stand:** 2026-12-15 — Secure-Client `main` enthält **PR #17** (Besitz einer Datei,
+Sperren, Administratoren, Report) und **PR #19** (Selbst-Update auf v1.1.6), Release
+`v1.1.6` veröffentlicht.
 Die Änderungen aus PR #17 (`owner`-Feld mit drei Werten, der Client löscht nichts mehr,
 Leerlisten-Regel, Server-Packs, Besitz der Mods des Administrators, `admins.json`) sind
 **veröffentlicht**. Der Generator setzt den Besitzer inzwischen
