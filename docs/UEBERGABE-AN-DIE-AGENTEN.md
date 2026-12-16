@@ -253,6 +253,28 @@ Die beiden Klassen liegen in `src/main`, damit sie **ohne laufendes Spiel** gepr
 koennen - wie `ArtefactRules` und `ArtefactOwnership`. Die CI fuehrt die Tests der Mod jetzt
 in einem eigenen Schritt aus ("Test the rules of the mod"), damit sie sichtbar sind.
 
+### 1.4d Die Grenze der Durchsetzung — was der Client **nicht** verhindern kann
+
+Das muss der Betreiber wissen, sonst hält er den Client fuer einen Schutz, der er nicht
+ist. Der Client ist ein **Melder**, kein **Riegel**:
+
+* **Fabric laedt alle Mods, bevor der Client zum ersten Mal prueft.** Die Mixins und die
+  Client-Entrypoints einer nicht erlaubten Mod sind also lange aktiv, bevor der Report
+  den Server erreicht und der Server den Spieler entfernt. Bis dahin hat die Mod bereits
+  gearbeitet.
+* **Ein Kick beendet das Spiel nicht sofort.** Zwischen der Meldung und dem Kick liegt
+  der Weg ueber den Server; ein Mod mit einem eigenen Thread kann in diesem Fenster noch
+  handeln.
+* **Was der Client wirklich erreicht:** die Datei wird beim naechsten Start **nicht mehr
+  geladen** (umbenannt nach `.disabled`), der Report nennt sie, und der Server entfernt
+  den Spieler. Der Schaden, den die Mod bis dahin angerichtet hat, bleibt.
+* **Was der Client nicht erreicht:** er kann eine Mod nicht am Laden hindern, die er erst
+  nach dem Start sieht, und er kann nichts rueckgängig machen, was sie vorher getan hat.
+
+Der einzige Ort, an dem eine Mod **vor** ihrem ersten Code ausgeschlossen werden kann,
+ist die Allowlist der Instanz bzw. die Liste des Launchers — also **vor** dem Start des
+Spiels. Deshalb ist die Allowlist das entscheidende Instrument und nicht der Client.
+
 ### 1.5 Die Spezifikation
 
 `Prompt.md` ist die **einzige** Format-Spezifikation und wird von `check_prompt.py`
