@@ -71,7 +71,16 @@ public final class AllowlistWriter {
 	}
 
 	/**
-	 * Builds the entries for the mods that are loaded.
+	 * Builds the entries for the new allow list.
+	 *
+	 * <p>Der Entwurf ist die Allowlist, wie sie ist, plus die Mods, die gerade laufen
+	 * und die Allowlist noch nicht nennt. Die Reihenfolge der Allowlist bleibt
+	 * erhalten, damit der Unterschied beim Einfuegen klein bleibt.</p>
+	 *
+	 * <p>Die Eintraege, die **nicht geladen** sind, bleiben auch stehen. Sie zu
+	 * streichen waere ein Fehler: `nrc-mini` und `nrc-standalone` sind Alternativen zum
+	 * Produktionspack und werden bei `norisk-prod` nie geladen. Wer den Entwurf einfuegt,
+	 * wuerde sie sonst aus der Allowlist verlieren - und damit die Nightly-Packs.</p>
 	 *
 	 * @param mods the mods that are loaded
 	 * @param allowList the entries of the allow list of the mod pack
@@ -81,12 +90,17 @@ public final class AllowlistWriter {
 			List<ScConfig.AllowedEntry> allowList) {
 		List<Entry> entries = new ArrayList<>();
 
+		for (ScConfig.AllowedEntry known : allowList == null
+				? List.<ScConfig.AllowedEntry>of() : allowList) {
+			entries.add(fromAllowList(known));
+		}
+
 		for (ModPackCompare.LoadedMod mod : mods == null ? List.<ModPackCompare.LoadedMod>of() : mods) {
 			ScConfig.AllowedEntry known = ArtefactRules.findEntry(allowList, mod.id(), mod.name(),
 					mod.fileName());
 
 			if (known != null) {
-				entries.add(fromAllowList(known));
+				// Die Mod steht schon in der Allowlist - ihr Eintrag bleibt unveraendert.
 				continue;
 			}
 

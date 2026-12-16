@@ -42,6 +42,49 @@ class AllowlistWriterTest {
 	}
 
 	@Test
+	void theEntriesThatAreNotLoadedStayInTheAllowList() {
+		// Bei norisk-prod werden nrc-mini und nrc-standalone nie geladen. Sie aus
+		// der Allowlist zu streichen waere ein Fehler - wer den Entwurf einfuegt,
+		// verliert die beiden Nightly-Packs.
+		ScConfig.AllowedEntry mini = new ScConfig.AllowedEntry("nrc-mini", "nrc-mini", null, null,
+				"", null, "nrc-mini.jar", "https://example.invalid/nrc-mini.jar", "launcher");
+
+		ScConfig.AllowedEntry standalone = new ScConfig.AllowedEntry("nrc-standalone",
+				"nrc-standalone", null, null, "", null, "nrc-standalone.jar",
+				"https://example.invalid/nrc-standalone.jar", "launcher");
+
+		ModPackCompare.LoadedMod sodium = new ModPackCompare.LoadedMod("sodium", "Sodium",
+				"0.6.0", "b".repeat(64), "sodium.jar", true, false);
+
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(sodium),
+				List.of(mini, standalone));
+
+		assertEquals(3, entries.size(), "die beiden Nightly-Packs bleiben und die Mod des "
+				+ "Launchers kommt dazu");
+
+		assertEquals("nrc-mini", entries.get(0).id());
+		assertEquals("nrc-standalone", entries.get(1).id());
+		assertEquals("sodium", entries.get(2).id());
+		assertEquals("https://example.invalid/nrc-mini.jar", entries.get(0).url(),
+				"die Adresse der Nightly-Packs bleibt stehen");
+	}
+
+	@Test
+	void aModThatIsNamedAlreadyIsNotWrittenTwice() {
+		ScConfig.AllowedEntry sodium = new ScConfig.AllowedEntry("Sodium", "sodium", null, null,
+				"", null, "sodium.jar", "https://example.invalid/sodium.jar", "launcher");
+
+		ModPackCompare.LoadedMod loaded = new ModPackCompare.LoadedMod("sodium", "Sodium",
+				"0.6.0", "c".repeat(64), "sodium.jar", true, false);
+
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(loaded),
+				List.of(sodium));
+
+		assertEquals(1, entries.size(), "eine Mod kommt nicht doppelt vor");
+		assertEquals("https://example.invalid/sodium.jar", entries.get(0).url());
+	}
+
+	@Test
 	void aModOfTheLauncherGetsNoHashAndNoVersion() {
 		// Der Launcher liefert die Mods des offiziellen Packs in einer anderen
 		// Baustufe fuer jeden Spieler: ein Hash wuerde bei jedem Spieler eine

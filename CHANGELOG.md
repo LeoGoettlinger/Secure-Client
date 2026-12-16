@@ -21,6 +21,10 @@ Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
   `<gameDir>/secure-client-additions/allowlist-entwurf.json` und legt sie in die
   Zwischenablage. Der Administrator kopiert sie in die `mods`-Liste der
   `allowlist.json` des ModPack-Repos.
+  * Der Entwurf ist die Allowlist, wie sie ist, **plus** die Mods, die gerade laufen und
+    die Allowlist noch nicht nennt. Die Eintraege, die nicht geladen sind, bleiben
+    stehen: `nrc-mini` und `nrc-standalone` sind Alternativen zum Produktionspack und
+    werden bei `norisk-prod` nie geladen.
   * Eine Mod, die schon in der Allowlist steht, **behaelt ihren Eintrag**. Ihr SHA-256
     ist der Beweis, dass die Datei nicht ausgetauscht wurde - ein neuer Eintrag, der aus
     einem laufenden Spiel gebaut wird, wuerde eine ausgetauschte Datei als "richtig"

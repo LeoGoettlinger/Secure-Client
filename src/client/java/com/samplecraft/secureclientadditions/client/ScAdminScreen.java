@@ -213,10 +213,13 @@ public class ScAdminScreen extends Screen {
 		}
 
 		body.addChild(text("Allowlist aus den geladenen Mods erzeugen", true));
-		body.addChild(text("Der Entwurf nennt die Mods des Launchers mit ihrer Adresse aus "
-				+ "der Allowlist und die eigenen Mods mit ihrem SHA-256. Eine Mod, die der "
-				+ "Launcher liefert und die nicht in der Allowlist steht, wird ohne Adresse "
-				+ "geschrieben - sie gehoert dann aus dem offiziellen Pack uebernommen.",
+		body.addChild(text("Der Entwurf ist die Allowlist, wie sie ist, plus die Mods, die "
+				+ "gerade laufen und die Allowlist noch nicht nennt. Die Eintraege, die "
+				+ "nicht geladen sind, bleiben stehen - nrc-mini und nrc-standalone sind "
+				+ "Alternativen zum Produktionspack. Eine eigene Mod bekommt ihren SHA-256 "
+				+ "und ihre Version aus dem JAR. Eine Mod, die der Launcher liefert und die "
+				+ "nicht in der Allowlist steht, wird ohne Adresse geschrieben - sie "
+				+ "gehoert dann aus dem offiziellen Pack uebernommen.",
 				false));
 
 		body.addChild(Button.builder(Component.literal("Allowlist erzeugen"),

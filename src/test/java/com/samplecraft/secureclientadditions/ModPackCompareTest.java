@@ -161,12 +161,13 @@ class ModPackCompareTest {
 
 	@Test
 	void theEntryIsFoundByTheNameOfTheFile() {
-		// Die Datei heisst "sodium-0.6.0.jar", die Allowlist nennt "sodium".
+		// Die Datei heisst "sodium-0.6.0.jar" und die Allowlist nennt nur den
+		// Dateinamen - weder die Mod-ID noch der Anzeigename stehen drin.
 		ModPackCompare.LoadedMod sodium = new ModPackCompare.LoadedMod("sodium", "Sodium",
 				"0.6.0", "a".repeat(64), "sodium-0.6.0.jar", false, true);
 
 		ModPackCompare.Report report = ModPackCompare.compare(List.of(sodium),
-				List.of(entry("sodium", "sodium", null, null)), List.of());
+				List.of(entry("sodium-0.6.0", null, null, null)), List.of());
 
 		assertTrue(report.matches(), "die Mod wird ueber den Dateinamen gefunden");
 		assertEquals(List.of(), report.notLoaded());

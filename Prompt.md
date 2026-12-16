@@ -257,13 +257,19 @@ Clients (Minus-Taste) hat dafuer die Seite **"Modpack"**:
   eine Mod des offiziellen Packs nicht nennt.
 * Die Eintraege der Allowlist, die **nicht geladen** sind, werden ebenfalls genannt. Das
   ist kein Fehler: `nrc-mini` und `nrc-standalone` sind Alternativen zum Produktionspack.
-* Ein Knopf **"Allowlist erzeugen"** schreibt die Eintraege der geladenen Mods als JSON in
+* Ein Knopf **"Allowlist erzeugen"** schreibt die Eintraege der Allowlist als JSON in
   `<gameDir>/secure-client-additions/allowlist-entwurf.json` und legt sie in die
   Zwischenablage. Der Administrator kopiert sie in die `mods`-Liste der `allowlist.json` des
   ModPack-Repos.
 
-**Zwei Regeln fuer den Entwurf - sie sind wichtig:**
+**Drei Regeln fuer den Entwurf - sie sind wichtig:**
 
+* **Der Entwurf ist die Allowlist, wie sie ist, plus die Mods, die noch nicht drin
+  stehen.** Die Reihenfolge der Allowlist bleibt erhalten, damit der Unterschied beim
+  Einfuegen klein bleibt. Die Eintraege, die **nicht geladen** sind, bleiben auch stehen:
+  `nrc-mini` und `nrc-standalone` sind Alternativen zum Produktionspack und werden bei
+  `norisk-prod` nie geladen. Sie zu streichen waere ein Fehler - wer den Entwurf einfuegt,
+  wuerde die beiden Nightly-Packs verlieren.
 * **Ein Eintrag, der schon in der Allowlist steht, bleibt unveraendert.** Sein SHA-256 ist
   der Beweis, dass die Datei nicht ausgetauscht wurde. Ein Eintrag, der neu aus einem
   laufenden Spiel gebaut wird, wuerde eine ausgetauschte Datei als "richtig" aufnehmen -
