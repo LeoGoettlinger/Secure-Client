@@ -392,8 +392,9 @@ Für den PR braucht es einen Token mit Schreibrechten auf
   `main` geprüft: `git apply --check` sauber, Checker `Fehler: 0`, Tests `Fehler: 0`).
 * Die Aenderung ist auch **lokal** fertig: der Arbeitsbaum `/tmp/scmp` auf dem Branch
   `arena/26f5c33e-launcher-allowlist`, Commits `ec53abb` (Allowlist entscheidet den
-  Besitzer), `c65be34` (Seite „Modpack“ in der `Prompt.md`) und `e4f4bdb` (der Entwurf
-  der Allowlist richtig beschrieben), auf Basis von `eb87234` = `main`.
+  Besitzer), `c65be34` (Seite „Modpack“ in der `Prompt.md`), `e4f4bdb` (der Entwurf der
+  Allowlist richtig beschrieben) und `fc61f3f` (der Client laedt die Mods des Launchers
+  nicht), auf Basis von `eb87234` = `main`.
 * Offen: branch pushen, PR eröffnen, nicht mergen. **Der Push scheitert an den Rechten,
   nicht am Inhalt.** Die App-Installation dieser Sitzung hat auf dem SC-ModPack-Repo nur
   Leserechte: `git push` gibt `403 Permission to … denied`, und die Schreib-Endpunkte der
