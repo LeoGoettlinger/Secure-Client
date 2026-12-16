@@ -37,11 +37,27 @@ public final class ModPackCompare {
 	 * @param version the version from the {@code fabric.mod.json} of the mod
 	 * @param sha256 the hash of the file the mod was loaded from
 	 * @param fileName the name of the file the mod was loaded from
-	 * @param launcherOwned whether the file belongs to the launcher of the player
+	 * @param launcherOwned whether the allow list names the mod as a mod of the launcher
 	 * @param playerFile whether the file lies where the player could have put a mod
+	 * @param pathOwner who owns the file according to its path
 	 */
 	public record LoadedMod(String id, String name, String version, String sha256, String fileName,
-			boolean launcherOwned, boolean playerFile) {
+			boolean launcherOwned, boolean playerFile, ArtefactOwner pathOwner) {
+
+		/**
+		 * Whether the file comes from the launcher of the player.
+		 *
+		 * <p>That is the case for the mods of the mod cache of the launcher and for the
+		 * files in the folder the launcher gave to the loader. The official launcher puts
+		 * both of them into the very same cache - the mods of the official pack and the
+		 * mods that a player installs with the built-in mod downloader. Only the allow
+		 * list tells the two apart.</p>
+		 *
+		 * @return whether the file comes from the launcher
+		 */
+		public boolean fromLauncher() {
+			return pathOwner == ArtefactOwner.LAUNCHER;
+		}
 	}
 
 	/** How a mod fits to the allow list. */

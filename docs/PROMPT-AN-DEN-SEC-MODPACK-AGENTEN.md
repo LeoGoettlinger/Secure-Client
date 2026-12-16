@@ -130,11 +130,22 @@ die Allowlist aufnehmen. Das Zurückholen geht auch über das Admin-Menü (Minus
 3. **`resourcePacks`, `shaders` und `agents` bekommen `"owner": "modpack"`.** Die liefert der
    Client selbst.
 4. **Die eigenen Mods des Administrators** (siehe Aufgabe D) bekommen `"owner": "launcher"` —
-   sie kommen aus der `.noriskpack`.
+   sie kommen aus der `.noriskpack` und der Launcher liefert sie. Sie bekommen ihren
+   SHA-256 und ihre Version aus dem JAR (`"versionFromJar": true`), aber **kein** `file`:
+   der Client installiert sie nicht, und die JAR gehoert nicht ins ModPack-Repository.
+   Zwei Kopien derselben Mod lassen das Spiel nicht starten.
 5. **`"owner": "player"` steht in keinem Allowlist-Eintrag.** Der Wert beschreibt eine
    Datei, die der Spieler selbst besitzt — solche Dateien gehören **nicht** in die
    Allowlist. Der Wert steht nur in der Spezifikation (`Prompt.md`), damit klar ist, was
    mit einer fremden Datei im Mods-Ordner geschieht.
+
+**Die Allowlist entscheidet, wer eine Datei verwaltet — nicht der Pfad.** Der offizielle
+Launcher laedt die Mods des offiziellen Packs in seinen Mod-Cache **und** die Mods, die
+ein Spieler mit dem eingebauten Mod-Downloader (Modrinth/CurseForge) installiert, in
+denselben Cache und in dieselbe Listendatei. Nur ein Eintrag mit `"owner": "launcher"` ist
+eine **offizielle** Mod des Launchers; alles andere gehoert dem Spieler und wird gemeldet
+— der Server entfernt den Spieler dann. Die Datei im Cache wird dabei **nicht**
+umbenannt: der Launcher wuerde sie beim naechsten Start ohnehin wieder herunterladen.
 
 Der Generator trägt das Feld selbst ein, wenn du ihn laufen lässt:
 
@@ -475,7 +486,7 @@ python3 scripts/test_generate_allowlist.py
 * die Mod `secureclientadditions` mit `version`, `sha256` und `url` des juengsten
   Releases — als **erster** Eintrag und mit `"owner": "modpack"`,
 * die eigenen Mods des Administrators mit `"owner": "launcher"` und mit Version und Hash
-  aus ihrer JAR,
+  aus ihrer JAR, und **ohne** einen Pfad unter `files/`,
 * die Resource Packs und Shader der Instanz, mit ihren Dateien unter `files/`.
 
 Und was **nicht** veraendert sein darf: `allowed-usernames.json`, `admins.json`, `bans.json`,
@@ -488,7 +499,9 @@ Und was **nicht** veraendert sein darf: `allowed-usernames.json`, `admins.json`,
 ## 12. Was du ablieferst
 
 1. Jeder Eintrag der Allowlist hat ein Feld `owner` — `launcher` für die Mods des offiziellen
-   Packs und die Mods des Administrators, `modpack` für alles, was der Client selbst liefert.
+   Packs und die Mods des Administrators, `modpack` für alles, was der Client selbst
+   liefert. Ein Eintrag mit `owner: "launcher"` oder `owner: "player"` nennt **kein**
+   `file` — der Client installiert solche Dateien nicht.
 2. Der `_comment` der Allowlist beschreibt die Leerlisten-Regel und die Regel für die
    Packs des Servers.
 3. Die eigenen Mods des Administrators stehen mit `version` und `sha256` in der Allowlist.

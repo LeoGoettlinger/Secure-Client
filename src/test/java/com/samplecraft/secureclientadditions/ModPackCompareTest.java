@@ -96,7 +96,7 @@ class ModPackCompareTest {
 	@Test
 	void theGameItselfIsAllowedOutsideOfTheModsFolder() {
 		ModPackCompare.LoadedMod minecraft = new ModPackCompare.LoadedMod("minecraft", "Minecraft",
-				"26.3", "", "minecraft.jar", false, false);
+				"26.3", "", "minecraft.jar", false, false, ArtefactOwner.INSTALLATION);
 
 		ModPackCompare.Report report = ModPackCompare.compare(List.of(minecraft), List.of(),
 				List.of());
@@ -109,7 +109,7 @@ class ModPackCompareTest {
 		// Eine Datei im Mods-Ordner gehoert dem Spieler - auch wenn sie sich
 		// "minecraft" nennt.
 		ModPackCompare.LoadedMod minecraft = new ModPackCompare.LoadedMod("minecraft", "Minecraft",
-				"26.3", "", "minecraft.jar", false, true);
+				"26.3", "", "minecraft.jar", false, true, ArtefactOwner.PLAYER);
 
 		ModPackCompare.Report report = ModPackCompare.compare(List.of(minecraft), List.of(),
 				List.of());
@@ -133,7 +133,8 @@ class ModPackCompareTest {
 		// Die Mods des Launchers werden vom Client nie gesperrt - der Administrator
 		// soll sie aber sehen, wenn seine Allowlist sie nicht nennt.
 		ModPackCompare.LoadedMod entityculling = new ModPackCompare.LoadedMod("entityculling",
-				"EntityCulling", "1.0", "a".repeat(64), "entityculling.jar", true, false);
+				"EntityCulling", "1.0", "a".repeat(64), "entityculling.jar", true, false,
+				ArtefactOwner.LAUNCHER);
 
 		ModPackCompare.Report report = ModPackCompare.compare(List.of(entityculling), List.of(),
 				List.of());
@@ -164,7 +165,7 @@ class ModPackCompareTest {
 		// Die Datei heisst "sodium-0.6.0.jar" und die Allowlist nennt nur den
 		// Dateinamen - weder die Mod-ID noch der Anzeigename stehen drin.
 		ModPackCompare.LoadedMod sodium = new ModPackCompare.LoadedMod("sodium", "Sodium",
-				"0.6.0", "a".repeat(64), "sodium-0.6.0.jar", false, true);
+				"0.6.0", "a".repeat(64), "sodium-0.6.0.jar", false, true, ArtefactOwner.PLAYER);
 
 		ModPackCompare.Report report = ModPackCompare.compare(List.of(sodium),
 				List.of(entry("sodium-0.6.0", null, null, null)), List.of());
@@ -175,7 +176,8 @@ class ModPackCompareTest {
 
 	/** A mod that is loaded. */
 	private static ModPackCompare.LoadedMod mod(String id, String name, String version, String hash) {
-		return new ModPackCompare.LoadedMod(id, name, version, hash, id + ".jar", false, true);
+		return new ModPackCompare.LoadedMod(id, name, version, hash, id + ".jar", false, true,
+				ArtefactOwner.PLAYER);
 	}
 
 	/** An entry of the allow list. */

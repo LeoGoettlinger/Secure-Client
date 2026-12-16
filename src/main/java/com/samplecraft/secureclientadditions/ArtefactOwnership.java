@@ -136,6 +136,36 @@ public record ArtefactOwnership(
 	}
 
 	/**
+	 * Whether the launcher manages the place the file lies in.
+	 *
+	 * <p>That is the case for the files that the launcher hands to the loader with
+	 * {@code fabric.addMods} - the mods of its own mod cache - and for the files in the
+	 * folder it gave to the loader with {@code fabric.modsFolder}.</p>
+	 *
+	 * <p><strong>The client must not touch such a file.</strong> The launcher writes its list
+	 * file at every start and names the file of the mod cache in it. A file that the client
+	 * renamed would simply be downloaded again by the launcher - and the list file would
+	 * name a file that does not exist. A mod that the allow list does not name is therefore
+	 * only reported, even though it belongs to the player.</p>
+	 *
+	 * @param file the file in question
+	 * @return whether the launcher manages the place the file lies in
+	 */
+	public boolean isManagedByTheLauncher(Path file) {
+		Path normalized = normalize(file);
+
+		if (normalized == null) {
+			return false;
+		}
+
+		if (this.launcherFiles.contains(normalized)) {
+			return true;
+		}
+
+		return liesIn(normalized, this.loaderModsFolder) && loaderHasItsOwnFolder();
+	}
+
+	/**
 	 * Whether the file lies in the given folder.
 	 *
 	 * @param file the file in question

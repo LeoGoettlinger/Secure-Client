@@ -167,15 +167,80 @@ Allowlist passt. Beides gibt es jetzt im Admin-Menue (Minus-Taste), auf der neue
    jede Minecraft-Version. Ein Hash aus einem Build wuerde bei jedem Spieler eine Meldung
    erzeugen. Solche Mod steht **ohne Adresse** im Entwurf und ist als unvollstaendig
    gekennzeichnet: ihre Adresse muss aus dem offiziellen Pack uebernommen und in der
-   `Prompt.md` dokumentiert werden.
+   `Prompt.md` dokumentiert werden. **Offiziell ist eine Mod nur, wenn die Allowlist sie
+   als Launcher-Mod nennt** (`owner: "launcher"`) - siehe Abschnitt 1.4c.
 
-Eine Mod des Spielers - auch eine aus dem Mod-Installer des Launchers - bekommt dagegen
-ihren SHA-256 und ihre Version aus dem JAR und ist damit fertig.
+Eine Mod des Spielers - auch eine aus dem Mod-Installer des Launchers und auch eine aus dem
+Mod-Cache des Launchers - bekommt dagegen ihren SHA-256 und ihre Version aus dem JAR,
+gehoert dem **Launcher** (`owner: "launcher"`) und nennt **keinen** Pfad im
+ModPack-Repository: der Client installiert sie nicht, sonst laeuft die Mod zweimal im
+Spiel und das Spiel startet nicht. Ihre JAR gehoert in die `.noriskpack` des
+Administrators.
 
 **Das ist die Antwort auf die Frage nach der lokalen Mod, die nicht auf Modrinth oder
 Curseforge liegt:** sie landet im `mods/`-Ordner der Instanz, der Generator
 (`scripts/generate_allowlist.py`) nimmt sie mit Hash und Version auf, und ab jetzt auch das
 Admin-Menue im Spiel.
+
+**Und eine Mod, die der Launcher nur geholt hat, wird gar nicht eingetragen.** Der
+offizielle Launcher legt die Mods des offiziellen Packs in seinen Mod-Cache **und** die
+Mods, die der Spieler mit dem eingebauten Mod-Downloader installiert, in denselben Cache
+und in dieselbe Listendatei. Eine Mod aus dem Cache, die die Allowlist **nennt**
+(`owner: "launcher"`), ist eine offizielle Mod des Launchers. Eine, die sie **nicht**
+nennt, ist eine Mod des Spielers - und die Allowlist ist die Erlaubnisliste des ModPacks:
+ein Eintrag wuerde sie allen Spielern erlauben. Der Entwurf traegt sie deshalb **nicht**
+ein, sondern nennt sie unter „Nicht eingetragen", damit der Administrator sie sieht. Sie
+bleibt eine Meldung (siehe Abschnitt 1.4c).
+
+### 1.4c Der eingebaute Mod-Downloader des Launchers — die Luecke, die gefunden wurde
+
+Der Quellcode des offiziellen Launchers wurde erneut gelesen, diesmal mit der Frage: **wo
+landet eine Mod, die der Spieler ueber den eingebauten Mod-Downloader (Modrinth/CurseForge)
+installiert?** Die Antwort ist nicht der flache `mods/`-Ordner:
+
+| Schritt | Was der Launcher tut (Quelle) |
+|---|---|
+| 1 | Die Mod kommt in die **Profil-Metadaten** (`profile.mods`) und wird als Modrinth/CurseForge-Quelle vermerkt. |
+| 2 | Die JAR wird in den **zentralen Mod-Cache** des Launchers geladen: `LAUNCHER_DIRECTORY.meta_dir()/mod_cache/` — **ausserhalb** der Instanz, **global** fuer alle Profile. |
+| 3 | Beim Start werden die Mods des Packs **und** die Mods des Profils in **eine** Liste zusammengefuehrt (`resolve_target_mods`) — beide landen im selben Cache. |
+| 4 | Der Loader bekommt sie ueber die **Meta-Datei** `nrc_fabric_mods_<Profil-ID>_<Version>.txt` mit `-Dfabric.addMods=@<Meta-Datei>`. Die Datei wird bei **jedem Start neu geschrieben**. |
+| 5 | Zusaetzlich liest der Loader die losen JARs aus `<Instanz>/mods` (das ist der Weg des **Mod-Installers**). `.jar.disabled` wird dabei uebersprungen. |
+
+**Die Luecke, die daraus folgt:** der Mod-Cache enthaelt die Mods des **offiziellen Packs**
+**und** die Mods, die der **Spieler** installiert hat — und beide stehen in derselben
+Listendatei. Der Pfad kann die beiden nicht unterscheiden. Der Client hat eine nicht
+erlaubte Mod im Cache deshalb als „gehoert dem Launcher" behandelt: **sie wurde weder
+gesperrt noch gemeldet und stand nie im Report an den Server.** Sie lief dabei vollstaendig
+— Fabric laedt alle Mods, bevor der Client seine erste Pruefung macht, also sind die
+Mixins und die Client-Entrypoints der Mod lange aktiv.
+
+**Die Regel ist jetzt umgedreht: die Allowlist entscheidet, nicht der Pfad.**
+
+* Eine Mod, die die Allowlist **nennt** (`owner: "launcher"`), gehoert dem Launcher und
+  wird nie angefasst — das offizielle Pack bleibt unberuehrt.
+* Eine Mod, die die Allowlist **nicht nennt**, gehoert dem **Spieler** — der Launcher hat
+  sie nur geholt. Sie wird **gemeldet**, und der Server entfernt den Spieler.
+* **Die Datei im Cache wird nie umbenannt.** Der Launcher schreibt seine Listendatei bei
+  jedem Start neu und laedt die Datei bei Bedarf erneut herunter: ein umbenanntes JAR waere
+  beim naechsten Start wieder da, und die Listendatei zeigte auf eine Datei, die es nicht
+  gibt. Solche Mods werden deshalb **nur gemeldet** — der Client fasst sie nicht an.
+* `scripts/check_launcher.py` meldet eine Mod im Mod-Cache, die nicht in der Allowlist
+  steht, jetzt als **Fehler** statt als Hinweis. `scripts/test_check_launcher.py` hat
+  dafuer einen Regressionstest.
+
+**Wichtig fuer den Betrieb:** der Server wirft den Spieler jetzt auch fuer eine Mod
+heraus, die der Spieler ueber den eingebauten Downloader installiert hat. Das ist der
+Sinn der Aenderung. **Wenn NoRisk dem Produktionspack eine Mod hinzufuegt**, die die
+Allowlist noch nicht kennt, werden die Spieler entfernt, bis die Allowlist neu erzeugt
+wurde. Der Hebel dafuer ist `kickOnNotAllowedMod` in der Allowlist (Vorgabe `true`):
+auf `false` setzen, dann wird nur gemeldet. Der Wert ist bisher nirgends dokumentiert
+gewesen und steht jetzt in beiden `Prompt.md`.
+
+**Der Allowlist-Stand passt zum Live-Pack.** `norisk-prod` aus
+`NoRiskClient/nrc-configs` fuehrt fuer Minecraft 26.3 / Fabric genau die **23** Mods, die
+die Allowlist nennt. Die beiden weiteren Mods des Packs (`nrc-mixin-bootstrap` und
+`optifine`) haben **keine** Kompatibilitaet fuer 26.3 — sie werden bei `norisk-prod` gar
+nicht installiert.
 
 | Datei | Was sie tut |
 |---|---|
@@ -345,7 +410,7 @@ Für den PR braucht es einen Token mit Schreibrechten auf
 | „der Client **löscht** die Mod" | Seit v1.1.6: **sperren** (umbenennen in `.disabled`). Erscheint dieser Satz noch in einem Prompt oder auf der Website, ist er veraltet. |
 | „ein Generator-Lauf entfernt die 23 Produktionsmods" | Falsch, war aber bis eben true: der Lauf gegen eine Instanz hat sie tatsächlich entfernt. Behoben in diesem Branch. |
 | `git push origin main` (SC-ModPack) | Widersprach sich selbst mit Abschnitt 13 desselben Prompts. Richtig: **Branch → Commit → PR**, das Mergen entscheidet der Benutzer. Die Zeile steht auch noch in **Issue #12** — das kann dieser Token nicht ändern (403). |
-| „der Besitz des Launchers umgeht die Prüfung vollständig" | Der Client meldet Abweichungen bei **gepinnten** Launcher-Dateien (Version/Hash) — er ändert sie nur nicht. |
+| „der Besitz des Launchers umgeht die Prüfung vollständig" | **Überholt in diesem Branch.** Vorher stimmte es für jede Mod im Mod-Cache des Launchers: sie wurde weder gesperrt noch gemeldet und stand nie im Report an den Server. Jetzt entscheidet **die Allowlist**: nur eine Mod mit `owner: "launcher"` ist eine offizielle Mod des Launchers. Alles andere gehoert dem Spieler und wird gemeldet (siehe Abschnitt 1.4c). Gilt fuer **gepinnte** Launcher-Dateien (Version/Hash) gilt weiterhin: der Client meldet die Abweichung, aendert die Datei aber nicht. |
 | Issue #11 im SC-ModPack-Repo | Versehentlich beim Testen angelegt. Der Token darf es weder schließen noch kommentieren — der Benutzer muss es von Hand tun. |
 
 ---
@@ -402,11 +467,12 @@ Allowlist (die steht im Repo) oder ein vollständiger Allowlist-Abdruck.
 |---|---|
 | `python3 scripts/check_prompt.py` (Secure-Client) | `Fehler: 0` |
 | `python3 scripts/test_generate_allowlist.py` | `Fehler: 0` (inklusive der neuen Tests) |
-| `python3 scripts/test_check_launcher.py` | `Fehler: 0` (Besitz, Hash-Abweichung, fehlender Eintrag, Listendatei, **Mod-Installer**, gesperrte Mod) |
+| `python3 scripts/test_check_launcher.py` | `Fehler: 0` (Besitz, Hash-Abweichung, fehlender Eintrag, Listendatei, **Mod-Installer**, **Mod-Cache**, gesperrte Mod) |
 | JUnit-Tests der Mod (`ModPackCompareTest`, `AllowlistWriterTest`, `ArtefactRulesTest`, …) | **12 + 6 neue Tests**, alle gruen (CI: "Test the rules of the mod") |
 | `git apply --check docs/sc-modpack.patch` gegen einen frischen Klon von SC-ModPack `main` (`b207122`) | sauber |
 | Checker im gepatchten SC-ModPack: `check_prompt.py secure-client --strict` | `Fehler: 0` |
 | Tests im gepatchten SC-ModPack: `test_generate_allowlist.py` und `test_check_launcher.py` | `Fehler: 0` |
 | `update_modpack.py` gegen eine synthetische Instanz (eine eigene Mod), ausgehend vom **ungepatchten** SC-ModPack `main` | Allowlist mit **27** Einträgen (25 offizielle + die Mod selbst + die eigene Mod), alle offiziellen mit `owner: "launcher"`, die eigene Mod mit Hash und **ohne** Adresse, Checker `Fehler: 0`, Commit ohne Push |
 | Generator im Pack-Modus gegen den frischen Klon | Allowlist **identisch** mit `src/test/resources/sc-modpack/allowlist.json` (alle 26 IDs und Felder) |
+| `norisk-prod` aus `NoRiskClient/nrc-configs` gegen die Allowlist | fuer **MC 26.3 / Fabric** genau die **23** Mods der Allowlist; `nrc-mixin-bootstrap` und `optifine` haben keine Kompatibilitaet fuer 26.3 |
 | Website | Seiten-Workflow des Web-Repos: die letzten acht Läufe erfolgreich; die Seite ist öffentlich erreichbar; die Live-Werte wurden gegen die Allowlist abgeglichen |

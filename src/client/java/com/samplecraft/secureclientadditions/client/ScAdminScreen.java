@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.samplecraft.secureclientadditions.AllowlistWriter;
 import com.samplecraft.secureclientadditions.FileBlocking;
 import com.samplecraft.secureclientadditions.ModPackCompare;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
@@ -216,19 +217,34 @@ public class ScAdminScreen extends Screen {
 		body.addChild(text("Der Entwurf ist die Allowlist, wie sie ist, plus die Mods, die "
 				+ "gerade laufen und die Allowlist noch nicht nennt. Die Eintraege, die "
 				+ "nicht geladen sind, bleiben stehen - nrc-mini und nrc-standalone sind "
-				+ "Alternativen zum Produktionspack. Eine eigene Mod bekommt ihren SHA-256 "
-				+ "und ihre Version aus dem JAR. Eine Mod, die der Launcher liefert und die "
-				+ "nicht in der Allowlist steht, wird ohne Adresse geschrieben - sie "
-				+ "gehoert dann aus dem offiziellen Pack uebernommen.",
+				+ "Alternativen zum Produktionspack. Eine eigene Mod des Administrators "
+				+ "kommt aus der .noriskpack: der Launcher liefert sie. Ihr Eintrag "
+				+ "bekommt den SHA-256 und die Version aus dem JAR und gehoert dem Launcher "
+				+ "- ihre JAR gehoert NICHT ins ModPack-Repository, sonst laeuft die Mod "
+				+ "zweimal im Spiel und das Spiel startet nicht. Eine Mod, die aus dem "
+				+ "Cache des Launchers kommt und die nicht in der Allowlist steht, ist "
+				+ "keine Mod des ModPacks - der Spieler hat sie ueber den eingebauten "
+				+ "Mod-Downloader installiert. Sie wird nicht eingetragen: die Allowlist "
+				+ "ist die Erlaubnisliste, und ein Eintrag wuerde sie allen Spielern "
+				+ "erlauben. Sie bleibt eine Meldung.",
 				false));
 
 		body.addChild(Button.builder(Component.literal("Allowlist erzeugen"),
 				button -> createDraft())
-			.width(280)
-			.build());
+				.width(280)
+				.build());
 
 		if (!this.draft.isEmpty()) {
 			body.addChild(text("Entwurf: " + ScAdminData.allowlistDraftFile(), false));
+
+			for (String hint : this.data.allowlistDraftHints()) {
+				body.addChild(text(hint, false));
+			}
+
+			for (AllowlistWriter.Skipped skipped : this.data.allowlistDraftSkipped()) {
+				body.addChild(text("Nicht eingetragen: " + skipped.name() + " - " + skipped.reason(),
+						false));
+			}
 
 			if (!this.copied.isEmpty()) {
 				body.addChild(text("In die Zwischenablage kopiert: ja", false));

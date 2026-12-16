@@ -20,6 +20,15 @@ Spielers wird gesperrt, wenn sie nicht auf der Allowlist steht — und der Spiel
 wird vom Server hinausgeworfen. Genau deshalb muss die Allowlist **jede** Mod
 enthalten, die im Mods-Ordner der Instanz liegt.
 
+**Wichtig:** Der offizielle Launcher laedt die Mods des offiziellen Packs in seinen
+Mod-Cache — und die Mods, die der Spieler mit dem eingebauten Mod-Downloader
+(Modrinth/CurseForge) installiert, in **denselben** Cache und in dieselbe
+Listendatei. Der Pfad allein kann die beiden nicht unterscheiden: **die Allowlist
+entscheidet**. Ein Eintrag mit ``owner: "launcher"`` macht eine Mod zu einer
+offiziellen Mod des Launchers; alles andere ist eine Mod des Spielers. Deshalb
+meldet dieses Skript eine Mod im Mod-Cache, die nicht in der Allowlist steht, als
+Fehler.
+
 Aufruf:
 
     python3 scripts/check_launcher.py <INSTANZ> [OPTIONEN]
@@ -415,14 +424,35 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
                         "sperren und der Server wuerde den Spieler hinauswerfen.",
             })
         elif wer == "launcher" and not erlaubt:
-            befunde.append({
-                "art": "launcher",
-                "datei": str(pfad),
-                "mod": mod_id,
-                "text": "Diese Mod gehoert dem Launcher. Sie wird nie gesperrt - "
-                        "wenn sie aber auch im Spielverzeichnis liegt, muss sie in "
-                        "die Allowlist.",
-            })
+            if quelle(pfad, instanz, dateien, loader_ordner) == "Mod-Cache":
+                # Der offizielle Launcher laedt die Mods des offiziellen Packs in
+                # seinen Mod-Cache - und die Mods, die der Spieler mit dem
+                # eingebauten Mod-Downloader installiert, in denselben Cache. Der
+                # Pfad allein kann die beiden nicht unterscheiden: die Allowlist
+                # entscheidet. Steht die Mod dort nicht, ist sie eine Mod des
+                # Spielers - der Client meldet sie und der Server wuerde den
+                # Spieler hinauswerfen.
+                befunde.append({
+                    "art": "fehlt_in_allowlist",
+                    "datei": str(pfad),
+                    "mod": mod_id,
+                    "text": "Diese Mod liegt im Mod-Cache des Launchers, steht aber "
+                            "nicht in der Allowlist. Der Launcher laedt die Mods des "
+                            "offiziellen Packs in denselben Cache - die Allowlist "
+                            "entscheidet also, ob es eine offizielle Mod ist. Steht "
+                            "sie nicht drin, hat der Spieler sie installiert: der "
+                            "Client meldet sie und der Server wuerde den Spieler "
+                            "hinauswerfen.",
+                })
+            else:
+                befunde.append({
+                    "art": "launcher",
+                    "datei": str(pfad),
+                    "mod": mod_id,
+                    "text": "Diese Mod gehoert dem Launcher. Sie wird nie gesperrt - "
+                            "wenn sie aber auch im Spielverzeichnis liegt, muss sie in "
+                            "die Allowlist.",
+                })
 
         eintraege.append({
             "datei": str(pfad),

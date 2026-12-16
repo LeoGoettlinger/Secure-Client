@@ -60,9 +60,15 @@ public final class ScConfig {
 	 * the instance. Such a file is never installed by the client: it would end up twice in the
 	 * game, and the game refuses to start with two copies of the same mod. The client only
 	 * checks it - the name, and the hash and the version when the allow list names them.</p>
+	 *
+	 * <p>{@code versionFromJar} says that the version of the entry was read from the
+	 * {@code fabric.mod.json} of the jar. A version that comes from the official pack is a
+	 * build number - the client does not know it and would call the mod a violation. The
+	 * marker is kept as it is written in the allow list, so that a draft of the allow list
+	 * does not change an entry behind the back of the administrator.</p>
 	 */
 	public record AllowedEntry(String name, String id, String modId, String sha256, String version, String file,
-			String target, String url, String owner) {
+			String target, String url, String owner, boolean versionFromJar) {
 		/**
 		 * Creates an entry that belongs to the mod pack.
 		 *
@@ -72,6 +78,19 @@ public final class ScConfig {
 		public AllowedEntry(String name, String id, String modId, String sha256, String version, String file,
 				String target, String url) {
 			this(name, id, modId, sha256, version, file, target, url, OWNER_MODPACK);
+		}
+
+		/**
+		 * Creates an entry without a named owner.
+		 *
+		 * <p>Without a marker the version is assumed to come from the jar - that is the rule
+		 * of the allow list: an entry that names a version must name a version that the
+		 * client can read from the mod itself.</p>
+		 */
+		public AllowedEntry(String name, String id, String modId, String sha256, String version, String file,
+				String target, String url, String owner) {
+			this(name, id, modId, sha256, version, file, target, url, owner,
+					version != null && !version.isBlank());
 		}
 
 		public boolean hasHash() {
@@ -715,7 +734,8 @@ public final class ScConfig {
 					string(entry, "file", ""),
 					string(entry, "target", ""),
 					string(entry, "url", ""),
-					string(entry, "owner", OWNER_MODPACK)
+					string(entry, "owner", OWNER_MODPACK),
+					bool(entry, "versionFromJar", !string(entry, "version", "").isBlank())
 			));
 		}
 

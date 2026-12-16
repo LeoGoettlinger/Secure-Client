@@ -1,6 +1,7 @@
 package com.samplecraft.secureclientadditions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -203,11 +204,94 @@ class ArtefactOwnershipTest {
 				ArtefactRules.ownerOf(null, ArtefactOwner.PLAYER, true));
 	}
 
+	/**
+	 * A mod of the launcher that the allow list does not name belongs to the player.
+	 *
+	 * <p>The official launcher downloads the mods of the official pack into its mod cache -
+	 * and the mods that the player installs with the built-in mod downloader into the very
+	 * same cache. Only the allow list tells the two apart. A mod that it does not name is
+	 * therefore a mod of the player and must not slip through the check.</p>
+	 */
+	@Test
+	void aModOfTheLauncherThatIsNotNamedBelongsToThePlayer() {
+		assertEquals(ArtefactOwner.PLAYER,
+				ArtefactRules.ownerOf(null, ArtefactOwner.LAUNCHER, false));
+
+		// A mod that the allow list names as a mod of the launcher stays with the
+		// launcher - the official pack is never treated as a cheat of the player.
+		ScConfig.AllowedEntry launcher = new ScConfig.AllowedEntry("Sodium", "sodium", null, "",
+				"", null, "sodium.jar", null, "launcher");
+
+		assertEquals(ArtefactOwner.LAUNCHER,
+				ArtefactRules.ownerOf(launcher, ArtefactOwner.LAUNCHER, false));
+	}
+
+	/**
+	 * A mod in the cache of the launcher is only reported, never renamed.
+	 *
+	 * <p>The launcher writes its list file at every start and names the file of its mod
+	 * cache in it. A file that the client renamed there would be downloaded again by the
+	 * launcher - and the list file would name a file that is not there any more.</p>
+	 */
+	@Test
+	void aModInTheCacheOfTheLauncherIsOnlyReported() {
+		ScConfig.AllowedEntry launcher = new ScConfig.AllowedEntry("Sodium", "sodium", null, "",
+				"", null, "sodium.jar", null, "launcher");
+
+		// The official mod of the launcher: nothing happens at all.
+		assertEquals(ArtefactAction.NONE, ArtefactRules.actionFor(launcher,
+				ArtefactRules.Verdict.NOT_ALLOWED, ArtefactOwner.LAUNCHER, true));
+
+		// A mod that the allow list does not name: it is reported, but the file of the
+		// launcher is not touched.
+		assertEquals(ArtefactAction.REPORT, ArtefactRules.actionFor(null,
+				ArtefactRules.Verdict.NOT_ALLOWED, ArtefactOwner.PLAYER, true));
+
+		// A file of the player outside of the cache of the launcher is blocked as before.
+		assertEquals(ArtefactAction.BLOCK, ArtefactRules.actionFor(null,
+				ArtefactRules.Verdict.NOT_ALLOWED, ArtefactOwner.PLAYER, false));
+	}
+
 	/** The ownership that the tests use: a launcher with a folder of its own. */
 	private static ArtefactOwnership ownership(Path game) {
 		return new ArtefactOwnership(game, game.resolve("mods").resolve("nrc-26.3-fabric"),
 				game.resolve("mods"),
 				game.resolve("secure-client-additions").resolve("cache").resolve("mod_cache"),
 				List.of());
+	}
+
+	/**
+	 * The files of the launcher must not be renamed by the client.
+	 *
+	 * <p>The launcher manages two places: its mod cache - the files it hands to the loader
+	 * with {@code fabric.addMods} - and the folder it gives to the loader with
+	 * {@code fabric.modsFolder}. A file of the player in the mods folder of the game is
+	 * not managed by the launcher and may be blocked as before.</p>
+	 */
+	@Test
+	void theFilesOfTheLauncherAreRecognised() throws IOException {
+		Path directory = Files.createTempDirectory("secure-client");
+		Path game = directory.resolve("game");
+		Path cacheFile = directory.resolve("launcher").resolve("mod_cache").resolve("sodium.jar");
+		Path list = directory.resolve("launcher").resolve("runtime").resolve("mods.txt");
+
+		Files.createDirectories(list.getParent());
+		Files.createDirectories(cacheFile.getParent());
+		Files.writeString(cacheFile, "mod");
+		Files.writeString(list, cacheFile.toString() + "\n");
+
+		List<Path> launcherFiles = ArtefactOwnership.launcherFiles("@" + list, game);
+
+		ArtefactOwnership ownership = new ArtefactOwnership(game,
+				game.resolve("mods").resolve("nrc-26.3-fabric"), game.resolve("mods"),
+				game.resolve("secure-client-additions").resolve("cache").resolve("mod_cache"),
+				launcherFiles);
+
+		assertTrue(ownership.isManagedByTheLauncher(cacheFile),
+				"die Datei im Cache des Launchers gehoert dem Launcher");
+		assertTrue(ownership.isManagedByTheLauncher(game.resolve("mods").resolve("nrc-26.3-fabric")
+				.resolve("sodium.jar")), "der Ordner des Launchers gehoert dem Launcher");
+		assertFalse(ownership.isManagedByTheLauncher(game.resolve("mods").resolve("hack.jar")),
+				"eine Datei des Spielers im Mods-Ordner gehoert dem Spieler");
 	}
 }

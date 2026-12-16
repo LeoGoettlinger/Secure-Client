@@ -260,7 +260,9 @@ Clients (Minus-Taste) hat dafuer die Seite **"Modpack"**:
 * Ein Knopf **"Allowlist erzeugen"** schreibt die Eintraege der Allowlist als JSON in
   `<gameDir>/secure-client-additions/allowlist-entwurf.json` und legt sie in die
   Zwischenablage. Der Administrator kopiert sie in die `mods`-Liste der `allowlist.json` des
-  ModPack-Repos.
+  ModPack-Repos. Unter dem Entwurf stehen die **Hinweise** zu den neuen Eintraegen (was
+  der Administrator noch tun muss) und die Mods, die **nicht eingetragen** wurden und
+  warum.
 
 **Drei Regeln fuer den Entwurf - sie sind wichtig:**
 
@@ -275,16 +277,36 @@ Clients (Minus-Taste) hat dafuer die Seite **"Modpack"**:
   laufenden Spiel gebaut wird, wuerde eine ausgetauschte Datei als "richtig" aufnehmen -
   der Beweis waere aus dem Cheat selbst gebaut. Deshalb werden bestehende Eintraege
   niemals ueberschrieben; nur unbekannte Mods bekommen einen neuen Eintrag.
-* **Eine Mod des Launchers bekommt weder SHA-256 noch Version.** Der offizielle Launcher
-  liefert die Mods des offiziellen Packs in einer anderen Baustufe fuer jeden Loader und
-  jede Minecraft-Version. Ein Hash aus einem Build wuerde bei jedem Spieler eine Meldung
-  erzeugen. Solche Mod steht ohne Adresse im Entwurf und ist als "unvollstaendig"
-  gekennzeichnet: ihre Adresse muss aus dem offiziellen Pack uebernommen und in der
-  `Prompt.md` dokumentiert werden.
+* **Eine Mod des offiziellen Packs bekommt weder SHA-256 noch Version.** Der offizielle
+  Launcher liefert die Mods des offiziellen Packs in einer anderen Baustufe fuer jeden
+  Loader und jede Minecraft-Version. Ein Hash aus einem Build wuerde bei jedem Spieler
+  eine Meldung erzeugen. Ihre Adresse muss aus dem offiziellen Pack uebernommen und in der
+  `Prompt.md` dokumentiert werden. **Offiziell ist eine Mod nur, wenn die Allowlist sie
+  als Launcher-Mod nennt** (`owner: "launcher"`) - der offizielle Launcher laedt die Mods
+  des offiziellen Packs in seinen Mod-Cache und die Mods, die der Spieler mit dem
+  eingebauten Mod-Downloader installiert, in denselben Cache.
+* **Eine eigene Mod des Administrators wird festgenagelt.** Sie liegt in `mods/` der
+  Instanz, weil der Import der `.noriskpack` sie dorthin entpackt, und der Launcher
+  liefert sie. Ihr Eintrag bekommt ihren SHA-256 und ihre Version aus dem JAR und nennt
+  den **Launcher** als Besitzer (`owner: "launcher"`) - der Client darf sie nicht selbst
+  installieren, sonst laeuft die Mod zweimal im Spiel und das Spiel startet nicht. Sie
+  darf deshalb **kein** `file` nennen: ihre JAR gehoert in die `.noriskpack`, nicht ins
+  ModPack-Repository.
 
-Eine Mod des Spielers - eine aus `mods/` der Instanz, auch eine aus dem Mod-Installer des
-Launchers - bekommt dagegen ihren SHA-256 und ihre Version aus dem JAR und ist damit
-fertig.
+**Und eine Mod, die der Launcher nur geholt hat, wird gar nicht eingetragen.** Der
+offizielle Launcher legt die Mods des offiziellen Packs in seinen Mod-Cache - und die
+Mods, die der Spieler mit dem eingebauten Mod-Downloader installiert, in denselben Cache.
+Der Pfad allein kann die beiden nicht unterscheiden; nur die Allowlist kann es, weil sie
+die Mods des offiziellen Packs als `owner: "launcher"` nennt. Eine Mod aus dem Cache,
+die die Allowlist **nicht** nennt, ist keine Mod des ModPacks: der Spieler wollte sie
+haben, der Launcher hat sie nur geholt. Sie wird **nicht** in die Allowlist geschrieben -
+die Allowlist ist die Erlaubnisliste des ModPacks, und ein Eintrag wuerde die Mod allen
+Spielern erlauben. Sie bleibt, was sie ist: eine Mod des **Spielers**, und damit eine
+Meldung im Report, aber kein Eintrag.
+
+Der Entwurf nennt solche Mods unter der Ueberschrift **"Nicht eingetragen"**, damit der
+Administrator sieht, dass sie fehlen - und er bleibt bei ihnen, bis der Administrator
+sie selbst eintragt.
 
 ### Was der Checker verlangt
 
@@ -419,6 +441,15 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
     stellt sie nicht wieder her - er darf sie nur melden.
 * **Nicht gelistete Mods sind nicht verboten - sie werden nur gesperrt.** Der Client richtet
   sich nach dem **Besitzer** der Datei, nicht nach dem Listenstatus allein:
+  * **Die Allowlist entscheidet, ob eine Datei dem Launcher gehoert.** Der offizielle
+    Launcher laedt die Mods des offiziellen Packs in seinen Mod-Cache - und die Mods, die
+    der Spieler mit dem eingebauten Mod-Downloader (Modrinth/CurseForge) installiert, in
+    denselben Cache und in dieselbe Listendatei (`fabric.addMods`). Der Pfad allein kann
+    die beiden nicht unterscheiden. **Eine Datei, die die Allowlist nicht nennt, gehoert dem
+    Spieler** - der Launcher hat sie nur geholt. Erst ein Eintrag mit `owner: "launcher"`
+    macht eine Mod zu einer offiziellen Mod des Launchers. Vor dieser Regel wurde eine
+    so installierte Mod stillschweigend akzeptiert: sie wurde nie geprueft, nie gemeldet
+    und stand nie im Report an den Server.
   * Der Besitz des **Launchers** (`owner: "launcher"`, der Mod-Cache des offiziellen
     Launchers, dessen eigener Mod-Ordner) schuetzt die Datei vor jeder Aenderung durch
     den Client. Der Launcher darf diese Dateien jederzeit aktualisieren - der Client
@@ -427,14 +458,22 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
     Report, ohne die Datei zu aendern. Fehlt eine so festgenagelte Datei des Launchers,
     schreibt der Client das ins Log - installieren kann er sie nicht, das kann nur der
     Launcher.
+  * **Der Mod-Cache des Launchers wird nie umbenannt.** Eine Datei, die der Launcher
+    verwaltet, kann der Client nicht sperren: der Launcher schreibt seine Listendatei bei
+    jedem Start neu und laedt die Datei bei Bedarf erneut herunter - ein umbenanntes JAR
+    waere im naechsten Start wieder da, und die Listendatei zeigte auf eine Datei, die
+    es nicht gibt. Eine nicht erlaubte Mod aus dem Cache wird deshalb **gemeldet** - im
+    Log, im Report an den Server und ueber den Server in der Sperre - aber die Datei
+    bleibt liegen.
   * Der Besitz des **ModPacks** (`owner: "modpack"`) darf repariert werden: eine fehlende
     oder falsche Datei wird aus `files/` bzw. von `url` neu geholt.
   * Der Besitz des **Spielers** (`owner: "player"` und alles, was der Allowlist unbekannt
-    ist und im Mods-Ordner des Spiels liegt) wird **gesperrt, aber nie geloescht**. Die Datei
-    wird in `<name>.jar.disabled` umbenannt und damit beim naechsten Start nicht mehr
-    geladen. Sie bleibt auf der Festplatte: der Spieler kann sie zurueckholen, verschieben
-    oder selbst in die Allowlist aufnehmen. Das Zurueckholen geht auch ueber das
-    Admin-Menue (Minus-Taste).
+    ist) wird **gesperrt, aber nie geloescht** - sofern der Spieler die Datei ueberhaupt
+    ablegen konnte, also wenn sie im Mods-Ordner des Spiels liegt. Die Datei wird in
+    `<name>.jar.disabled` umbenannt und damit beim naechsten Start nicht mehr geladen. Sie
+    bleibt auf der Festplatte: der Spieler kann sie zurueckholen, verschieben oder selbst
+    in die Allowlist aufnehmen. Das Zurueckholen geht auch ueber das Admin-Menue
+    (Minus-Taste).
   * Der Besitz der **Installation** (Java-Runtime, Bibliotheken des Loaders, Agenten des
     Systems) wird nur gemeldet. Der Client fasst diese Dateien nicht an.
   * Ausgenommen sind nur `secureclientadditions` (die Mod selbst) und `fabric-api` /
@@ -446,6 +485,13 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
   Praktisch fuer bekannte Cheat-Clients. Sie wird gesperrt, nicht geloescht.
 * **`restoreMissingFiles`** - wenn `true`, laedt die Mod erlaubte Dateien aus `files/` nach,
   falls sie fehlen oder einen anderen Hash haben. Das gilt nur fuer Dateien des ModPacks.
+* **`kickOnNotAllowedMod`** - wenn `true` (Vorgabe), entfernt der **Server** einen Spieler,
+  dessen Report eine Mod des Spielers nennt, die nicht erlaubt ist. Das ist der Hebel,
+  mit dem der Server die Allowlist durchsetzt - der Client selbst sperrt nur Dateien, die
+  der Spieler ablegen konnte. **`false` setzen, wenn das offizielle NoRisk-Pack ein Mod
+  bekommen hat, das die Allowlist noch nicht kennt:** dann werden die Spieler nur gemeldet
+  und nicht entfernt, bis die Allowlist neu erzeugt wurde. Der Wert steht in der
+  Allowlist-Datei, nicht in `main.json`.
 
 ### Agenten und Injektionen
 
