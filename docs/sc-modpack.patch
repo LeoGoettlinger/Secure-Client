@@ -1,5 +1,5 @@
 diff --git a/Prompt.md b/Prompt.md
-index 0206b06..a6318db 100644
+index 0206b06..ef27ebc 100644
 --- a/Prompt.md
 +++ b/Prompt.md
 @@ -30,11 +30,13 @@ sie neu und startet das Spiel neu, damit die neue Version verwendet wird. Damit
@@ -92,6 +92,21 @@ index 0206b06..a6318db 100644
  ### Was der Checker verlangt
  
  * Jede gesetzte `version` einer Mod muss aus dem `fabric.mod.json` stammen und ist dann mit
+@@ -272,10 +338,10 @@ Adresse aus der Allowlist:
+ {
+   "id": "secureclientadditions",
+   "name": "Secure Client Additions",
+-  "version": "1.1.6",
+-  "sha256": "fdf20cbf548a1bc5a3b67e06dc2ce7e63ed7a5bbeb936907133faa1895e71d04",
+-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.6/secure-client-additions-1.1.6.jar",
+-  "target": "secure-client-additions-1.1.6.jar",
++  "version": "1.1.7",
++  "sha256": "b097ead855be3604afa6ea9461667fbe33d196d4bc6d9a94ed7555f98be3b4e9",
++  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.7/secure-client-additions-1.1.7.jar",
++  "target": "secure-client-additions-1.1.7.jar",
+   "owner": "modpack"
+ }
+ ```
 @@ -339,6 +405,11 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
    abweicht. Das offizielle Pack nennt die Voice-Chat-Mod `simple-voice-chat`, die Mod
    selbst heisst `voicechat`. Trägt der Generator beide, wird `modId` gesetzt - der Client
@@ -225,7 +240,7 @@ index 0206b06..a6318db 100644
    gehoeren hier nicht hinein.
  * **Der Server bleibt konfigurationsfrei.** Es gibt keine Server-Config-Datei und keine
 diff --git a/README.md b/README.md
-index 40327f7..f116e82 100644
+index 40327f7..bbcd0cb 100644
 --- a/README.md
 +++ b/README.md
 @@ -28,7 +28,7 @@ secure-client/
@@ -274,6 +289,22 @@ index 40327f7..f116e82 100644
  
  > **Warum das dringend war:** Auf `main` stand hier noch `1.1.1`. Ein Client auf 1.1.3 haette
  > sich damit auf die alte JAR **zurueckgestuft** - und genau die konnte sich beim
+@@ -73,11 +99,11 @@ die Mod als **erster** Eintrag in `secure-client/allowlist.json`:
+ {
+   "id": "secureclientadditions",
+   "name": "Secure Client Additions",
+-  "version": "1.1.6",
++  "version": "1.1.7",
+   "versionFromJar": true,
+-  "sha256": "fdf20cbf548a1bc5a3b67e06dc2ce7e63ed7a5bbeb936907133faa1895e71d04",
+-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.6/secure-client-additions-1.1.6.jar",
+-  "target": "secure-client-additions-1.1.6.jar",
++  "sha256": "b097ead855be3604afa6ea9461667fbe33d196d4bc6d9a94ed7555f98be3b4e9",
++  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.7/secure-client-additions-1.1.7.jar",
++  "target": "secure-client-additions-1.1.7.jar",
+   "owner": "modpack"
+ }
+ ```
 @@ -132,10 +158,13 @@ python3 scripts/generate_allowlist.py --no-download
  ## Warum die Mods nicht im Repo liegen
  
@@ -808,7 +839,7 @@ index 50d63e8..291dbcc 100755
                          help="zusaetzliche Keywords fuer die Blockliste, kommagetrennt")
      parser.add_argument("--message", type=str, default=None,
 diff --git a/secure-client/allowlist.json b/secure-client/allowlist.json
-index 53e643f..9a7d174 100644
+index 53e643f..534413a 100644
 --- a/secure-client/allowlist.json
 +++ b/secure-client/allowlist.json
 @@ -4,7 +4,11 @@
@@ -842,6 +873,22 @@ index 53e643f..9a7d174 100644
      "blockedKeywords wirkt als Substring auf id und name einer Mod - nur eindeutige Clientnamen",
      "  eintragen, sonst treffen kurze Woerter normale Mods."
    ],
+@@ -25,11 +40,11 @@
+     {
+       "id": "secureclientadditions",
+       "name": "Secure Client Additions",
+-      "version": "1.1.6",
++      "version": "1.1.7",
+       "versionFromJar": true,
+-      "sha256": "fdf20cbf548a1bc5a3b67e06dc2ce7e63ed7a5bbeb936907133faa1895e71d04",
+-      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.6/secure-client-additions-1.1.6.jar",
+-      "target": "secure-client-additions-1.1.6.jar",
++      "sha256": "b097ead855be3604afa6ea9461667fbe33d196d4bc6d9a94ed7555f98be3b4e9",
++      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.7/secure-client-additions-1.1.7.jar",
++      "target": "secure-client-additions-1.1.7.jar",
+       "owner": "modpack"
+     },
+     {
 @@ -250,5 +265,6 @@
      "autoclicker",
      "kill aura"

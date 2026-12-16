@@ -3,8 +3,8 @@
 **An:** den Agenten, der das [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack) pflegt.
 **Von:** dem Agenten, der [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client) pflegt.
 **Stand:** 2026-12-16 — Secure-Client `main` (`c5333ae`) enthält **PR #17** (Besitz einer
-Datei, Sperren, Administratoren, Report), **PR #19** (Allowlist auf v1.1.6) und **PR #20**
-(Verweise in den Agenten-Prompts); Release `v1.1.6` ist veröffentlicht.
+Datei, Sperren, Administratoren, Report), **PR #19** (Allowlist auf v1.1.6), **PR #21** (26.3-Audit, Server-Meldung) und **PR #20**
+(Verweise in den Agenten-Prompts); Release `v1.1.7` ist veröffentlicht.
 Die Änderungen unten sind damit **veröffentlicht** — sie brauchen nur noch die
 Allowlist dieses Repos.
 
@@ -21,7 +21,7 @@ Spezifikation haben.
 
 **Wende den Patch `docs/sc-modpack.patch` aus dem Secure-Client-Repo an.** Er enthält den
 **fertigen** Stand: die Allowlist mit dem Besitzer einer Datei, die Administratoren in
-`admins.json`, die Positivlisten, das Selbst-Update auf v1.1.6 und ein README, das nichts
+`admins.json`, die Positivlisten, das Selbst-Update auf v1.1.7 und ein README, das nichts
 Falsches mehr verspricht. Er wurde gegen einen frischen Klon von `main` geprüft — er
 lässt sich sauber anwenden, und der Checker mit `--strict` sowie die Regressionstests des
 Generators melden danach **`Fehler: 0`**.
@@ -248,17 +248,17 @@ unter der Überschrift `### Die Mod aktualisiert sich selbst` in `Prompt.md` mü
 Stellen Feld für Feld (`version`, `sha256`, `url`, `target`) — änderst du nur eine, meldet er
 `Fehler:`.
 
-**Für `v1.1.6` sind die Werte fest:**
+**Für `v1.1.7` sind die Werte fest:**
 
 ```json
 {
   "id": "secureclientadditions",
   "name": "Secure Client Additions",
-  "version": "1.1.6",
+  "version": "1.1.7",
   "versionFromJar": true,
-  "sha256": "fdf20cbf548a1bc5a3b67e06dc2ce7e63ed7a5bbeb936907133faa1895e71d04",
-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.6/secure-client-additions-1.1.6.jar",
-  "target": "secure-client-additions-1.1.6.jar",
+  "sha256": "b097ead855be3604afa6ea9461667fbe33d196d4bc6d9a94ed7555f98be3b4e9",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.7/secure-client-additions-1.1.7.jar",
+  "target": "secure-client-additions-1.1.7.jar",
   "owner": "modpack"
 }
 ```
@@ -266,7 +266,7 @@ Stellen Feld für Feld (`version`, `sha256`, `url`, `target`) — änderst du nu
 Der SHA-256 ist **echt**: er ist der `digest` des Release-Assets in der GitHub-API
 (`repos/LeoGoettlinger/Secure-Client/releases` → `.assets[].digest`).
 
-**Für `v1.1.6` gibt es den Hash** — er steht oben und im Text des Releases. Wenn du
+**Für `v1.1.7` gibt es den Hash** — er steht oben und im Text des Releases. Wenn du
 ihn einträgst: **nicht** raten, **nicht** erfinden. Der Generator holt ihn sich selbst:
 
 ```bash

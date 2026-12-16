@@ -11,7 +11,7 @@ drei Prompts — dieses Dokument ersetzt sie nicht, es führt sie zusammen.
 | Agent | Auftrag | Auftragsdokument | Wo gearbeitet wird |
 |---|---|---|---|
 | **Lokal** | Allowlist aus der echten Installation bauen und prüfen | [`docs/PROMPT-FUER-DEN-LOKALEN-AGENTEN.md`](PROMPT-FUER-DEN-LOKALEN-AGENTEN.md) | auf dem Rechner des Benutzers, Ergebnis im SC-ModPack-Repo |
-| **SC-ModPack** | den Stand v1.1.6 ins ModPack-Repo übernehmen | [`docs/PROMPT-AN-DEN-SEC-MODPACK-AGENTEN.md`](PROMPT-AN-DEN-SEC-MODPACK-AGENTEN.md) + [`docs/sc-modpack.patch`](sc-modpack.patch) | `LeoGoettlinger/SC-ModPack` |
+| **SC-ModPack** | den Stand v1.1.7 ins ModPack-Repo übernehmen | [`docs/PROMPT-AN-DEN-SEC-MODPACK-AGENTEN.md`](PROMPT-AN-DEN-SEC-MODPACK-AGENTEN.md) + [`docs/sc-modpack.patch`](sc-modpack.patch) | `LeoGoettlinger/SC-ModPack` |
 | **Website** | die öffentliche Seite auf den Live-Daten aufbauen | [`../Web-Prompt.md`](../Web-Prompt.md) | `LeoGoettlinger/Secure-Client-Additions-WEB`, Ordner `web/` |
 
 **Zum Weiterschicken** gibt es drei **kurze** Aufträge, die nur sagen, was sich
@@ -29,11 +29,11 @@ drei Prompts — dieses Dokument ersetzt sie nicht, es führt sie zusammen.
 
 ### 1.1 Die Mod
 
-* Release **v1.1.6** ist veröffentlicht:
-  `secure-client-additions-1.1.6.jar`, SHA-256
-  `fdf20cbf548a1bc5a3b67e06dc2ce7e63ed7a5bbeb936907133faa1895e71d04`, 206316 Byte.
+* Release **v1.1.7** ist veröffentlicht:
+  `secure-client-additions-1.1.7.jar`, SHA-256
+  `b097ead855be3604afa6ea9461667fbe33d196d4bc6d9a94ed7555f98be3b4e9`, 228384 Byte.
 * Zusammengeführt: **PR #17** (Besitz einer Datei, Sperren, Administratoren, Report),
-  **PR #19** (Allowlist auf v1.1.6), **PR #20** (Verweise in den Agenten-Prompts).
+  **PR #19** (Allowlist auf v1.1.6), **PR #21** (26.3-Audit, Server-Meldung), **PR #20** (Verweise in den Agenten-Prompts).
 * Der Workflow **Runtime** prüft den echten Fabric-26.3-Server mit dem gebauten JAR; er
   läuft seit dem Retry-Fix (`apt-get` scheitert manchmal) durch.
 
@@ -551,7 +551,7 @@ Kurzfassung:
 1. `git clone https://github.com/LeoGoettlinger/SC-ModPack.git`
 2. **Branch anlegen** (`arena/<kürzel>-sc-modpack`), **nicht** auf `main` arbeiten.
 3. `git apply <Pfad>/docs/sc-modpack.patch` — der Patch bringt `Prompt.md`, `README.md`,
-   die drei Skripte, `secure-client/admins.json` und die Allowlist mit v1.1.6.
+   die drei Skripte, `secure-client/admins.json` und die Allowlist mit v1.1.7.
 4. Prüfen: `python3 scripts/check_prompt.py secure-client --strict` → `Fehler: 0`, und
    `python3 scripts/test_generate_allowlist.py` → `Fehler: 0`.
 5. Committen, Branch pushen, **Pull Request** eröffnen. **Nicht mergen** und **nicht** auf
