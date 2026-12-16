@@ -294,4 +294,61 @@ class ArtefactOwnershipTest {
 		assertFalse(ownership.isManagedByTheLauncher(game.resolve("mods").resolve("hack.jar")),
 				"eine Datei des Spielers im Mods-Ordner gehoert dem Spieler");
 	}
+
+	/**
+	 * The official launcher hands the mods of a pack to the Forge and NeoForge loader with
+	 * "nrc.addMods" and to the Fabric loader with "fabric.addMods". A file of the Forge list
+	 * belongs to the launcher as well.
+	 */
+	@Test
+	void theFilesOfTheForgeListOfTheLauncherAreRecognised() throws IOException {
+		Path directory = Files.createTempDirectory("secure-client");
+		Path game = directory.resolve("game");
+		Path cacheFile = directory.resolve("launcher").resolve("mod_cache").resolve("sodium.jar");
+		Path list = directory.resolve("launcher").resolve("runtime").resolve("nrc_forge_mods_1_2.txt");
+
+		Files.createDirectories(list.getParent());
+		Files.createDirectories(cacheFile.getParent());
+		Files.writeString(cacheFile, "mod");
+		Files.writeString(list, cacheFile.toString() + "\n");
+
+		List<Path> launcherFiles = ArtefactOwnership.launcherFiles(
+				null, "@" + list, game);
+
+		ArtefactOwnership ownership = new ArtefactOwnership(game,
+				game.resolve("mods").resolve("nrc-1.20.1-forge"), game.resolve("mods"),
+				game.resolve("secure-client-additions").resolve("cache").resolve("mod_cache"),
+				launcherFiles);
+
+		assertTrue(ownership.isManagedByTheLauncher(cacheFile),
+				"die Datei im Cache des Launchers gehoert dem Launcher");
+	}
+
+	/**
+	 * Both lists are read. The launcher sets only one of them, but a file named in either
+	 * belongs to the launcher.
+	 */
+	@Test
+	void theFilesOfBothListsOfTheLauncherAreRecognised() throws IOException {
+		Path directory = Files.createTempDirectory("secure-client");
+		Path game = directory.resolve("game");
+		Path fabricFile = directory.resolve("launcher").resolve("mod_cache").resolve("sodium.jar");
+		Path forgeFile = directory.resolve("launcher").resolve("mod_cache").resolve("lithium.jar");
+		Path fabricList = directory.resolve("launcher").resolve("runtime").resolve("nrc_fabric_mods.txt");
+		Path forgeList = directory.resolve("launcher").resolve("runtime").resolve("nrc_forge_mods.txt");
+
+		Files.createDirectories(fabricList.getParent());
+		Files.createDirectories(fabricFile.getParent());
+		Files.writeString(fabricFile, "mod");
+		Files.writeString(forgeFile, "mod");
+		Files.writeString(fabricList, fabricFile.toString() + "\n");
+		Files.writeString(forgeList, forgeFile.toString() + "\n");
+
+		List<Path> launcherFiles = ArtefactOwnership.launcherFiles(
+				"@" + fabricList, "@" + forgeList, game);
+
+		assertEquals(2, launcherFiles.size());
+		assertTrue(launcherFiles.contains(fabricFile.toAbsolutePath().normalize()));
+		assertTrue(launcherFiles.contains(forgeFile.toAbsolutePath().normalize()));
+	}
 }

@@ -275,6 +275,66 @@ Der einzige Ort, an dem eine Mod **vor** ihrem ersten Code ausgeschlossen werden
 ist die Allowlist der Instanz bzw. die Liste des Launchers — also **vor** dem Start des
 Spiels. Deshalb ist die Allowlist das entscheidende Instrument und nicht der Client.
 
+### 1.4e Der vollstaendige Vergleich mit dem offiziellen Launcher
+
+Der Quellcode des offiziellen Launchers (`NoRiskClient/norisk-launcher`, Commit `d1be601`)
+wurde **Stelle fuer Stelle** durchgesehen — nicht nur die vier Stellen, die am Anfang
+dieser Arbeit bekannt waren. Das Ergebnis:
+
+**Bestaetigt (das Verhalten des Clients passt):**
+
+| Verhalten des Launchers | Fundstelle | Passt zum Client? |
+|---|---|---|
+| Mod-Cache: `<Launcher-Daten>/mod_cache` | `mod_downloader.rs:16`, `mod_resolver.rs:243`, `norisk_pack_downloader.rs:13` | ja |
+| Meta-Datei Fabric: `nrc_fabric_mods_<Profil>_<Version>.txt` unter `<Launcher-Daten>/runtime` | `mod_resolver.rs:747` | ja |
+| JVM-Argument: `-Dfabric.addMods=@<Meta>` | `mod_resolver.rs:781` | ja |
+| JVM-Argument: `-Dfabric.modsFolder=<Instanz>/mods/nrc-<Version>-fabric` | `launcher.rs:448`, `profile_state.rs:2324` | ja |
+| Der Loader-Ordner ist ein **Unterordner** von `<Instanz>/mods` | `profile_state.rs:2324` | ja — `loaderHasItsOwnFolder()` erkennt das |
+| Geteilte Profile: `nrc-<Version>-fabric-<UUID-Kuerzel>` | `profile_state.rs:2357` | ja — der Test deckt den Fall ab |
+| Lose JARs in `<Instanz>/mods` kommen ueber `fabric.addMods` in den Loader | `installer.rs:895`, `mod_resolver.rs:706` | ja — genau daraus folgt die Player-Regel |
+| `.disabled` wird vom Launcher **uebersprungen** (nur `.jar` zaehlt) | `mod_resolver.rs:719` | ja — die Umbenennung funktioniert |
+| Der Launcher kopiert **fremde** Mods nach `<Instanz>/mods` (Top-Level) | `path_utils.rs:116`, `profile_state.rs:2606` | ja — der Ort, an dem der Client Spielermods erkennt |
+
+**Neu gefunden — war vorher nicht bekannt:**
+
+| Verhalten des Launchers | Fundstelle | Bedeutung |
+|---|---|---|
+| Der Launcher **verschiebt verwaiste Cache-JARs in den Papierkorb** | `mod_cache_cleanup.rs:59` | die Keep-Liste enthaelt nur die Mods der Packs und der Profile. Eine Mod, die der Spieler **von Hand** in den Cache legt, wird beim naechsten Start geloescht. Das ist ein Argument dafuer, den Cache **nicht** zu manipulieren. |
+| Der Launcher **traescht** Mods aus dem Profil-Ordner, die nicht zum Pack gehoeren | `mod_downloader.rs:250` | der Client darf dort nichts umbenennen, was der Launcher als Verwaltungssache behandelt |
+| Der Launcher **loescht** bei einer Reparatur den ganzen Mod-Ordner | `repair_utils.rs:117` | Argument gegen Eingriffe in den Launcher-Ordner |
+| Der Import aus anderen Launchern **befuellt den Cache** | `launcher_import/resolve.rs:394` | eine importierte Mod sieht aus wie eine Mod des Launchers — der Allowlist entscheidet, nicht der Pfad |
+
+**Die eine echte Luecke: Forge und NeoForge.**
+
+Der Launcher setzt fuer Forge und NeoForge **andere** JVM-Argumente:
+
+* Fabric: `-Dfabric.addMods=@<Meta>` und `-Dfabric.modsFolder=<Pfad>`
+* Forge/NeoForge: `-Dnrc.addMods=@<Meta>` und `-Dnrc.modsFolder=<Pfad>`
+  (`launcher.rs:448-450`, `installer.rs:930`)
+
+und schreibt die Meta-Datei unter einem **anderen Namen**: `nrc_forge_mods_<Profil>_<Version>.txt`
+statt `nrc_fabric_mods_...` (`mod_resolver.rs:799`).
+
+Der Client liest **nur** `fabric.addMods` und **nur** `fabric.modsFolder`. Bei Forge wuerde er
+darum die Mods des Launchers nicht erkennen.
+
+**Warum das heute nicht ausfuehrt:** der Client ist **Fabric-only**. `fabric.mod.json`
+verlangt `fabricloader >= 0.20.1` und `minecraft ~26.3`, und der Client benutzt ueberall
+`FabricLoader.getInstance()`. Bei Forge startet er gar nicht erst — die Luecke ist damit
+**nicht ausnutzbar**, aber sie ist auch **nicht abgesichert**.
+
+**Was daraus folgt:** sobald der Client auch Forge oder NeoForge unterstuetzen soll, muss
+er `nrc.addMods` und `nrc.modsFolder` mitlesen und beide Meta-Dateinamen kennen. Die
+Stelle ist `ModsFolder.resolve()` (nur `fabric.modsFolder`) und
+`ArtefactOwnership.launcherFiles()` (nur `fabric.addMods`). Beide sind **rein** und ohne
+laufendes Spiel pruefbar — die Aenderung waere also klein und testbar.
+
+**Was der Client nicht mit dem Launcher teilt:** die lokale Blockliste des Launchers
+(`blocked_mods_commands.rs`) wird **nicht** gelesen. Der Client hat seine eigene
+(`blockedKeywords` in der Allowlist). Das ist Absicht: die Blockliste des Launchers ist
+lokal, kann fehlen und ist bei nicht ausgewaehltem NoRisk-Pack **aus** — der Client darf
+sich nicht auf sie verlassen.
+
 ### 1.5 Die Spezifikation
 
 `Prompt.md` ist die **einzige** Format-Spezifikation und wird von `check_prompt.py`

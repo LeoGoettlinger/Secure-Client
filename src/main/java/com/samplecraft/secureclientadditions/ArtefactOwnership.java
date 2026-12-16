@@ -269,6 +269,30 @@ public record ArtefactOwnership(
 	}
 
 	/**
+	 * The files of the launcher that lie outside of the game directory, whichever loader it is.
+	 *
+	 * <p>The official launcher hands the mods of a pack to the Fabric loader with
+	 * {@code fabric.addMods} and to the Forge and NeoForge loader with {@code nrc.addMods}.
+	 * Both are read: on Fabric only the first one is set, and on Forge only the second one.
+	 * The list files have different names - {@code nrc_fabric_mods_<Profil>_<Version>.txt} and
+	 * {@code nrc_forge_mods_<Profil>_<Version>.txt} - but the property names the file, so the
+	 * name itself does not matter.</p>
+	 *
+	 * @param fabricAddMods the value of {@code fabric.addMods}, may be {@code null}
+	 * @param forgeAddMods the value of {@code nrc.addMods}, may be {@code null}
+	 * @param gameDirectory the directory of the game
+	 * @return the files of the launcher
+	 */
+	public static List<Path> launcherFiles(String fabricAddMods, String forgeAddMods,
+			Path gameDirectory) {
+		Set<Path> files = new LinkedHashSet<>(launcherFiles(fabricAddMods, gameDirectory));
+
+		files.addAll(launcherFiles(forgeAddMods, gameDirectory));
+
+		return List.copyOf(files);
+	}
+
+	/**
 	 * The ownership of the files of a collection.
 	 *
 	 * @param files the files in question

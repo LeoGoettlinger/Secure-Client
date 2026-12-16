@@ -109,4 +109,35 @@ class ModsFolderTest {
 		assertFalse(ModsFolder.liesIn(null, Path.of("/home/player/.minecraft/mods")));
 		assertFalse(ModsFolder.liesIn(Path.of("/home/player/.minecraft/mods/x.jar"), null));
 	}
+
+	@Test
+	void theForgePropertyIsUsedWhenTheFabricOneIsNotSet() {
+		// The official launcher sets "nrc.modsFolder" for Forge and NeoForge and
+		// "fabric.modsFolder" for Fabric. On Forge only the first one is set.
+		Path game = Path.of("/home/player/.minecraft");
+		Path launcher = Path.of("/home/player/.minecraft/mods/nrc-1.20.1-forge");
+
+		assertEquals(launcher, ModsFolder.resolve(null, launcher.toString(), game));
+	}
+
+	@Test
+	void theFabricPropertyWinsWhenBothAreSet() {
+		// The launcher sets only one of them. If both are set, the Fabric one is the one
+		// the running loader reads.
+		Path game = Path.of("/home/player/.minecraft");
+		Path fabric = Path.of("/home/player/.minecraft/mods/nrc-26.3-fabric");
+		Path forge = Path.of("/home/player/.minecraft/mods/nrc-1.20.1-forge");
+
+		assertEquals(fabric, ModsFolder.resolve(fabric.toString(), forge.toString(), game));
+	}
+
+	@Test
+	void withoutBothPropertiesTheGameDirectoryIsUsed() {
+		Path game = Path.of("/home/player/.minecraft");
+
+		assertEquals(Path.of("/home/player/.minecraft/mods"),
+				ModsFolder.resolve(null, null, game));
+		assertEquals(Path.of("/home/player/.minecraft/mods"),
+				ModsFolder.resolve("", "   ", game));
+	}
 }
