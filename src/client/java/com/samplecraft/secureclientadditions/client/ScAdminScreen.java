@@ -1,15 +1,20 @@
 package com.samplecraft.secureclientadditions.client;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import com.samplecraft.secureclientadditions.FileBlocking;
+import com.samplecraft.secureclientadditions.ModPackCompare;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.AdminSettings;
 
 import com.mojang.blaze3d.Blaze3D;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.FocusableTextWidget;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
@@ -27,12 +32,38 @@ import net.minecraft.network.chat.Component;
  * again, can undo a block, can close the game of another player and can try out what the
  * client does without changing anything.</p>
  *
+ * <p>The page "Modpack" compares the mods that are loaded right now with the allow list of
+ * the mod pack and writes the entries of an allow list for them. That is the place where
+ * the administrator of the mod pack sees whether the pack he configured is the pack that
+ * the players really have.</p>
+ *
  * <p>The settings of the menu are the settings of the administrator of this client. They
  * live in their own file and do not change the settings of the mod pack.</p>
  */
 public class ScAdminScreen extends Screen {
 	/** The pages of the menu. */
-	private static final String[] TABS = { "Übersicht", "Daten", "Links", "Aktionen", "Tests" };
+	private static final String[] TABS = { "Übersicht", "Daten", "Modpack", "Links", "Aktionen", "Tests" };
+
+	/** The number of the page with the state of the client. */
+	private static final int TAB_OVERVIEW = 0;
+
+	/** The number of the page with the files. */
+	private static final int TAB_DATA = 1;
+
+	/** The number of the page with the comparison of the mod pack. */
+	private static final int TAB_MODPACK = 2;
+
+	/** The number of the page with the links. */
+	private static final int TAB_LINKS = 3;
+
+	/** The number of the page with the actions. */
+	private static final int TAB_ACTIONS = 4;
+
+	/** The number of the page with the test tools. */
+	private static final int TAB_TESTS = 5;
+
+	/** How many lines of the draft of the allow list are shown at once. */
+	private static final int DRAFT_LINES = 14;
 
 	private int tab;
 	private String selectedPlayer;
@@ -40,6 +71,15 @@ public class ScAdminScreen extends Screen {
 	private String serverMessage = "";
 	private ScAdminData data;
 	private HeaderAndFooterLayout layout;
+
+	/** The lines of the draft of the allow list. */
+	private List<String> draft = List.of();
+
+	/** The first line of the draft that is shown. */
+	private int draftOffset;
+
+	/** The text of the draft that was copied into the clipboard. */
+	private String copied = "";
 
 	public ScAdminScreen() {
 		super(Component.literal("Secure Client - Administration"));
@@ -96,10 +136,11 @@ public class ScAdminScreen extends Screen {
 		LinearLayout body = LinearLayout.vertical().spacing(2);
 
 		switch (this.tab) {
-			case 1 -> addData(body);
-			case 2 -> addLinks(body);
-			case 3 -> addActions(body);
-			case 4 -> addTests(body);
+			case TAB_DATA -> addData(body);
+			case TAB_MODPACK -> addModPack(body);
+			case TAB_LINKS -> addLinks(body);
+			case TAB_ACTIONS -> addActions(body);
+			case TAB_TESTS -> addTests(body);
 			default -> addOverview(body);
 		}
 
@@ -126,8 +167,156 @@ public class ScAdminScreen extends Screen {
 		for (ScAdminData.Link link : this.data.links()) {
 			body.addChild(Button.builder(Component.literal(link.name() + "  ->  " + link.url()),
 					button -> open(link.url()))
-					.width(this.width - 40)
+				.width(this.width - 40)
+				.build());
+		}
+	}
+
+	/**
+	 * The page that compares the mod pack with the allow list.
+	 *
+	 * <p>It shows whether the mods that are loaded right now fit to the allow list of the
+	 * mod pack, and it writes the entries of an allow list for them. The administrator
+	 * copies them into the allow list of the mod pack repository.</p>
+	 */
+	private void addModPack(LinearLayout body) {
+		ModPackCompare.Report report = this.data.modPackReport();
+
+		body.addChild(text("Modpack und Allowlist", true));
+
+		if (report.matches()) {
+			body.addChild(text(Component.literal("Das geladene Modpack passt zur Allowlist ("
+					+ report.covered() + " von " + report.loaded() + " Mods).")
+					.withStyle(ChatFormatting.GREEN), false));
+		} else {
+			body.addChild(text(Component.literal(report.deviations().size()
+					+ " Abweichungen - das geladene Modpack passt nicht zur Allowlist.")
+					.withStyle(ChatFormatting.RED), false));
+		}
+
+		body.addChild(text("Geladene Mods", true));
+
+		for (ModPackCompare.Finding finding : report.findings()) {
+			String name = finding.mod().name();
+			String version = finding.mod().version();
+
+			body.addChild(text("- " + name + (version.isEmpty() ? "" : " " + version)
+					+ "  [" + finding.label() + "]"
+					+ (finding.reason().isEmpty() ? "" : "  " + finding.reason()), false));
+		}
+
+		if (!report.notLoaded().isEmpty()) {
+			body.addChild(text("In der Allowlist, aber nicht geladen: "
+					+ String.join(", ", report.notLoaded())
+					+ "  (das ist normal - die beiden Nightly-Packs sind Alternativen "
+					+ "zum Produktionspack)", false));
+		}
+
+		body.addChild(text("Allowlist aus den geladenen Mods erzeugen", true));
+		body.addChild(text("Der Entwurf nennt die Mods des Launchers mit ihrer Adresse aus "
+				+ "der Allowlist und die eigenen Mods mit ihrem SHA-256. Eine Mod, die der "
+				+ "Launcher liefert und die nicht in der Allowlist steht, wird ohne Adresse "
+				+ "geschrieben - sie gehoert dann aus dem offiziellen Pack uebernommen.",
+				false));
+
+		body.addChild(Button.builder(Component.literal("Allowlist erzeugen"),
+				button -> createDraft())
+			.width(280)
+			.build());
+
+		if (!this.draft.isEmpty()) {
+			body.addChild(text("Entwurf: " + ScAdminData.allowlistDraftFile(), false));
+
+			if (!this.copied.isEmpty()) {
+				body.addChild(text("In die Zwischenablage kopiert: ja", false));
+			}
+
+			body.addChild(Button.builder(Component.literal("In die Zwischenablage kopieren"),
+					button -> copyDraft())
+				.width(280)
+				.build());
+
+			int from = Math.min(this.draftOffset, Math.max(0, this.draft.size() - DRAFT_LINES));
+			int to = Math.min(this.draft.size(), from + DRAFT_LINES);
+
+			for (String line : this.draft.subList(from, to)) {
+				body.addChild(text(line.isEmpty() ? " " : line, false));
+			}
+
+			if (this.draft.size() > DRAFT_LINES) {
+				LinearLayout scroll = LinearLayout.horizontal().spacing(2);
+
+				scroll.addChild(Button.builder(Component.literal("▲"), button -> {
+					this.draftOffset = Math.max(0, this.draftOffset - DRAFT_LINES);
+					this.rebuildWidgets();
+				})
+					.width(40)
 					.build());
+
+				scroll.addChild(text("Zeile " + (from + 1) + " bis " + to + " von "
+						+ this.draft.size(), false));
+
+				scroll.addChild(Button.builder(Component.literal("▼"), button -> {
+					this.draftOffset = Math.min(Math.max(0, this.draft.size() - DRAFT_LINES),
+							this.draftOffset + DRAFT_LINES);
+					this.rebuildWidgets();
+				})
+					.width(40)
+					.build());
+
+				scroll.arrangeElements();
+				body.addChild(scroll);
+			}
+		}
+	}
+
+	/**
+	 * Writes the draft of the allow list and puts it into the clipboard.
+	 *
+	 * <p>The draft is written to a file in the folder of the mod, so that the administrator
+	 * can also open it in an editor. The clipboard is the easier way: the administrator
+	 * pastes the text into the allow list of the mod pack repository.</p>
+	 */
+	private void createDraft() {
+		String text = this.data.allowlistDraft();
+		Path file = ScAdminData.allowlistDraftFile();
+
+		try {
+			if (file.getParent() != null) {
+				Files.createDirectories(file.getParent());
+			}
+
+			Files.writeString(file, text, StandardCharsets.UTF_8);
+
+			SecureClientAdditions.LOGGER.info("The draft of the allow list was written to {}", file);
+		} catch (Exception e) {
+			SecureClientAdditions.LOGGER.warn("The draft of the allow list could not be written: {}",
+					e.toString());
+		}
+
+		this.draft = new ArrayList<>(List.of(text.split("\n", -1)));
+		this.draftOffset = 0;
+		this.copied = "";
+
+		copyDraft();
+		this.rebuildWidgets();
+	}
+
+	/** Puts the draft of the allow list into the clipboard of the player. */
+	private void copyDraft() {
+		if (this.draft.isEmpty()) {
+			return;
+		}
+
+		String text = String.join("\n", this.draft);
+
+		try {
+			if (this.minecraft != null && this.minecraft.keyboardHandler != null) {
+				this.minecraft.keyboardHandler.setClipboard(text);
+				this.copied = text;
+			}
+		} catch (Throwable t) {
+			SecureClientAdditions.LOGGER.warn("The draft could not be copied: {}", t.toString());
 		}
 	}
 
@@ -182,7 +371,7 @@ public class ScAdminScreen extends Screen {
 			body.addChild(Button.builder(Component.literal("Online-Spieler des Servers anzeigen"),
 					button -> {
 						SecureClientAdditionsClient.requestOnlinePlayers();
-						this.tab = 3;
+						this.tab = TAB_ACTIONS;
 						this.rebuildWidgets();
 					})
 					.width(260)
@@ -191,7 +380,7 @@ public class ScAdminScreen extends Screen {
 			for (String player : this.players) {
 				body.addChild(Button.builder(Component.literal(player + "  ->  auswaehlen"), button -> {
 					this.selectedPlayer = player;
-					this.tab = 3;
+					this.tab = TAB_ACTIONS;
 					this.rebuildWidgets();
 				})
 						.width(220)
@@ -326,7 +515,12 @@ public class ScAdminScreen extends Screen {
 
 	/** A line of text. */
 	private MultiLineTextWidget text(String line, boolean centered) {
-		return FocusableTextWidget.builder(Component.literal(line), font, 2)
+		return text(Component.literal(line), centered);
+	}
+
+	/** A line of text. */
+	private MultiLineTextWidget text(Component line, boolean centered) {
+		return FocusableTextWidget.builder(line, font, 2)
 				.maxWidth(this.width - 40)
 				.alwaysShowBorder(false)
 				.backgroundFill(FocusableTextWidget.BackgroundFill.NEVER)
@@ -380,7 +574,7 @@ public class ScAdminScreen extends Screen {
 	 */
 	public void setServerMessage(String message) {
 		this.serverMessage = message == null ? "" : message;
-		this.tab = 3;
+		this.tab = TAB_ACTIONS;
 		this.data = null;
 		this.rebuildWidgets();
 	}

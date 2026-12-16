@@ -5,10 +5,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.samplecraft.secureclientadditions.AllowlistWriter;
 import com.samplecraft.secureclientadditions.ArtefactAction;
 import com.samplecraft.secureclientadditions.ArtefactOwner;
 import com.samplecraft.secureclientadditions.ArtefactOwnership;
 import com.samplecraft.secureclientadditions.FileBlocking;
+import com.samplecraft.secureclientadditions.ModPackCompare;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.AdminSettings;
 import com.samplecraft.secureclientadditions.config.ScConfig;
@@ -183,6 +185,67 @@ public final class ScAdminData {
 	/** The mods that are loaded. */
 	public List<InstalledArtefacts.Artefact> mods() {
 		return this.mods;
+	}
+
+	/**
+	 * The mods that are loaded, in the form the comparison needs.
+	 *
+	 * <p>The owner comes from the path of the file: a mod in the cache of the launcher
+	 * belongs to the launcher, a mod in the mods folder of the instance belongs to the
+	 * player. That is the difference that decides whether a new entry of the allow list
+	 * gets a hash or not.</p>
+	 *
+	 * @return the loaded mods
+	 */
+	public List<ModPackCompare.LoadedMod> loadedMods() {
+		List<ModPackCompare.LoadedMod> mods = new ArrayList<>();
+
+		for (InstalledArtefacts.Artefact artefact : this.mods) {
+			mods.add(new ModPackCompare.LoadedMod(
+					artefact.id(),
+					artefact.name(),
+					artefact.version(),
+					artefact.sha256(),
+					artefact.fileName(),
+					this.ownership.ownerOf(artefact.file()) == ArtefactOwner.LAUNCHER,
+					InstalledArtefacts.isPlayerModFile(artefact.file())));
+		}
+
+		return mods;
+	}
+
+	/**
+	 * The comparison of the loaded mods with the allow list of the mod pack.
+	 *
+	 * @return the comparison
+	 */
+	public ModPackCompare.Report modPackReport() {
+		return ModPackCompare.compare(loadedMods(), this.config.allowedMods(),
+				this.config.blockedKeywords());
+	}
+
+	/**
+	 * The allow list entries of the loaded mods, as the text of a JSON file.
+	 *
+	 * @return the text
+	 */
+	public String allowlistDraft() {
+		return AllowlistWriter.toJson(
+				AllowlistWriter.entries(loadedMods(), this.config.allowedMods()));
+	}
+
+	/**
+	 * The file the draft of the allow list is written to.
+	 *
+	 * <p>The draft stands in the folder of the mod itself - it belongs to the game of the
+	 * player and to nothing else.</p>
+	 *
+	 * @return the path of the draft
+	 */
+	public static Path allowlistDraftFile() {
+		return InstalledArtefacts.gameDirectory()
+				.resolve("secure-client-additions")
+				.resolve("allowlist-entwurf.json");
 	}
 
 	/** The resource packs of the player. */

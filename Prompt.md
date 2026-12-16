@@ -244,6 +244,42 @@ ausliefert.
 Beide Wege kann man mischen: die Mods des offiziellen Packs behalten ihre Adresse, eigene
 Resource Packs und Shader kommen aus der Instanz dazu.
 
+### Die Allowlist im Spiel erzeugen - die Seite "Modpack" im Admin-Menue
+
+Der Administrator einer Instanz muss seine eigenen Mods in die Allowlist bekommen, und die
+Mods des offiziellen Packs sind ueber den Launcher ueberall installiert. Das Admin-Menue des
+Clients (Minus-Taste) hat dafuer die Seite **"Modpack"**:
+
+* Sie vergleicht die **gerade geladenen** Mods mit der Allowlist des ModPacks und sagt,
+  ob sie zusammenpassen. Zu jeder geladenen Mod steht, ob sie erlaubt ist, ob ihr SHA-256
+  abweicht und ob ihre Version abweicht. Die Mods des Launchers werden mit verglichen -
+  der Client sperrt sie zwar nie, aber der Administrator soll sehen, wenn seine Allowlist
+  eine Mod des offiziellen Packs nicht nennt.
+* Die Eintraege der Allowlist, die **nicht geladen** sind, werden ebenfalls genannt. Das
+  ist kein Fehler: `nrc-mini` und `nrc-standalone` sind Alternativen zum Produktionspack.
+* Ein Knopf **"Allowlist erzeugen"** schreibt die Eintraege der geladenen Mods als JSON in
+  `<gameDir>/secure-client-additions/allowlist-entwurf.json` und legt sie in die
+  Zwischenablage. Der Administrator kopiert sie in die `mods`-Liste der `allowlist.json` des
+  ModPack-Repos.
+
+**Zwei Regeln fuer den Entwurf - sie sind wichtig:**
+
+* **Ein Eintrag, der schon in der Allowlist steht, bleibt unveraendert.** Sein SHA-256 ist
+  der Beweis, dass die Datei nicht ausgetauscht wurde. Ein Eintrag, der neu aus einem
+  laufenden Spiel gebaut wird, wuerde eine ausgetauschte Datei als "richtig" aufnehmen -
+  der Beweis waere aus dem Cheat selbst gebaut. Deshalb werden bestehende Eintraege
+  niemals ueberschrieben; nur unbekannte Mods bekommen einen neuen Eintrag.
+* **Eine Mod des Launchers bekommt weder SHA-256 noch Version.** Der offizielle Launcher
+  liefert die Mods des offiziellen Packs in einer anderen Baustufe fuer jeden Loader und
+  jede Minecraft-Version. Ein Hash aus einem Build wuerde bei jedem Spieler eine Meldung
+  erzeugen. Solche Mod steht ohne Adresse im Entwurf und ist als "unvollstaendig"
+  gekennzeichnet: ihre Adresse muss aus dem offiziellen Pack uebernommen und in der
+  `Prompt.md` dokumentiert werden.
+
+Eine Mod des Spielers - eine aus `mods/` der Instanz, auch eine aus dem Mod-Installer des
+Launchers - bekommt dagegen ihren SHA-256 und ihre Version aus dem JAR und ist damit
+fertig.
+
 ### Was der Checker verlangt
 
 * Jede gesetzte `version` einer Mod muss aus dem `fabric.mod.json` stammen und ist dann mit
