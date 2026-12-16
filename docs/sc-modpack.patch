@@ -213,7 +213,7 @@ index 0206b06..bc832d1 100644
    gehoeren hier nicht hinein.
  * **Der Server bleibt konfigurationsfrei.** Es gibt keine Server-Config-Datei und keine
 diff --git a/README.md b/README.md
-index 40327f7..3920834 100644
+index 40327f7..b8593c6 100644
 --- a/README.md
 +++ b/README.md
 @@ -28,7 +28,7 @@ secure-client/
@@ -254,6 +254,24 @@ index 40327f7..3920834 100644
  > **Warum das dringend war:** Auf `main` stand hier noch `1.1.1`. Ein Client auf 1.1.3 haette
  > sich damit auf die alte JAR **zurueckgestuft** - und genau die konnte sich beim
  > Selbst-Update selbst loeschen. Die Allowlist nennt die Version, die der Client haben soll,
+@@ -132,10 +154,13 @@ python3 scripts/generate_allowlist.py --no-download
+ ## Warum die Mods nicht im Repo liegen
+ 
+ Die Mods des offiziellen Packs stehen **mit ihrer Adresse** in der Allowlist, nicht als JAR.
+-Der Client laedt sie - wie der offizielle Launcher mit seinem `mod_cache` - in
+-`<gameDir>/secure-client-additions/cache/mod_cache/` und legt sie von dort in den
+-`mods`-Ordner. Vorteile: das Repo bleibt klein, und die Mods sind immer die des offiziellen
+-Packs.
++Sie gehoeren dem **Launcher** (`owner: "launcher"`): der offizielle Launcher laedt sie in
++seinen `mod_cache` und gibt sie von dort an den Loader. Der Client installiert sie nicht -
++zwei Kopien derselben Mod lassen das Spiel nicht starten, und der Launcher darf seine
++Dateien jederzeit aktualisieren. Er **prueft** sie nur: nach dem Namen, und nach `version`
++und `sha256`, wenn der Eintrag sie nennt.
++
++Vorteile: das Repo bleibt klein, und die Mods sind immer die des offiziellen Packs.
+ 
+ Unter `secure-client/files/` landet nur, was es nirgends anders gibt. Das offizielle Pack
+ `norisk-prod` besteht **ausschliesslich aus Mods** - es enthaelt **keine** Resource Packs und
 diff --git a/scripts/check_launcher.py b/scripts/check_launcher.py
 index 53b5382..294bf00 100644
 --- a/scripts/check_launcher.py
