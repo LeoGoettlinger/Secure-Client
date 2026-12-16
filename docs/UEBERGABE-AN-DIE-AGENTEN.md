@@ -579,7 +579,24 @@ Für den PR braucht es einen Token mit Schreibrechten auf
 
 ---
 
-## 7. Was der Benutzer noch liefern kann
+## 6a. Müssen die Prompts noch einmal übergeben werden?
+
+**Nein.** Alle vier Prompts liegen im Repo, sind auf diesem Stand und widersprechen sich
+nicht mehr:
+
+| Prompt | Für wen | Stand |
+|---|---|---|
+| `Prompt.md` | die **Spezifikation** — Format der Allowlist, Regeln | aktuell, geprüft durch `check_prompt.py` |
+| `docs/PROMPT-FUER-DEN-LOKALEN-AGENTEN.md` | der Agent auf dem Rechner des Benutzers | aktuell, kennt die `.noriskpack` als einzige Unterscheidung |
+| `docs/PROMPT-AN-DEN-SEC-MODPACK-AGENTEN.md` | der Agent am SC-ModPack-Repo | aktuell, nennt `--noriskpack` |
+| `Web-Prompt.md` | der Agent an der Website | aktuell — beschreibt die Mod für Menschen, nicht die Technik |
+
+**Was sich geändert hat** und beim nächsten Mal wichtig ist: der SC-ModPack-Agent muss die
+`.noriskpack` **nennen** (`--noriskpack`), sonst trägt er eine fremde Mod des Spielers in die
+Allowlist ein. Der lokale Agent muss sie **prüfen** — sie ist die einzige Quelle, die sagt,
+welche Mod dem Administrator gehört.
+
+### 7. Was der Benutzer noch liefern kann
 
 Die Prüfungen, die **nur auf dem Rechner mit dem offiziellen Launcher** laufen können, sind
 die entscheidenden — sie ersetzen den Abgleich mit einer Liste aus dem Internet durch den

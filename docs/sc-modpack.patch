@@ -293,7 +293,7 @@ index 40327f7..f116e82 100644
  Unter `secure-client/files/` landet nur, was es nirgends anders gibt. Das offizielle Pack
  `norisk-prod` besteht **ausschliesslich aus Mods** - es enthaelt **keine** Resource Packs und
 diff --git a/scripts/check_launcher.py b/scripts/check_launcher.py
-index 53b5382..700c0a8 100644
+index 53b5382..8e5f86e 100644
 --- a/scripts/check_launcher.py
 +++ b/scripts/check_launcher.py
 @@ -20,6 +20,15 @@ Spielers wird gesperrt, wenn sie nicht auf der Allowlist steht — und der Spiel
@@ -398,6 +398,20 @@ index 53b5382..700c0a8 100644
  
          eintraege.append({
              "datei": str(pfad),
+@@ -440,8 +498,12 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
+     # offizielle Launcher installiert je nach Pack nicht alle Mods (die beiden
+     # Nightly-Packs sind eigene Packete mit je einer Mod).
+     laufend = {eintrag["id"] for eintrag in eintraege}
++    laufend_normalisiert = {normalisiere(eintrag["id"]) for eintrag in eintraege}
++    laufend_normalisiert |= {normalisiere(eintrag["name"]) for eintrag in eintraege}
++
+     fehlend = [eintrag.get("id") for eintrag in allowlist
+-               if eintrag.get("id") not in laufend]
++               if normalisiere(eintrag.get("id")) not in laufend_normalisiert
++               and normalisiere(eintrag.get("name")) not in laufend_normalisiert]
+ 
+     return {
+         "instanz": str(instanz),
 diff --git a/scripts/generate_allowlist.py b/scripts/generate_allowlist.py
 index 4ed4867..9c4bda3 100755
 --- a/scripts/generate_allowlist.py
@@ -549,7 +563,7 @@ index 4ed4867..9c4bda3 100755
          copy_files(resource_packs, pack_sources, files_root, "resourcepacks")
          copy_files(shaders, shader_sources, files_root, "shaderpacks")
 diff --git a/scripts/test_check_launcher.py b/scripts/test_check_launcher.py
-index d0403e6..ebe1570 100644
+index d0403e6..567cbd7 100644
 --- a/scripts/test_check_launcher.py
 +++ b/scripts/test_check_launcher.py
 @@ -126,7 +126,8 @@ def baue_launcher(wurzel: Path) -> tuple[Path, Path, Path, Path]:
@@ -618,7 +632,7 @@ index d0403e6..ebe1570 100644
  def test_mod_installer(checker, instanz: Path, meta: Path,
                         mod_vom_installer: Path) -> None:
      """Eine Mod des Mod-Installers wird als Mod des Spielers erkannt.
-@@ -341,6 +384,32 @@ def test_liste_des_launchers(checker, instanz: Path) -> None:
+@@ -341,6 +384,47 @@ def test_liste_des_launchers(checker, instanz: Path) -> None:
          pruefe(str(dateien[0]).endswith("x.jar"), "der Pfad wird ohne Leerzeichen gelesen")
  
  
@@ -647,11 +661,26 @@ index d0403e6..ebe1570 100644
 +    pruefe(checker.finde_eintrag(allowlist, "waveycape", "WaveyCape") is None,
 +           "eine aehnliche Mod wird nicht gefunden")
 +
++    # Die Liste "in der Allowlist, aber nicht gefunden" darf eine Mod nicht
++    # melden, die mit anderen Trennzeichen dasteht.
++    erlaubt = [{"id": "waveycapes", "name": "WaveyCapes", "owner": "launcher"}]
++    laufend = [{"id": "wavey-capes", "name": "Wavey Capes"}]
++
++    laufend_normalisiert = {checker.normalisiere(e["id"]) for e in laufend}
++    laufend_normalisiert |= {checker.normalisiere(e["name"]) for e in laufend}
++
++    fehlend = [e["id"] for e in erlaubt
++               if checker.normalisiere(e.get("id")) not in laufend_normalisiert
++               and checker.normalisiere(e.get("name")) not in laufend_normalisiert]
++
++    pruefe(not fehlend,
++           "eine laufende Mod mit anderen Trennzeichen gilt als gefunden")
++
 +
  def main() -> int:
      checker = lade_checker()
  
-@@ -348,6 +417,10 @@ def main() -> int:
+@@ -348,6 +432,10 @@ def main() -> int:
          wurzel = Path(temp)
          instanz, meta, verwaltet, mod_vom_installer = baue_launcher(wurzel)
  
@@ -662,7 +691,7 @@ index d0403e6..ebe1570 100644
          print("Die Besitzverhaeltnisse:")
          test_besitzer(checker, instanz, meta, verwaltet)
  
-@@ -355,6 +428,10 @@ def main() -> int:
+@@ -355,6 +443,10 @@ def main() -> int:
          print("Die Pruefung gegen die Allowlist:")
          test_pruefung(checker, instanz, meta)
  
