@@ -591,6 +591,25 @@ Der Launcher laedt die lose JARs aus `<Instanz>/mods` **ohne jede Pruefung** - s
 sich wie eine Mod verhalten, die der Spieler selbst hinzugefuegt hat. Der Client ist damit
 das einzige, was einen Cheat-Client in diesem Ordner aufspueren kann.
 
+**Die Liste des Launchers enthaelt beides.** Die Meta-Datei, die der Launcher mit
+`fabric.addMods` uebergibt, enthaelt die Mods aus dem Cache des Launchers **und** die
+Mods des Spielers aus `<Instanz>/mods` — in einer einzigen Liste. Die Liste allein kann
+die beiden nicht unterscheiden; das kann nur der **Pfad**:
+
+* Der Mod-Cache des Launchers liegt **ausserhalb** des Spielverzeichnisses
+  (`<Launcher-Daten>/mod_cache` neben `<Launcher-Daten>/profiles`).
+* `<Instanz>/mods` liegt **innerhalb** des Spielverzeichnisses.
+
+Der Client wertet deshalb den Pfad aus und nicht die Liste: eine Datei der Launcher-Liste,
+die im Spielverzeichnis liegt, gehoert dem **Spieler** und wird gesperrt. Eine Datei
+ausserhalb gehoert dem **Launcher** und wird nur gemeldet. Wer diese Regel umkehrt,
+wuerde genau die Mods durchlassen, die man stoppen will.
+
+**Sperren heisst umbenennen, nicht loeschen.** Der Launcher nimmt nur Dateien, deren Name
+auf `.jar` endet (`collect_instance_root_mods`). Eine gesperrte Mod heisst deshalb
+`<name>.jar.disabled` — der Launcher laedt sie beim naechsten Start nicht mehr. Der
+Launcher selbst benutzt dieselbe Konvention, um eine Mod des Spielers zu parken.
+
 **Der Mod-Installer des Launchers ist dasselbe.** Eine Mod, die der Spieler ueber den
 Mod-Installer hinzufuegt, landet im flachen `<Instanz>/mods` und wird von dort geladen. Sie
 gehoert damit dem **Spieler**, nicht dem Launcher: der Client sperrt sie, wenn sie nicht

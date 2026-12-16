@@ -288,12 +288,89 @@ dieser Arbeit bekannt waren. Das Ergebnis:
 | Mod-Cache: `<Launcher-Daten>/mod_cache` | `mod_downloader.rs:16`, `mod_resolver.rs:243`, `norisk_pack_downloader.rs:13` | ja |
 | Meta-Datei Fabric: `nrc_fabric_mods_<Profil>_<Version>.txt` unter `<Launcher-Daten>/runtime` | `mod_resolver.rs:747` | ja |
 | JVM-Argument: `-Dfabric.addMods=@<Meta>` | `mod_resolver.rs:781` | ja |
-| JVM-Argument: `-Dfabric.modsFolder=<Instanz>/mods/nrc-<Version>-fabric` | `launcher.rs:448`, `profile_state.rs:2324` | ja |
-| Der Loader-Ordner ist ein **Unterordner** von `<Instanz>/mods` | `profile_state.rs:2324` | ja — `loaderHasItsOwnFolder()` erkennt das |
+| JVM-Argument: `-Dfabric.modsFolder=<Instanz>/mods/nrc-<Version>-fabric` | `launcher.rs:448`, `profile_state.rs:2325` | ja |
+| Der Loader-Ordner ist ein **Unterordner** von `<Instanz>/mods` | `profile_state.rs:2325` | ja — `loaderHasItsOwnFolder()` erkennt das |
 | Geteilte Profile: `nrc-<Version>-fabric-<UUID-Kuerzel>` | `profile_state.rs:2357` | ja — der Test deckt den Fall ab |
 | Lose JARs in `<Instanz>/mods` kommen ueber `fabric.addMods` in den Loader | `installer.rs:895`, `mod_resolver.rs:706` | ja — genau daraus folgt die Player-Regel |
 | `.disabled` wird vom Launcher **uebersprungen** (nur `.jar` zaehlt) | `mod_resolver.rs:719` | ja — die Umbenennung funktioniert |
 | Der Launcher kopiert **fremde** Mods nach `<Instanz>/mods` (Top-Level) | `path_utils.rs:116`, `profile_state.rs:2606` | ja — der Ort, an dem der Client Spielermods erkennt |
+
+### 1.4e-2 Der zweite Vergleich — ausschliesslich fuer **26.3**
+
+Der Server bleibt auf **26.3**. Deshalb wurde der Launcher **noch einmal** am Quelltext
+geprueft, diesmal mit der Frage: *welcher Pfad verhaelt sich bei 26.3 anders als bei
+26.4?* Geprueft wurde Commit `d1be601` erneut (derselbe Stand wie oben) gegen das
+Produktionspack `packs/norisk-prod.json` aus `NoRiskClient/nrc-configs`.
+
+**Das `jvm`-Feld des Produktionspacks — geprueft, unauffaellig:**
+
+```json
+"jvm": [
+  { "id": "zgc-java21", "when": { "java": ">=21 <25", "heapMb": ">=3072" },
+    "args": ["-XX:+UseZGC", "-XX:+ZGenerational", "-XX:+UseStringDeduplication"] },
+  { "id": "zgc-java25", "when": { "java": ">=25", "heapMb": ">=3072" },
+    "args": ["-XX:+UseZGC", "-XX:+UseCompactObjectHeaders", "-XX:+UseStringDeduplication"] }
+]
+```
+
+Das sind reine GC-Flags. Sie landen als JVM-Argumente, nicht als Dateien — der Client
+muss darauf nicht reagieren. Zwei Schutzmechanismen des Launchers sind dabei belegt
+(`pack_jvm.rs:52-74`, `:160`):
+
+* `is_allowed_jvm_flag` lässt **nur** `-XX:`-Flags und einfache `-D` schrumpfwerte zu.
+* `BLOCKED_PROPERTIES` sperrt `java.`, `javax.`, `jdk.`, `sun.`, `com.sun.`, `log4j`,
+  `file.`, `user.`, **`fabric.addmods`** und **`norisk.token`**.
+
+Das heisst: **ein Pack kann `fabric.addMods` und `norisk.token` nicht ueberschreiben.**
+Das ist eine wichtige Zusage fuer den Client — die Liste der Mods des Launchers kann
+nicht von aussen manipuliert werden.
+
+**Der Pfad, der bei 26.3 wirklich zaehlt — bestaetigt:**
+
+| Frage | Antwort des Quelltextes | Fundstelle |
+|---|---|---|
+| Wohin laedt der Launcher die 23 Mods? | in `<Launcher-Daten>/mod_cache/<Dateiname>` — **flach**, nicht nach Version getrennt | `norisk_pack_downloader.rs:109`, `path_utils.rs:600` |
+| Wie kommt der Loader an sie? | ueber die Meta-Datei `nrc_fabric_mods_<Profil>_<Version>.txt` mit `-Dfabric.addMods=@<Datei>` | `mod_resolver.rs:747`, `:781` |
+| Welchen Ordner bekommt der Loader? | `-Dfabric.modsFolder=<Instanz>/mods/nrc-26.3-fabric` (geteilt: `-<UUID-Kuerzel>`) | `launcher.rs:448`, `profile_state.rs:2325` |
+| Liegt der Cache ausserhalb des Spielverzeichnisses? | **ja** — `<Daten>/mod_cache` neben `<Daten>/profiles`, nicht darin | `config.rs:43`, `profile_state.rs:3576` |
+| Was passiert mit einer Spieler-Mod in `<Instanz>/mods`? | der Launcher nimmt sie per `collect_instance_root_mods` **mit** in die Meta-Liste auf | `installer.rs:895`, `mod_resolver.rs:706` |
+| Wird sie trotzdem blockiert? | **ja** — die `.disabled`-Umbenennung des Clients greift, weil der Launcher nur `.jar` nimmt | `mod_resolver.rs:719-725` |
+
+**Die entscheidende Folgerung daraus — sie bestaetigt die Besitzlogik:**
+
+Die Meta-Datei des Launchers enthaelt **beides** in derselben Liste: die Mods aus dem
+Cache (ausserhalb des Spielverzeichnisses) **und** die Mods des Spielers aus
+`<Instanz>/mods` (innerhalb). Die Liste allein kann die beiden nicht unterscheiden.
+
+Der Client unterscheidet sie ueber den **Pfad** — und das ist genau richtig:
+
+* `ArtefactOwnership.launcherFiles()` nimmt nur Dateien auf, die **nicht** im
+  Spielverzeichnis liegen (`ArtefactOwnership.java:232`, `:258`).
+* Eine Spielermod in `<Instanz>/mods` bleibt damit Spielereigentum, auch wenn sie in
+  der Launcher-Liste steht.
+* Sie wird also **blockiert** (umbenannt), nicht nur gemeldet.
+
+Ein neuer Regressionstest haelt genau das fest
+(`ArtefactOwnershipTest.aModOfThePlayerInTheListOfTheLauncherOf26Point3StaysWithThePlayer`):
+eine Metaliste, die eine Cache-Mod und eine Spielermod enthaelt — die Cache-Mod wird
+LAUNCHER, die Spielermod bleibt PLAYER und darf umbenannt werden.
+
+**Was der Launcher bei 26.3 mit fremden Mods macht — und was nicht:**
+
+| Verhalten | Bewertung |
+|---|---|
+| Bei Fabric/Forge/NeoForge ruft der Launcher `clean_managed_mods` auf, **nicht** `sync_mods_to_profile` (`installer.rs:971-973`) | **wichtig:** `sync_mods_to_profile` wuerde jede Datei in `<Instanz>/mods`, die nicht zum Pack gehoert, in den Papierkorb verschieben. Bei Fabric passiert das **nicht** — der Spieler behält seine Mods im Ordner, und der Client kann sie umbenennen. |
+| `clean_managed_mods` verschiebt nur Dateien, deren **SHA1** zu einem Zielmod passt, oder deren Name zu einem Zielmod ohne SHA1 passt (`mod_downloader.rs:340-354`) | eine fremde Mod wird **nicht** angefasst |
+| `repair_profile_mods` loescht den **Loader-Ordner** des Profils (`repair_utils.rs:117`) — nicht `<Instanz>/mods` | der Ort, an dem der Player-JAR liegt, bleibt unberuehrt |
+| `mod_cache_cleanup` verschiebt verwaiste Cache-JARs in den Papierkorb (`mod_cache_cleanup.rs:99`) | ein Argument dafuer, den Cache **nicht** zu manipulieren |
+| Die Keep-Liste des Cache-Cleanups enthaelt **alle** Packs mal **alle** Loader und Versionen (`mod_cache_cleanup.rs:16-48`) | eine Mod, die fuer 26.4 gebaut wurde, bleibt im Cache — sie wird nur bei 26.3 nicht geladen |
+| `custom_mods/` ist Legacy, wird aber beim Start **noch gelesen** (`profile_state.rs:2420`, `mod_resolver.rs:633`) | die Mods dort gehen mit ihrem Pfad in die Meta-Liste; sie liegen im Spielverzeichnis und gehoeren dem Spieler |
+| `startupHelper.additional_paths` ist im Produktionspack **leer** (`mc_utils.rs:888`) | der Launcher kopiert damit keine Dateien in die Instanz |
+
+**Das Ergebnis des zweiten Vergleichs: keine Widersprueche.** Die Besitzlogik des
+Clients, die `.disabled`-Konvention, die Trennung von `fabric.addMods` und
+`fabric.modsFolder` sowie die Administrator-Regel (`.noriskpack`) passen **unveraendert**
+auch fuer 26.3.
 
 **Neu gefunden — war vorher nicht bekannt:**
 

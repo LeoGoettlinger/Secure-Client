@@ -252,6 +252,52 @@ class ArtefactOwnershipTest {
 				ArtefactRules.Verdict.NOT_ALLOWED, ArtefactOwner.PLAYER, false));
 	}
 
+	/**
+	 * The list file of the launcher of 26.3 holds the mods of the cache and the mods of the
+	 * player at the same time.
+	 *
+	 * <p>The official launcher writes both into one list file: the mods of the official pack
+	 * come from its mod cache and lie outside of the game directory, a mod that the player
+	 * dropped into the mods folder of the instance lies inside of it. The list file cannot
+	 * tell the two apart - only the path can. A mod of the player must stay a mod of the
+	 * player, otherwise it would never be blocked.</p>
+	 */
+	@Test
+	void aModOfThePlayerInTheListOfTheLauncherOf26Point3StaysWithThePlayer() throws IOException {
+		Path directory = Files.createTempDirectory("secure-client");
+		Path game = directory.resolve("game");
+		Path instance = game.resolve("mods");
+		Path cacheFile = directory.resolve("launcher").resolve("meta").resolve("mod_cache")
+				.resolve("sodium-WpLMZKBh.jar");
+		Path playerFile = instance.resolve("hack.jar");
+		Path list = directory.resolve("launcher").resolve("meta").resolve("runtime")
+				.resolve("nrc_fabric_mods_11111111-2222-3333-4444-555555555555_26.3.txt");
+
+		Files.createDirectories(list.getParent());
+		Files.createDirectories(cacheFile.getParent());
+		Files.createDirectories(playerFile.getParent());
+		Files.writeString(cacheFile, "mod");
+		Files.writeString(playerFile, "mod");
+		Files.writeString(list, cacheFile + "\n" + playerFile + "\n");
+
+		List<Path> launcherFiles = ArtefactOwnership.launcherFiles("@" + list, game);
+
+		assertEquals(List.of(cacheFile.toAbsolutePath().normalize()), launcherFiles,
+				"nur die Datei ausserhalb des Spielverzeichnisses gehoert dem Launcher");
+
+		ArtefactOwnership ownership = new ArtefactOwnership(game,
+				instance.resolve("nrc-26.3-fabric-ab12"), instance,
+				game.resolve("secure-client-additions").resolve("cache").resolve("mod_cache"),
+				launcherFiles);
+
+		assertEquals(ArtefactOwner.LAUNCHER, ownership.ownerOf(cacheFile),
+				"die Mod aus dem Cache des Launchers gehoert dem Launcher");
+		assertEquals(ArtefactOwner.PLAYER, ownership.ownerOf(playerFile),
+				"die Mod des Spielers gehoert dem Spieler, auch wenn sie in der Liste steht");
+		assertFalse(ownership.isManagedByTheLauncher(playerFile),
+				"der Client darf die Mod des Spielers umbenennen");
+	}
+
 	/** The ownership that the tests use: a launcher with a folder of its own. */
 	private static ArtefactOwnership ownership(Path game) {
 		return new ArtefactOwnership(game, game.resolve("mods").resolve("nrc-26.3-fabric"),
