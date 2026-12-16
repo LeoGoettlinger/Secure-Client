@@ -297,7 +297,14 @@ public final class ArtefactChecker {
 
 			for (InstalledArtefacts.Artefact artefact : artefacts) {
 				if (entry.matchesName(artefact.id()) || entry.matchesName(artefact.name())
-						|| entry.matchesName(artefact.fileName())) {
+						|| entry.matchesName(artefact.fileName())
+						// Der Unterschied zwischen einem Bindestrich, einem Unterstrich
+						// und einem Leerzeichen ist keiner: das offizielle Paket nennt eine
+						// Mod nach dem Slug ihres Projekts, die Mod selbst kuendigt eine
+						// andere id an.
+						|| ArtefactRules.matchesLoosely(entry, artefact.id())
+						|| ArtefactRules.matchesLoosely(entry, artefact.name())
+						|| ArtefactRules.matchesLoosely(entry, artefact.fileName())) {
 					found = true;
 					break;
 				}

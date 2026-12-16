@@ -206,7 +206,7 @@ public final class ArtefactRules {
 	 * @param other the name that is compared
 	 * @return whether both names mean the same mod
 	 */
-	private static boolean matchesLoosely(ScConfig.AllowedEntry entry, String other) {
+	public static boolean matchesLoosely(ScConfig.AllowedEntry entry, String other) {
 		if (entry == null || other == null || other.isBlank()) {
 			return false;
 		}

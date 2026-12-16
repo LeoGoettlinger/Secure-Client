@@ -365,6 +365,31 @@ class ArtefactCheckerTest {
 		assertTrue(missing.isEmpty(), "A mod of the official pack is not reported");
 	}
 
+	/**
+	 * A mod of the launcher whose id differs only in the separators is not reported as
+	 * missing.
+	 *
+	 * <p>The official pack names a mod by the slug of its project ("wavey-capes"), the mod
+	 * itself announces another id in its fabric.mod.json ("waveycapes"). The file is there
+	 * and it is allowed - reporting it as missing would be wrong.</p>
+	 */
+	@Test
+	void anInstalledModWithOtherSeparatorsIsNotReported() throws IOException {
+		Path directory = Files.createTempDirectory("secure-client");
+		Path file = directory.resolve("wavey-capes-HzJI5xeL.jar");
+		Files.write(file, "mod".getBytes(StandardCharsets.UTF_8));
+
+		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("WaveyCapes", "waveycapes", null,
+				"6d2a6421c05848d27b69edff3223d86df2e41d474fecb6510567c85eb906558a", "1.0.0", null,
+				"wavey-capes-HzJI5xeL.jar", null, "launcher");
+
+		List<ScConfig.AllowedEntry> missing = ArtefactChecker.missingLauncherFiles(List.of(entry),
+				List.of(artefact(InstalledArtefacts.Kind.MOD, "Wavey Capes", "wavey-capes", file)));
+
+		assertTrue(missing.isEmpty(),
+				"eine installierte Mod mit anderen Trennzeichen wird nicht als fehlend gemeldet");
+	}
+
 	/** A mod of the mod pack is installed by the client - a missing one is no problem. */
 	@Test
 	void aMissingModOfTheModPackIsNotReported() {
