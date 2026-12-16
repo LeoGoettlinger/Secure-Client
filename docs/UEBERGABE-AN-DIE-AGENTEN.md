@@ -640,4 +640,9 @@ Allowlist (die steht im Repo) oder ein vollständiger Allowlist-Abdruck.
 | `update_modpack.py` gegen eine synthetische Instanz (eine eigene Mod), ausgehend vom **ungepatchten** SC-ModPack `main` | Allowlist mit **27** Einträgen (25 offizielle + die Mod selbst + die eigene Mod), alle offiziellen mit `owner: "launcher"`, die eigene Mod mit Hash und **ohne** Adresse, Checker `Fehler: 0`, Commit ohne Push |
 | Generator im Pack-Modus gegen den frischen Klon | Allowlist **identisch** mit `src/test/resources/sc-modpack/allowlist.json` (alle 26 IDs und Felder) |
 | `norisk-prod` aus `NoRiskClient/nrc-configs` gegen die Allowlist | fuer **MC 26.3 / Fabric** genau die **23** Mods der Allowlist; `nrc-mixin-bootstrap` und `optifine` haben keine Kompatibilitaet fuer 26.3 |
+| **Live-Lauf des Generators gegen das echte `norisk-prod`** | **23 Mods**, keine fehlt, keine ist zu viel, **0 Abweichungen** bei URL und Dateiname (siehe 1.4f) |
+| Generator gegen eine synthetische Instanz **mit** `.noriskpack` | 24 Eintraege: die 23 Pack-Mods, die Mod selbst, die Admin-Mod — **die fremde Mod des Spielers ist nicht drin** |
+| Generator gegen dieselbe Instanz **ohne** `.noriskpack` | 25 Eintraege — die fremde Mod des Spielers **ist** drin. Genau der Fehler, den 1.4f beschreibt. |
+| **JUnit-Tests der Mod** | **163 Tests**, alle gruen (CI: „Test the rules of the mod") |
+| **Runtime-Test** | startet einen **echten Minecraft-Client** mit der Mod und prueft, dass sie initialisiert — gruen |
 | Website | Seiten-Workflow des Web-Repos: die letzten acht Läufe erfolgreich; die Seite ist öffentlich erreichbar; die Live-Werte wurden gegen die Allowlist abgeglichen |
