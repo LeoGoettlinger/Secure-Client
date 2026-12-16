@@ -151,11 +151,18 @@ Allowlist passt. Beides gibt es jetzt im Admin-Menue (Minus-Taste), auf der neue
 
 **Zwei Regeln, die dabei gelten — beide stehen in der `Prompt.md`:**
 
-1. **Ein Eintrag, der schon in der Allowlist steht, bleibt unveraendert.** Sein SHA-256
+1. **Der Entwurf ist die Allowlist, wie sie ist, plus die Mods, die gerade laufen und die
+   Allowlist noch nicht nennt.** Die Reihenfolge der Allowlist bleibt erhalten, damit der
+   Unterschied beim Einfuegen klein bleibt. **Die Eintraege, die nicht geladen sind, bleiben
+   auch stehen** — bei `norisk-prod` werden `nrc-mini` und `nrc-standalone` nie geladen
+   (sie sind Alternativen zum Produktionspack). Ein Entwurf nur aus den geladenen Mods
+   wuerde sie aus der Allowlist streichen — wer ihn einfuegt, verliert die beiden
+   Nightly-Packs.
+2. **Ein Eintrag, der schon in der Allowlist steht, bleibt unveraendert.** Sein SHA-256
    ist der Beweis, dass die Datei nicht ausgetauscht wurde. Ein Eintrag, der neu aus einem
    laufenden Spiel gebaut wird, wuerde eine ausgetauschte Datei als "richtig" aufnehmen -
    der Beweis waere aus dem Cheat selbst gebaut.
-2. **Eine Mod des Launchers bekommt weder SHA-256 noch Version.** Der offizielle Launcher
+3. **Eine Mod des Launchers bekommt weder SHA-256 noch Version.** Der offizielle Launcher
    liefert die Mods des offiziellen Packs in einer anderen Baustufe fuer jeden Loader und
    jede Minecraft-Version. Ein Hash aus einem Build wuerde bei jedem Spieler eine Meldung
    erzeugen. Solche Mod steht **ohne Adresse** im Entwurf und ist als unvollstaendig
@@ -175,7 +182,7 @@ Admin-Menue im Spiel.
 | `src/main/java/.../ModPackCompare.java` | der Vergleich der geladenen Mods mit der Allowlist (rein, ohne Spiel) |
 | `src/main/java/.../AllowlistWriter.java` | baut die Eintraege der Allowlist aus den geladenen Mods (rein) |
 | `src/test/java/.../ModPackCompareTest.java` | 12 Tests des Vergleichs |
-| `src/test/java/.../AllowlistWriterTest.java` | 6 Tests des Entwurfs |
+| `src/test/java/.../AllowlistWriterTest.java` | 8 Tests des Entwurfs |
 
 Die beiden Klassen liegen in `src/main`, damit sie **ohne laufendes Spiel** geprueft werden
 koennen - wie `ArtefactRules` und `ArtefactOwnership`. Die CI fuehrt die Tests der Mod jetzt
