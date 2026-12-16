@@ -415,8 +415,9 @@ Für den PR braucht es einen Token mit Schreibrechten auf
 * Die Aenderung ist auch **lokal** fertig: der Arbeitsbaum `/tmp/scmp` auf dem Branch
   `arena/26f5c33e-launcher-allowlist`, Commits `ec53abb` (Allowlist entscheidet den
   Besitzer), `c65be34` (Seite „Modpack“ in der `Prompt.md`), `e4f4bdb` (der Entwurf der
-  Allowlist richtig beschrieben) und `fc61f3f` (der Client laedt die Mods des Launchers
-  nicht), auf Basis von `eb87234` = `main`.
+  Allowlist richtig beschrieben), `fc61f3f` (der Client laedt die Mods des Launchers
+  nicht), `ecd24e0` (dasselbe in der README) und `28f2ae3` (der Generator liest nicht unter
+  `files/mods/`), auf Basis von `eb87234` = `main`.
 * Offen: branch pushen, PR eröffnen, nicht mergen. **Der Push scheitert an den Rechten,
   nicht am Inhalt.** Die App-Installation dieser Sitzung hat auf dem SC-ModPack-Repo nur
   Leserechte: `git push` gibt `403 Permission to … denied`, und die Schreib-Endpunkte der
@@ -504,7 +505,7 @@ Allowlist (die steht im Repo) oder ein vollständiger Allowlist-Abdruck.
 | `python3 scripts/test_generate_allowlist.py` | `Fehler: 0` (inklusive der neuen Tests) |
 | `python3 scripts/test_check_launcher.py` | `Fehler: 0` (Besitz, Hash-Abweichung, fehlender Eintrag, Listendatei, **Mod-Installer**, **Mod-Cache**, gesperrte Mod) |
 | JUnit-Tests der Mod (`ModPackCompareTest`, `AllowlistWriterTest`, `ArtefactRulesTest`, …) | **12 + 6 neue Tests**, alle gruen (CI: "Test the rules of the mod") |
-| **CI auf diesem Branch** (`5cfe8d6`, PR #21) | **Build: success** (Schritt "Build mod" - die Mod **kompiliert** -, "Check the prompt against the mod pack", "Test the allow list generator", "Test the launcher check", "Test the rules of the mod"), **Runtime test: success** |
+| **CI auf diesem Branch** (`a617f04`, PR #21) | **Build: success** (Schritt "Build mod" - die Mod **kompiliert** -, "Check the prompt against the mod pack", "Test the allow list generator", "Test the launcher check", "Test the rules of the mod"), **Runtime test: success** - alle vier Laeufe (Push und PR) gruen |
 | `git apply --check docs/sc-modpack.patch` gegen einen frischen Klon von SC-ModPack `main` (`eb87234`) | sauber |
 | Checker im gepatchten SC-ModPack: `check_prompt.py secure-client --strict` | `Fehler: 0` |
 | Tests im gepatchten SC-ModPack: `test_generate_allowlist.py` und `test_check_launcher.py` | `Fehler: 0` |
