@@ -14,6 +14,15 @@ drei Prompts — dieses Dokument ersetzt sie nicht, es führt sie zusammen.
 | **SC-ModPack** | den Stand v1.1.6 ins ModPack-Repo übernehmen | [`docs/PROMPT-AN-DEN-SEC-MODPACK-AGENTEN.md`](PROMPT-AN-DEN-SEC-MODPACK-AGENTEN.md) + [`docs/sc-modpack.patch`](sc-modpack.patch) | `LeoGoettlinger/SC-ModPack` |
 | **Website** | die öffentliche Seite auf den Live-Daten aufbauen | [`../Web-Prompt.md`](../Web-Prompt.md) | `LeoGoettlinger/Secure-Client-Additions-WEB`, Ordner `web/` |
 
+**Zum Weiterschicken** gibt es drei **kurze** Aufträge, die nur sagen, was sich
+**geändert** hat — nicht, wie alles sein soll:
+
+| Datei | Für wen |
+|---|---|
+| [`docs/AUFTRAG-AN-DEN-LOKALEN-AGENTEN.md`](AUFTRAG-AN-DEN-LOKALEN-AGENTEN.md) | den lokalen Agenten |
+| [`docs/AUFTRAG-AN-DEN-SC-MODPACK-AGENTEN.md`](AUFTRAG-AN-DEN-SC-MODPACK-AGENTEN.md) | den SC-ModPack-Agenten |
+| [`docs/AUFTRAG-AN-DEN-WEBSITE-AGENTEN.md`](AUFTRAG-AN-DEN-WEBSITE-AGENTEN.md) | den Website-Agenten |
+
 ---
 
 ## 1. Was fertig ist
@@ -60,8 +69,14 @@ Im Secure-Client-Repo unter `scripts/`:
 | `generate_allowlist.py` | baut die Allowlist — aus dem offiziellen Pack oder aus einer installierten Instanz |
 | `check_prompt.py` | prüft, dass `Prompt.md` und die ausgelieferten Dateien zusammenpassen (`Fehler: 0`) |
 | `test_generate_allowlist.py` | Regressionstests des Generators **und** der Checker-Regel |
+| **`check_launcher.py`** | **neu:** vergleicht die Mods, die der offizielle Launcher dem Loader gibt, mit der Allowlist — das Gegenstück zu B1–B5 |
+| **`test_check_launcher.py`** | **neu:** Regressionstests des Launcher-Vergleichs (läuft in der CI mit) |
 | `update_modpack.py` | erzeugt, prüft und committet die Allowlist im ModPack-Repo — **pusht nicht** |
 | `publish_modpack.sh` | veröffentlicht den Stand nach `SC-ModPack/main` (braucht Schreibrechte) |
+
+`check_launcher.py` und `test_check_launcher.py` bleiben im **Secure-Client-Repo**: sie
+brauchen den offiziellen Launcher und gehören deshalb dem lokalen Agenten, nicht dem
+ModPack-Agenten.
 
 **In diesem Branch wurde an den Werkzeugen etwas geändert — das ist der Grund, warum der
 Patch neu ist:**
@@ -245,12 +260,45 @@ Für den PR braucht es einen Token mit Schreibrechten auf
 
 ---
 
-## 7. Prüfprotokoll dieses Branches
+## 7. Was der Benutzer noch liefern kann
+
+Die Prüfungen, die **nur auf dem Rechner mit dem offiziellen Launcher** laufen können, sind
+die entscheidenden — sie ersetzen den Abgleich mit einer Liste aus dem Internet durch den
+Abgleich mit dem, was **wirklich läuft**. Zwei Dinge genügen:
+
+**1. Die Ausgabe des neuen Werkzeugs.** Auf dem Rechner mit dem Launcher:
+
+```bash
+python3 scripts/check_launcher.py "<Instanz>" \
+    --allowlist secure-client/allowlist.json \
+    --loader-mods "<Pfad aus fabric.modsFolder>"
+```
+
+Steht der Pfad aus `fabric.modsFolder` nicht fest, reicht erstmal der Aufruf **ohne**
+`--loader-mods` — das Skript findet die Listendatei des Launchers dann selbst. Die Ausgabe
+beantwortet die Frage direkt: *läuft bei mir eine Mod, die nicht in der Allowlist steht?*
+Fehler: 0 ⇒ ja, alles ist abgedeckt.
+
+**2. Die Mod-Liste aus dem Launcher.** Der Tab, in dem der offizielle Launcher seine Mods
+zeigt — als Text (Mod-ID, Version) oder als Screenshot. Damit lässt sich die Liste der 23
+Produktionsmods gegen das prüfen, was **dieser** Launcher tatsächlich installiert. Das ist
+die einzige Stelle, an der eine Abweichung von den 23 auftauchen kann: die Packs
+`verity-nexus`, `verity-minigame`, `twitch-integration` und `nrc-nightly-cleanup` enthalten
+zusätzliche Mods (`entityculling`, `moreculling`), und für **andere** Minecraft-Versionen
+gibt es andere Baustufen.
+
+Was **nicht** nötig ist: die `.noriskpack` selbst (sie wird im Launcher exportiert), die
+Allowlist (die steht im Repo) oder ein vollständiger Allowlist-Abdruck.
+
+---
+
+## 8. Prüfprotokoll dieses Branches
 
 | Prüfung | Ergebnis |
 |---|---|
 | `python3 scripts/check_prompt.py` (Secure-Client) | `Fehler: 0` |
 | `python3 scripts/test_generate_allowlist.py` | `Fehler: 0` (inklusive der neuen Tests) |
+| `python3 scripts/test_check_launcher.py` | `Fehler: 0` (Besitz, Hash-Abweichung, fehlender Eintrag, Listendatei) |
 | `git apply --check docs/sc-modpack.patch` gegen einen frischen Klon von SC-ModPack `main` (`b207122`) | sauber |
 | Checker im gepatchten SC-ModPack: `check_prompt.py secure-client --strict` | `Fehler: 0` |
 | Tests im gepatchten SC-ModPack: `test_generate_allowlist.py` | `Fehler: 0` |

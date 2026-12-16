@@ -571,6 +571,29 @@ Ein Hash, den du nicht selbst nachgerechnet hast, kommt **nicht** in die Allowli
 **falscher** Hash ist schlimmer als ein **fehlender**: der Client verwirft die Datei dann und
 die Mod fehlt ohne erkennbare Ursache.
 
+### 5.5 Den Launcher gegen die Allowlist prüfen (neu)
+
+Der offizielle Launcher übergibt dem Loader seine Mods über eine **Listendatei** mit einem
+Pfad je Zeile (`nrc_fabric_mods_<Build>.txt`). Das Skript `scripts/check_launcher.py` liest
+sie, ordnet jede Datei **genauso** zu wie der Client (Mod-Cache ⇒ Launcher, Dateien im
+Spielverzeichnis ⇒ Spieler) und vergleicht sie mit der Allowlist:
+
+```bash
+python3 scripts/check_launcher.py "<Instanz>" \
+    --allowlist secure-client/allowlist.json \
+    --loader-mods "<Pfad aus fabric.modsFolder>"
+```
+
+Das Skript beantwortet die Frage, die bei jedem neuen ModPack gestellt wird: **läuft bei
+diesem Spieler eine Mod, die nicht in der Allowlist steht?** Das ist kein Detail — der
+Client **sperrt** eine solche Datei und der Server **wirft** den Spieler hinaus. Das Skript
+findet außerdem Hash-Abweichungen (Allowlist und `.noriskpack` stammen nicht aus derselben
+JAR) und sagt, welche Mods **dem Launcher** gehören — die werden nie gesperrt.
+
+`Fehler: 0` heißt: alles, was bei diesem Spieler läuft, ist abgedeckt. Das Skript ist das
+Gegenstück zu B1–B5: es vergleicht **das, was wirklich läuft**, mit der Allowlist, statt
+die Allowlist mit einer Liste aus dem Internet zu vergleichen.
+
 ---
 
 ## 6. Der Ablauf
@@ -604,8 +627,17 @@ die Mod fehlt ohne erkennbare Ursache.
    und würde der `.noriskpack` des Launchers nur schaden. Du vergleichst den Inhalt von
    `overrides/mods/…` mit den Mods in `<Instanz>/mods/` und mit den SHA-256 in der Allowlist.
    Stimmt etwas nicht, **meldest du es** — du baust die `.noriskpack` nicht nach.
-6. **Prüfen:** `python3 scripts/check_prompt.py secure-client --strict` → `Fehler: 0`.
-7. **Bericht** (Abschnitt 7).
+6. **Gegen den Launcher prüfen (5.5):**
+   ```bash
+   python3 scripts/check_launcher.py "<Instanz>" \
+       --allowlist secure-client/allowlist.json \
+       --loader-mods "<Pfad aus fabric.modsFolder>"
+   ```
+   Muss `Fehler: 0` enden. Findet das Skript eine Mod, die läuft, aber nicht in der
+   Allowlist steht, ist die Allowlist **unvollständig** — dann kommt die Mod hinein (oder
+   sie wird gemeldet, mit Beleg).
+7. **Prüfen:** `python3 scripts/check_prompt.py secure-client --strict` → `Fehler: 0`.
+8. **Bericht** (Abschnitt 7).
 
 ---
 
