@@ -132,6 +132,69 @@ SELE_IDS = {
 }
 
 
+def ist_offizieller_eintrag(eintrag: dict) -> bool:
+    """Ob der Eintrag zu einem Mod des offiziellen Packs gehoert.
+
+    Die Mods des offiziellen Packs nennen ihre **Adresse**: der offizielle
+    Launcher liefert sie von dort und legt sie in die Instanz. Sie gehoeren dem
+    Launcher, nicht dem ModPack - der Client darf sie nicht installieren, sonst
+    liegen zwei Kopien derselben Mod im Spiel und es startet nicht.
+
+    Die eigenen Mods des Administrators haben **keine** Adresse: sie kommen aus
+    der .noriskpack des Administrators und stehen mit dem SHA-256 und der
+    Version ihrer JAR festgenagelt in der Allowlist.
+
+    Der Unterschied entscheidet, welcher Eintrag beim Zusammenfuehren ueberlebt:
+    die Mods des offiziellen Packs bleiben, die eigenen Mods des Administrators
+    kommen aus der Instanz.
+    """
+
+    if (eintrag.get("owner") or OWNER_MODPACK) != OWNER_LAUNCHER:
+        return False
+
+    # Eine Adresse haben nur die Mods, die der offizielle Launcher liefert. Sie
+    # sind festgenagelt oder nicht - das aendert nichts daran, dass sie von
+    # ihm kommen und nicht aus der Instanz.
+    return bool(eintrag.get("url"))
+
+
+def merge_instanz_mods(instanz_mods: list[dict], previous: list[dict],
+                      pack_mods: list[dict] | None = None) -> list[dict]:
+    """Fuehrt die Mods der Instanz mit den Mods des offiziellen Packs zusammen.
+
+    Die Mods des offiziellen Packs liegen nicht in der Instanz - der offizielle
+    Launcher haelt sie in seinem Mod-Cache. Ohne sie waere die Allowlist nach
+    einem Lauf gegen eine Instanz unvollstaendig: die Mods des Spielers waeren
+    nicht erlaubt und wuerden gesperrt.
+
+    Die Mods des offiziellen Packs kommen aus der bisherigen Allowlist - sie
+    stehen dort mit ihrer Adresse und ihrem Dateinamen. Fehlen sie dort (eine
+    neue Allowlist), kommen sie aus dem offiziellen Pack.
+
+    Eine Mod, die in beiden steht, gewinnt der Eintrag des offiziellen Packs:
+    die Mod des Launchers ist nicht festgenagelt, weil der Launcher sie in
+    einer anderen Baustufe ausliefert. Ein Eintrag aus der Instanz wuerde den
+    Hash der JAR des Administrators festnageln - das wuerde bei jedem Spieler
+    mit einer anderen Baustufe eine Meldung erzeugen.
+    """
+
+    offiziell = [eintrag for eintrag in previous if ist_offizieller_eintrag(eintrag)]
+
+    if not offiziell and pack_mods:
+        offiziell = list(pack_mods)
+        print(f"  {len(offiziell)} Mods des offiziellen Packs aus dem Pack geholt",
+              file=sys.stderr)
+
+    ids = {eintrag.get("id") for eintrag in offiziell}
+    eigene = [eintrag for eintrag in instanz_mods if eintrag.get("id") not in ids]
+
+    for eintrag in eigene:
+        if eintrag.get("id") not in ids:
+            print(f"  eigene Mod: {eintrag.get('id')}", file=sys.stderr)
+
+    return offiziell + eigene
+
+
 def keep_extra_mods(mods: list[dict], previous: list[dict]) -> list[dict]:
     """Haelt die Mods, die nicht aus dem Pack stammen, in der Allowlist.
 
@@ -812,6 +875,22 @@ def main() -> int:
     pack_sources: dict[str, Path] = {}
     shader_sources: dict[str, Path] = {}
 
+    output = args.output
+    files_root = output / "files"
+
+    allowlist_path = output / "allowlist.json"
+
+    # Die bisherige Allowlist wird vor dem Scan gelesen: sie weiss, welche Mods
+    # des offiziellen Packs schon eingetragen sind. Ohne sie waere die Allowlist
+    # nach einem Lauf gegen eine Instanz unvollstaendig.
+    if allowlist_path.is_file():
+        with allowlist_path.open(encoding="utf-8") as handle:
+            allowlist = json.load(handle)
+    else:
+        allowlist = {}
+
+    previous_mods = allowlist.get("mods") or []
+
     if args.instance:
         instance = args.instance.expanduser()
         mods_folder = instance / "mods"
@@ -819,9 +898,9 @@ def main() -> int:
         shaders_folder = args.shaders or (instance / "shaderpacks")
 
         print(f"Mods aus {mods_folder}:")
-        mods = scan_mods(mods_folder)
+        instanz_mods = scan_mods(mods_folder)
 
-        for entry in mods:
+        for entry in instanz_mods:
             sources[entry["target"]] = mods_folder / entry["target"]
 
         print(f"Resource Packs aus {resource_packs_folder}:")
@@ -835,6 +914,27 @@ def main() -> int:
 
         for entry in shaders:
             shader_sources[entry["target"]] = shaders_folder / entry["target"]
+
+        # Die Mods des offiziellen Packs gehoeren dem Launcher und liegen nicht in
+        # der Instanz. Sie kommen aus der bisherigen Allowlist - oder, wenn die
+        # Allowlist noch keine kennt, aus dem offiziellen Pack.
+        pack_mods = None
+
+        if not any(ist_offizieller_eintrag(eintrag) for eintrag in previous_mods):
+            print("Die Allowlist kennt noch keine Mods des offiziellen Packs - "
+                  "sie werden aus dem Pack geholt:")
+
+            try:
+                pack_mods = [entry_without_jar(item) for item in resolve_pack(args)]
+            except SystemExit as error:
+                raise SystemExit(
+                    "Die Allowlist kennt noch keine Mods des offiziellen Packs und "
+                    "das offizielle Pack war nicht erreichbar. Ohne diese Mods waere "
+                    "die Allowlist unvollstaendig - die Mods des Spielers waeren dann "
+                    "nicht erlaubt. Bitte den Lauf mit Netz wiederholen: " + str(error)
+                ) from error
+
+        mods = merge_instanz_mods(instanz_mods, previous_mods, pack_mods)
     else:
         print(f"Mods aus dem offiziellen Pack '{args.pack}' "
               f"({args.minecraft}/{args.loader}):")
@@ -847,17 +947,6 @@ def main() -> int:
     if not mods:
         print("Keine Mods gefunden - es wird nichts geschrieben.")
         return 1
-
-    output = args.output
-    files_root = output / "files"
-
-    allowlist_path = output / "allowlist.json"
-
-    if allowlist_path.is_file():
-        with allowlist_path.open(encoding="utf-8") as handle:
-            allowlist = json.load(handle)
-    else:
-        allowlist = {}
 
     allowlist.setdefault("_comment", [
         "Allowlist des Secure Client Additions.",

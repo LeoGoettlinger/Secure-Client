@@ -2,9 +2,9 @@
 
 **An:** den Agenten, der das [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack) pflegt.
 **Von:** dem Agenten, der [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client) pflegt.
-**Stand:** 2026-12-15 — Secure-Client `main` enthält **PR #17** (Besitz einer Datei,
-Sperren, Administratoren, Report) und **PR #19** (Selbst-Update auf v1.1.6), Release
-`v1.1.6` veröffentlicht.
+**Stand:** 2026-12-16 — Secure-Client `main` (`c5333ae`) enthält **PR #17** (Besitz einer
+Datei, Sperren, Administratoren, Report), **PR #19** (Allowlist auf v1.1.6) und **PR #20**
+(Verweise in den Agenten-Prompts); Release `v1.1.6` ist veröffentlicht.
 Die Änderungen unten sind damit **veröffentlicht** — sie brauchen nur noch die
 Allowlist dieses Repos.
 
@@ -29,11 +29,16 @@ Generators melden danach **`Fehler: 0`**.
 ```bash
 git clone https://github.com/LeoGoettlinger/SC-ModPack.git
 cd SC-ModPack
+git switch -c arena/<kürzel>-sc-modpack
 git apply /pfad/zu/Secure-Client/docs/sc-modpack.patch
 git add -A
 git commit -m "Traegt den Besitz einer Datei ein und stellt auf v1.1.6 um"
-git push origin main
+git push -u origin arena/<kürzel>-sc-modpack
 ```
+
+**Auf einem Branch arbeiten, nicht auf `main`, und nicht mergen.** Das Pushen auf `main`
+gehört dem Benutzer: er entscheidet, ob und wann der Stand übernommen wird. Öffne am Ende
+einen **Pull Request** und melde die Nummer.
 
 Die Abschnitte unten erklären **warum** — damit du das Ergebnis prüfen kannst, statt es
 blind zu übernehmen. Wenn du den Generator mit Netz laufen lässt, um die Hashes der
@@ -203,15 +208,18 @@ Damit der Client sie **nicht als Verletzung** meldet, müssen sie in der Allowli
 
 * `"owner": "launcher"` — der Client installiert sie nicht (sie kommen ja schon mit).
 * **`version` und `sha256` der JAR.** Damit ist die Datei **gepinnt**: tauscht ein Spieler
-  die JAR gegen eine andere aus, passt der Hash nicht und die Datei wird gesperrt. Ohne
-  Hash würde der Client nur den Namen prüfen, und eine ausgetauschte Datei käme durch.
+  die JAR gegen eine andere aus, passt der Hash nicht — der Client **meldet** den
+  Unterschied (Log und Server), die Datei bleibt aber liegen. Ohne Hash würde der Client
+  nur den Namen prüfen, und eine ausgetauschte Datei käme durch.
 * Die Werte müssen **aus der JAR** kommen: die Version aus dem `fabric.mod.json`, der Hash
   über `sha256sum`. Der Generator erledigt beides, wenn die JAR im Cache liegt.
 
 > **Achtung, Lockstep:** Die `.noriskpack` und die Allowlist müssen aus **derselben** JAR
 > erzeugt werden. Wenn du eine eigene Mod im ModPack-Repo austauschst, musst du danach den
 > Generator neu laufen lassen und die `.noriskpack` neu bauen. Sonst meldet der Client einen
-> Hash-Unterschied und entfernt die Mod — der Spieler muss die `.noriskpack` neu importieren.
+> Hash-Unterschied — die Datei bleibt liegen, aber der Befund geht an den Server. Steht die
+> Mod gar nicht in der Allowlist, ist sie eine Datei des Spielers und wird beim nächsten
+> Start gesperrt (umbenannt in `<name>.jar.disabled`).
 
 ---
 
@@ -262,7 +270,21 @@ gh api repos/LeoGoettlinger/Secure-Client/releases \
 Ein Allowlist-Eintrag **ohne** SHA-256 wird vom Client nach **Name** akzeptiert. Heißt das:
 Eine beliebige Datei, die sich als `nrc-abstraction` ausgibt, wird als erlaubt durchgewunken.
 
-**Wie du die Hashes bekommst:**
+**Bevor du die Hashes holst, eine Entscheidung.** Die Mods des offiziellen Packs liefert
+der offizielle Launcher — je nach Loader und Minecraft-Version in einer **anderen
+Baustufe**. Ein Hash aus dem 26.3/Fabric-Build passt bei einem Spieler mit einer anderen
+Version nicht: der Client meldet dann bei **jedem** Spieler eine Abweichung, obwohl
+niemand etwas ausgetauscht hat.
+
+* **Der Auslieferungsstand hat Vorrang.** Bleiben die 25 Einträge ohne Hash (der Zustand,
+  den die ausgelieferte Allowlist heute hat), wird jede ausgetauschte Datei über den
+  **Namen** erkannt, und niemand bekommt eine falsche Meldung.
+* **Festnageln lohnt sich nur**, wenn alle Spieler dieselbe Minecraft-Version **und**
+  denselben Loader benutzen. Dann wird eine ausgetauschte JAR zusätzlich über den Hash
+  erkannt. Steht das ModPack aber auch anderen Versionen offen, entstehen Meldungen, die
+  niemand braucht.
+
+**Wie du die Hashes bekommst** (nur wenn du festnagelst):
 
 ```bash
 python3 scripts/generate_allowlist.py
@@ -272,6 +294,11 @@ Das Skript fragt das juengste Release des Secure Clients ab, nimmt den Hash der 
 selbst und laedt die uebrigen JARs, um ihre Hashes zu ermitteln. Wenn ein Host nicht
 erreichbar ist, warnt es und laesst den Eintrag **ohne** Hash stehen — **nicht** erfinden,
 **nicht** raten.
+
+> **Nach jedem Lauf prüfen:** Ein Lauf gegen eine Instanz darf die Mods des offiziellen
+> Packs **nicht** entfernen. Sie liegen nicht in der Instanz, sondern im Mod-Cache des
+> Launchers. Die 25 offiziellen Einträge müssen danach noch da sein — plus die eigenen
+> Mods des Administrators.
 
 Mit einer installierten NoRisk-Instanz geht es auch:
 
@@ -494,9 +521,11 @@ Und was **nicht** veraendert sein darf: `allowed-usernames.json`, `admins.json`,
   sind.
 * **Den Generator im SC-ModPack-Repo nicht vereinfachen.** `scripts/generate_allowlist.py`
   wird aus dem Secure-Client-Repo **überschrieben** (`scripts/update_modpack.py`). Die dort
-  liegende Funktion `keep_extra_mods()` ist inzwischen auch im Secure-Client-Repo — ein
-  Generator-Lauf entfernt die Einträge `secureclientadditions`, `nrc-mini` und
-  `nrc-standalone` **nicht** mehr. Prüfe das nach dem Lauf: alle drei müssen noch da sein.
+  liegenden Funktionen `keep_extra_mods()` und `merge_instanz_mods()` sind inzwischen auch im
+  Secure-Client-Repo: ein Generator-Lauf entfernt die Einträge `secureclientadditions`,
+  `nrc-mini` und `nrc-standalone` **nicht** mehr, und ein Lauf gegen eine Instanz nimmt die
+  **23 Mods des offiziellen Packs nicht weg**. Prüfe das nach dem Lauf: die 25 offiziellen
+  Mods plus die eigenen Mods des Administrators müssen da sein.
 * **`blockedKeywords` nicht auffüllen, nur um Platz zu haben.** Die Liste ist das Netz für
   den Fall, dass jemand einen Client auf die Allowlist setzt. `doomsday` ist drin; weitere
   Namen nur, wenn sie eindeutig nach einem Client benannt sind — eine zu allgemeine

@@ -1,0 +1,253 @@
+# Übergabe an die drei Agenten
+
+**Stand:** 2026-12-16 · Secure-Client `main` = `c5333ae` · Arbeitsbranch =
+`arena/26f5c33e-secure-client`
+
+Dieses Dokument ist die **Übergabe an den Benutzer**. Es sagt, was fertig ist, was in
+welchem Repository noch offen ist und welche Anweisungen aus früheren Runden **überholt**
+sind und nicht mehr ausgeführt werden dürfen. Die eigentlichen Aufträge stehen in den
+drei Prompts — dieses Dokument ersetzt sie nicht, es führt sie zusammen.
+
+| Agent | Auftrag | Auftragsdokument | Wo gearbeitet wird |
+|---|---|---|---|
+| **Lokal** | Allowlist aus der echten Installation bauen und prüfen | [`docs/PROMPT-FUER-DEN-LOKALEN-AGENTEN.md`](PROMPT-FUER-DEN-LOKALEN-AGENTEN.md) | auf dem Rechner des Benutzers, Ergebnis im SC-ModPack-Repo |
+| **SC-ModPack** | den Stand v1.1.6 ins ModPack-Repo übernehmen | [`docs/PROMPT-AN-DEN-SEC-MODPACK-AGENTEN.md`](PROMPT-AN-DEN-SEC-MODPACK-AGENTEN.md) + [`docs/sc-modpack.patch`](sc-modpack.patch) | `LeoGoettlinger/SC-ModPack` |
+| **Website** | die öffentliche Seite auf den Live-Daten aufbauen | [`../Web-Prompt.md`](../Web-Prompt.md) | `LeoGoettlinger/Secure-Client-Additions-WEB`, Ordner `web/` |
+
+---
+
+## 1. Was fertig ist
+
+### 1.1 Die Mod
+
+* Release **v1.1.6** ist veröffentlicht:
+  `secure-client-additions-1.1.6.jar`, SHA-256
+  `fdf20cbf548a1bc5a3b67e06dc2ce7e63ed7a5bbeb936907133faa1895e71d04`, 206316 Byte.
+* Zusammengeführt: **PR #17** (Besitz einer Datei, Sperren, Administratoren, Report),
+  **PR #19** (Allowlist auf v1.1.6), **PR #20** (Verweise in den Agenten-Prompts).
+* Der Workflow **Runtime** prüft den echten Fabric-26.3-Server mit dem gebauten JAR; er
+  läuft seit dem Retry-Fix (`apt-get` scheitert manchmal) durch.
+
+### 1.2 Die Regeln, die jetzt gelten
+
+| Regel | Wie sie wirkt |
+|---|---|
+| **Besitz einer Datei** (`owner`) | `modpack` → der Client lädt, aktualisiert, ersetzt. `launcher` → der Client fasst die Datei nicht an. `player` → der Client meldet nur. |
+| **Sperren statt löschen** | Eine nicht erlaubte Datei wird in `<name>.jar.disabled` umbenannt und nicht mehr geladen. **Gelöscht wird nichts.** Das Zurückholen geht auch über das Admin-Menü. |
+| **Leerlisten** | `mods` leer ⇒ nichts wird geprüft. `resourcePacks`/`shaders` leer ⇒ nichts ist erlaubt (Positivliste). `agents` leer ⇒ **kein** Java-Agent ist erlaubt — jeder `-javaagent` stoppt das Spiel. |
+| **Nur mit Hash** | Eine Datei wird **nur** geladen, wenn die Allowlist ihren SHA-256 nennt. |
+| **Administratoren** | `secure-client/admins.json` mit der **UUID** des Kontos; `allowed-usernames.json` bleibt davon getrennt (Ausnahmen von den Prüfungen). |
+| **Report** | Dateien des Launchers mit abweichendem Hash und Dateien der Installation werden **gemeldet** (Log und Server), **nicht** verändert. |
+| **Server-Packs** | Packs aus `<gameDir>/downloads` gehören dem Server und werden nicht geprüft. |
+
+### 1.3 Die geprüften Zahlen
+
+* Das offizielle Produktionspack hat für **Fabric 26.3 genau 23 Mods** — in allen fünf
+  Packs (`norisk-prod`, `-stable`, `-nexus`, `-development`, `-bughunter`) dieselben.
+* `nrc-mini` und `nrc-standalone` sind zwei **eigene** offizielle Packs
+  (`noriskclient-mini`, `noriskclient-standalone`) mit je **einer** Mod.
+* Zusammen sind das die **25 offiziellen Allowlist-Einträge**; mit `secureclientadditions`
+  sind es **26** Einträge.
+* **Nicht** in der Allowlist: `entityculling` und `moreculling` (am 2026-12-14 aus dem
+  Produktionspack genommen) sowie `nrc-mixin-bootstrap` und `optifine` (nur Forge 1.7–1.12).
+
+### 1.4 Die Werkzeuge
+
+Im Secure-Client-Repo unter `scripts/`:
+
+| Datei | Was sie tut |
+|---|---|
+| `generate_allowlist.py` | baut die Allowlist — aus dem offiziellen Pack oder aus einer installierten Instanz |
+| `check_prompt.py` | prüft, dass `Prompt.md` und die ausgelieferten Dateien zusammenpassen (`Fehler: 0`) |
+| `test_generate_allowlist.py` | Regressionstests des Generators **und** der Checker-Regel |
+| `update_modpack.py` | erzeugt, prüft und committet die Allowlist im ModPack-Repo — **pusht nicht** |
+| `publish_modpack.sh` | veröffentlicht den Stand nach `SC-ModPack/main` (braucht Schreibrechte) |
+
+**In diesem Branch wurde an den Werkzeugen etwas geändert — das ist der Grund, warum der
+Patch neu ist:**
+
+1. **Ein Lauf gegen eine Instanz behält die Mods des offiziellen Packs.** Vorher
+   ersetzte er die 26 Einträge durch vier (die Mod selbst, `nrc-mini`, `nrc-standalone` und
+   die eine Mod der Instanz) — die 23 Produktionsmods waren danach **weg**. Sie liegen
+   nicht in der Instanz, sondern im Mod-Cache des offiziellen Launchers; der Generator
+   nimmt sie jetzt aus der bisherigen Allowlist (fehlen sie dort, holt er sie aus dem
+   offiziellen Pack). Gehört eine Mod der Instanz auch zum offiziellen Pack, gewinnt der
+   Eintrag des Packs: die Mod des Launchers ist nicht gepinnt, weil der Launcher sie in
+   einer anderen Baustufe ausliefert.
+2. **Der Checker nimmt die eigenen Mods des Administrators an.** Vorher verlangte er, dass
+   die Allowlist **genau** den Mods der Tabelle *Die Mods des offiziellen Produktionspacks*
+   entspricht — die eigene Mod des Administrators wäre damit ein Fehler gewesen. Jetzt
+   gilt: jede Mod der Tabelle muss in der Allowlist stehen, und jede Mod der Allowlist
+   außerhalb der Tabelle muss eine **eigene Mod des Administrators** sein (erkennbar
+   daran, dass ihr `sha256` aus einer JAR gelesen wurde und sie keine `url` nennt). Eine
+   **neue** Mod des offiziellen Packs, die nicht in der Tabelle steht, fällt weiterhin auf.
+3. **Regressionstests** für beides (`test_merge_instanz_mods`, `test_checker_und_erlaubliste`).
+
+### 1.5 Die Spezifikation
+
+`Prompt.md` ist die **einzige** Format-Spezifikation und wird von `check_prompt.py`
+geprüft. In diesem Branch wurden zwei Widersprüche darin aufgelöst:
+
+* Der Besitz des Launchers **umgeht die Prüfung nicht vollständig** mehr: nennt der
+  Eintrag `version` oder `sha256` und die installierte Datei weicht ab, wird der Befund
+  **gemeldet** (die Datei bleibt liegen). Fehlt eine so festgenagelte Datei des Launchers,
+  steht das im Log.
+* Die Regel des Checkers für die **eigenen Mods des Administrators** ist beschrieben.
+
+### 1.6 Eine offene Entscheidung: die Hashes der 25 NoRisk-Mods
+
+Die 25 offiziellen Mods stehen in der ausgelieferten Allowlist **ohne** `sha256` und
+**ohne** `version`. Der Grund ist nicht nachlässig: der offizielle Launcher liefert sie je
+nach Loader und Minecraft-Version in einer **anderen Baustufe**. Ein Hash aus dem
+26.3/Fabric-Build passt bei einem Spieler mit einer anderen Version nicht — der Client
+meldete dann bei **jedem** Spieler eine Abweichung, obwohl niemand etwas ausgetauscht
+hat.
+
+* **Ohne Hash** wird eine ausgetauschte Datei über den **Namen** erkannt. Falsche
+  Meldungen entstehen nicht.
+* **Mit Hash** wird eine ausgetauschte Datei zusätzlich über den Hash erkannt — aber nur
+  für Spieler mit derselben Minecraft-Version **und** demselben Loader.
+
+Beides ist vertretbar; die Entscheidung gehört dem Betreiber. Die Prompts empfehlen jetzt
+den Auslieferungsstand (ohne Hash) und nennen die Bedingungen, unter denen sich das
+Festnageln lohnt. **Der Auftrag an den SC-ModPack-Agenten holt deshalb die Hashes nur,
+wenn das ModPack ausschließlich für 26.3/Fabric gedacht ist.**
+
+---
+
+## 2. Der Auftrag an den lokalen Agenten
+
+**Dokument:** [`docs/PROMPT-FUER-DEN-LOKALEN-AGENTEN.md`](PROMPT-FUER-DEN-LOKALEN-AGENTEN.md)
+
+Der Agent arbeitet **auf dem Rechner des Benutzers** und hat die echten Dateien vor sich.
+Kurzfassung:
+
+1. **Fragen** (Abschnitt 1 des Prompts): Name und Ordner des ModPacks, Pfad zum
+   SC-ModPack-Repo, Pfad zur Spielinstanz, vorhandene `.noriskpack`, und ob gepusht werden
+   soll (Standard: **nein**).
+2. **Behauptungen B1–B10 an der Installation prüfen** — jede mit `bestätigt` /
+   `widerlegt` / `nicht prüfbar` **und Beleg**. Besteht eine Behauptung nicht, wird die
+   Allowlist **nicht** danach gebaut, sondern der Widerspruch gemeldet.
+3. **Allowlist bauen**: erst `secureclientadditions` (`owner: "modpack"`, Release-Adresse),
+   dann die 23 Mods des Produktionspacks (`owner: "launcher"`, **ohne** Version und
+   **ohne** Hash), dann `nrc-mini` und `nrc-standalone` (ebenso), dann die **eigenen Mods
+   des Administrators** (`owner: "launcher"`, **mit** Version und SHA-256 aus der JAR),
+   dann die freigegebenen Resource Packs und Shader (`owner: "modpack"`, mit `file`),
+   `agents` bleibt **leer**.
+4. **`.noriskpack` prüfen, nicht bauen** — der Export steckt im offiziellen Launcher.
+5. **Prüfen**: `python3 scripts/check_prompt.py secure-client --strict` → `Fehler: 0`.
+6. **Bericht** mit der Tabelle aller Behauptungen, dem Diff der Allowlist, der
+   Checker-Ausgabe, den nicht erreichbaren SHA-256 **mit Grund** und den offenen Fragen.
+
+**Wichtig:** `update_modpack.py` nimmt dem Agenten die Arbeit ab (erzeugen, prüfen,
+committen). Das Skript **pusht nicht** — der Benutzer entscheidet über den Push.
+
+---
+
+## 3. Der Auftrag an den SC-ModPack-Agenten
+
+**Dokumente:** [`docs/PROMPT-AN-DEN-SEC-MODPACK-AGENTEN.md`](PROMPT-AN-DEN-SEC-MODPACK-AGENTEN.md)
+und [`docs/sc-modpack.patch`](sc-modpack.patch) · **Issue:** #12 im SC-ModPack-Repo
+
+Kurzfassung:
+
+1. `git clone https://github.com/LeoGoettlinger/SC-ModPack.git`
+2. **Branch anlegen** (`arena/<kürzel>-sc-modpack`), **nicht** auf `main` arbeiten.
+3. `git apply <Pfad>/docs/sc-modpack.patch` — der Patch bringt `Prompt.md`, `README.md`,
+   die drei Skripte, `secure-client/admins.json` und die Allowlist mit v1.1.6.
+4. Prüfen: `python3 scripts/check_prompt.py secure-client --strict` → `Fehler: 0`, und
+   `python3 scripts/test_generate_allowlist.py` → `Fehler: 0`.
+5. Committen, Branch pushen, **Pull Request** eröffnen. **Nicht mergen** und **nicht** auf
+   `main` pushen — das entscheidet der Benutzer.
+
+**Zugriff:** Der Token dieser Sitzung darf in `LeoGoettlinger/SC-ModPack` **nicht**
+schreiben (HTTP 403). Issue #12 ist trotzdem als Übergabe eröffnet. Für Patch und PR
+braucht es einen Token mit Schreibrechten auf dieses Repo — oder der Benutzer wendet den
+Patch selbst an.
+
+---
+
+## 4. Der Auftrag an den Website-Agenten
+
+**Dokument:** [`../Web-Prompt.md`](../Web-Prompt.md)
+
+Die Seite liegt im Repository
+**[Secure-Client-Additions-WEB](https://github.com/LeoGoettlinger/Secure-Client-Additions-WEB)**
+im Ordner `web/`; `.github/workflows/pages.yml` veröffentlicht genau diesen Ordner. Sie
+ist öffentlich unter <https://leogoettlinger.github.io/Secure-Client-Additions-WEB/>
+erreichbar. **Nicht** im Java-/Gradle-Repo `Secure-Client` — dort gibt es keinen
+`web/`-Ordner, und eine zweite Seite an einem zweiten Ort würde nur auseinanderlaufen.
+
+Was die veröffentlichte Seite heute **fehlt** (geprüft am 2026-12-16):
+
+* **keine Live-Daten** — Version, Größe und SHA-256 stehen gar nicht auf der Seite
+  (das Repo ist HTML/CSS-only, ohne JavaScript),
+* **kein Download-Abschnitt** und **kein SHA-256-Block** zum Nachprüfen,
+* **keine Fragen und Antworten**,
+* **keine Links nach außen** (Mod-Repo, ModPack-Repo, Issues, `Prompt.md`, `CHANGELOG.md`),
+* und sie behauptet an zwei Stellen, der Client **lösche** Dateien — seit v1.1.6 werden
+  fremde Dateien **gesperrt** (umbenannt), nicht gelöscht.
+
+Der Agent holt Version, Dateiname, Größe und Digest **zur Laufzeit** aus der
+GitHub-Releases-API und der Allowlist des ModPack-Repos, **erfindet nichts**, arbeitet auf
+einem Branch (`arena/<kürzel>-secure-client-additions-web`), eröffnet einen PR und
+**mergt nicht**.
+
+**Zugriff:** Der Token dieser Sitzung darf auch in dieses Repo nicht schreiben (HTTP 403).
+Für den PR braucht es einen Token mit Schreibrechten auf
+`LeoGoettlinger/Secure-Client-Additions-WEB`.
+
+---
+
+## 5. Was je Repository noch offen ist
+
+### Secure-Client (dieses Repo)
+
+* Die Änderungen dieses Branches (`Prompt.md`, `Web-Prompt.md`, beide Agenten-Prompts,
+  die drei Skripte, der neu erzeugte Patch, dieses Dokument) sind auf dem Branch
+  `arena/26f5c33e-secure-client` committet und als **Pull Request** vorgeschlagen.
+  **Nicht selbst mergen** — das entscheidet der Benutzer.
+* Nach dem Merge: `docs/sc-modpack.patch` ist neu; der SC-ModPack-Agent muss ihn neu
+  anwenden (der alte Patch ist überholt).
+
+### SC-ModPack
+
+* Der Patch aus diesem Branch ist **bereit** (er ist gegen einen frischen Klon von
+  `main` geprüft: `git apply --check` sauber, Checker `Fehler: 0`, Tests `Fehler: 0`).
+* Offen: anwenden, committen, PR eröffnen, nicht mergen. Dafür fehlen dem Token dieser
+  Sitzung die Schreibrechte.
+
+### Secure-Client-Additions-WEB
+
+* Offen: die Seite nach dem Web-Prompt neu bauen (Live-Daten, Download-Abschnitt, FAQ,
+  Links, Lösch-Wording raus), PR eröffnen, nicht mergen. Auch hier fehlen dem Token
+  dieser Sitzung die Schreibrechte.
+
+---
+
+## 6. Was **überholt** ist — nicht mehr ausführen
+
+| Alt | Warum es nicht mehr gilt |
+|---|---|
+| `docs/ANFANG-AN-DEN-ZWEITEN-AGENTEN.md` | **Abgeschlossenes Protokoll.** Es beschreibt den alten Fehler „die Version in der Allowlist löscht die Mods". Der Fehler ist behoben (seit v1.1.6 wird **gesperrt**, nicht gelöscht), die Version kommt aus dem `fabric.mod.json`. Das Dokument bleibt als Protokoll stehen — es ist **keine** Aufgabe. |
+| `docs/secure-client-additions-web.patch` | **PR #9 der Website**, bereits gemergt (Stand `a9dd6dd`). Ein erneutes Anwenden schlägt fehl; die Rückrichtung (`git apply --reverse --check`) gelingt. Nicht als frischer Patch weitergeben. |
+| „der Client **löscht** die Mod" | Seit v1.1.6: **sperren** (umbenennen in `.disabled`). Erscheint dieser Satz noch in einem Prompt oder auf der Website, ist er veraltet. |
+| „ein Generator-Lauf entfernt die 23 Produktionsmods" | Falsch, war aber bis eben true: der Lauf gegen eine Instanz hat sie tatsächlich entfernt. Behoben in diesem Branch. |
+| `git push origin main` (SC-ModPack) | Widersprach sich selbst mit Abschnitt 13 desselben Prompts. Richtig: **Branch → Commit → PR**, das Mergen entscheidet der Benutzer. |
+| „der Besitz des Launchers umgeht die Prüfung vollständig" | Der Client meldet Abweichungen bei **gepinnten** Launcher-Dateien (Version/Hash) — er ändert sie nur nicht. |
+| Issue #11 im SC-ModPack-Repo | Versehentlich beim Testen angelegt. Der Token darf es weder schließen noch kommentieren — der Benutzer muss es von Hand tun. |
+
+---
+
+## 7. Prüfprotokoll dieses Branches
+
+| Prüfung | Ergebnis |
+|---|---|
+| `python3 scripts/check_prompt.py` (Secure-Client) | `Fehler: 0` |
+| `python3 scripts/test_generate_allowlist.py` | `Fehler: 0` (inklusive der neuen Tests) |
+| `git apply --check docs/sc-modpack.patch` gegen einen frischen Klon von SC-ModPack `main` (`b207122`) | sauber |
+| Checker im gepatchten SC-ModPack: `check_prompt.py secure-client --strict` | `Fehler: 0` |
+| Tests im gepatchten SC-ModPack: `test_generate_allowlist.py` | `Fehler: 0` |
+| `update_modpack.py` gegen eine synthetische Instanz (eine eigene Mod) | Allowlist mit **27** Einträgen (26 + die eigene Mod), Checker `Fehler: 0`, Commit ohne Push |
+| Generator im Pack-Modus gegen den frischen Klon | Allowlist **identisch** mit `src/test/resources/sc-modpack/allowlist.json` (alle 26 IDs und Felder) |
+| Website | Seiten-Workflow des Web-Repos: die letzten acht Läufe erfolgreich; die Seite ist öffentlich erreichbar; die Live-Werte wurden gegen die Allowlist abgeglichen |

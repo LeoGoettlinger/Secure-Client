@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regressionstests fuer scripts/generate_allowlist.py.
+"""Regressionstests fuer die Allowlist-Werkzeuge.
 
 Der Generator schreibt die Allowlist des ModPack-Repos. Fehler darin sind
 teuer: eine falsche ``owner``-Angabe laesst den Client eine Mod installieren,
@@ -14,10 +14,15 @@ Diese Tests decken die Regeln ab, die in der Allowlist-Beschreibung
   **ohne** ``file``, weil der Client sie nicht installieren darf.
 * Die Mods des offiziellen Packs gehoeren dem Launcher und bleiben
   **namens-only**, solange die JAR nicht vorliegt.
+* Die Mods des offiziellen Packs ueberleben einen Lauf gegen eine Instanz -
+  sie liegen nicht in der Instanz, sondern im Mod-Cache des Launchers.
 * Resource Packs und Shader gehoeren dem **ModPack** und werden als Datei
   abgelegt.
 * Die Eintraege, die nicht aus dem Pack kommen (die Mod selbst, ``nrc-mini``,
   ``nrc-standalone``), ueberleben einen Generator-Lauf.
+* Der Checker nimmt die **eigenen Mods des Administrators** an - und nur die:
+  eine Mod des offiziellen Packs, die nicht in der Prompt.md steht, ist ein
+  Fehler.
 
 Aufruf:
 
@@ -26,7 +31,9 @@ Aufruf:
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import shutil
 import sys
@@ -36,6 +43,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 GENERATOR = ROOT / "scripts" / "generate_allowlist.py"
+CHECKER = ROOT / "scripts" / "check_prompt.py"
 
 fehler: list[str] = []
 
@@ -172,6 +180,83 @@ def test_pack_mod_ohne_jar(generator) -> None:
            "ohne JAR wird keine Datei im ModPack behauptet")
 
 
+def test_merge_instanz_mods(generator) -> None:
+    """Die Mods des offiziellen Packs ueberleben einen Lauf gegen die Instanz."""
+    vorher = [
+        {"id": "secureclientadditions", "name": "Secure Client Additions",
+         "version": "1.1.6", "sha256": "a" * 64, "owner": "modpack"},
+        {"id": "sodium", "name": "Sodium", "version": "",
+         "url": "https://example.invalid/sodium.jar",
+         "target": "sodium-0.6.0.jar", "owner": "launcher"},
+        {"id": "nrc-mini", "name": "nrc-mini", "version": "",
+         "url": "https://example.invalid/nrc-mini.jar",
+         "target": "nrc-mini.jar", "owner": "launcher"},
+        # Eine eigene Mod des Administrators: mit Hash, ohne Adresse.
+        {"id": "waypoints", "name": "Waypoints", "version": "1.2.3",
+         "sha256": "b" * 64, "target": "waypoints-1.2.3.jar", "owner": "launcher"},
+    ]
+
+    instanz = [
+        {"id": "waypoints", "name": "Waypoints", "version": "1.2.3",
+         "sha256": "c" * 64, "target": "waypoints-1.2.3.jar", "owner": "launcher"},
+        # Eine Mod, die auch zum offiziellen Pack gehoert: sie liegt in der
+        # Instanz, der offizielle Launcher liefert sie aber selbst.
+        {"id": "sodium", "name": "Sodium", "version": "0.6.0",
+         "sha256": "d" * 64, "target": "sodium-0.6.0.jar", "owner": "launcher"},
+    ]
+
+    ergebnis = generator.merge_instanz_mods(instanz, vorher)
+    by_id = {eintrag["id"]: eintrag for eintrag in ergebnis}
+
+    pruefe("sodium" in by_id, "die Mod des offiziellen Packs bleibt erhalten")
+    pruefe("waypoints" in by_id, "die eigene Mod des Administrators bleibt erhalten")
+    pruefe("sodium" in by_id and by_id["sodium"].get("sha256") is None,
+           "die Mod des offiziellen Packs bleibt namens-only")
+    pruefe(by_id.get("waypoints", {}).get("sha256") == "c" * 64,
+           "die eigene Mod traegt den Hash der Instanz")
+    pruefe(len(ergebnis) == 3,
+           "eine Mod kommt nicht doppelt vor (es sind: Mod des Packs, "
+           "eigene Mod, nrc-mini)")
+
+    # Eine eigene Mod, die nicht mehr in der Instanz liegt, fliegt raus: sie
+    # wuerde sonst bei jedem Spieler als fehlende Datei gemeldet.
+    vorher_alt = vorher + [{"id": "createfly", "name": "Create Fly",
+                             "version": "0.9", "sha256": "e" * 64,
+                             "target": "createfly-0.9.jar", "owner": "launcher"}]
+
+    ergebnis = generator.merge_instanz_mods([], vorher_alt)
+    ids = [eintrag["id"] for eintrag in ergebnis]
+
+    pruefe("createfly" not in ids,
+           "eine eigene Mod, die nicht mehr in der Instanz liegt, fliegt raus")
+    pruefe("sodium" in ids,
+           "die Mods des offiziellen Packs bleiben auch ohne Instanz erhalten")
+
+    # Ohne bisherige Allowlist kommen die Mods des Packs aus dem Pack.
+    pack = [{"id": "lithium", "name": "Lithium", "version": "",
+             "url": "https://example.invalid/lithium.jar",
+             "target": "lithium.jar", "owner": "launcher"}]
+
+    ergebnis = generator.merge_instanz_mods([], [], pack)
+    ids = [eintrag["id"] for eintrag in ergebnis]
+
+    pruefe(ids == ["lithium"],
+           "ohne bisherige Allowlist kommen die Mods aus dem offiziellen Pack")
+
+    # Eine Mod des offiziellen Packs mit Hash (der Generator hat die JAR
+    # heruntergeladen) bleibt auch dann erhalten - sie kommt vom Launcher.
+    gepinnt = [{"id": "sodium", "name": "Sodium", "version": "0.6.0",
+                "versionFromJar": True, "sha256": "f" * 64,
+                "url": "https://example.invalid/sodium.jar",
+                "target": "sodium-0.6.0.jar", "owner": "launcher"}]
+
+    ergebnis = generator.merge_instanz_mods([], gepinnt)
+    ids = [eintrag["id"] for eintrag in ergebnis]
+
+    pruefe(ids == ["sodium"],
+           "eine Mod des offiziellen Packs mit Hash bleibt erhalten")
+
+
 def test_keep_extra_mods(generator) -> None:
     """Die Eintraege ausserhalb des Packs ueberleben einen Lauf."""
     vorher = [
@@ -210,6 +295,18 @@ def test_keep_extra_mods(generator) -> None:
 def test_lauf(generator, instanz: Path, wurzel: Path) -> None:
     """Ein vollstaendiger Lauf erzeugt die erwartete Allowlist."""
     ausgabe = wurzel / "ausgabe"
+    ausgabe.mkdir(parents=True)
+
+    # Eine Allowlist, die die Mods des offiziellen Packs schon kennt. Ohne sie
+    # wuerde der Generator das offizielle Pack aus dem Netz holen - der Test
+    # soll ohne Netz laufen.
+    (ausgabe / "allowlist.json").write_text(json.dumps({
+        "mods": [
+            {"id": "sodium", "name": "Sodium", "version": "",
+             "url": "https://example.invalid/sodium.jar",
+             "target": "sodium-0.6.0.jar", "owner": "launcher"},
+        ],
+    }, indent=2), encoding="utf-8")
 
     argv = sys.argv
     sys.argv = ["generate_allowlist.py", str(instanz), "--output", str(ausgabe)]
@@ -227,11 +324,25 @@ def test_lauf(generator, instanz: Path, wurzel: Path) -> None:
     pruefe("waypoints" in mods, "die Mod der Instanz steht in der Allowlist")
     pruefe("createfly" in mods, "die zweite Mod der Instanz steht in der Allowlist")
 
+    # Die Mods des offiziellen Packs liegen nicht in der Instanz. Sie duerfen
+    # durch den Lauf nicht verschwinden - sonst waeren sie bei den Spielern
+    # nicht mehr erlaubt.
+    pruefe("sodium" in mods,
+           "die Mod des offiziellen Packs ueberlebt den Lauf gegen die Instanz")
+
+    if "sodium" in mods:
+        pruefe(mods["sodium"].get("sha256") is None,
+               "die Mod des offiziellen Packs bleibt namens-only")
+        pruefe(mods["sodium"].get("owner") == "launcher",
+               "die Mod des offiziellen Packs gehoert dem Launcher")
+
     if "waypoints" in mods:
         pruefe(mods["waypoints"].get("owner") == "launcher",
                "die Mod der Instanz steht als Besitz des Launchers drin")
         pruefe("file" not in mods["waypoints"],
                "die Mod der Instanz nennt keine Datei im ModPack")
+        pruefe(len(mods["waypoints"].get("sha256") or "") == 64,
+               "die Mod der Instanz traegt ihren SHA-256")
 
     packs = {eintrag["name"]: eintrag for eintrag in allowlist["resourcePacks"]}
     shader = {eintrag["name"]: eintrag for eintrag in allowlist["shaders"]}
@@ -270,6 +381,91 @@ def test_lauf(generator, instanz: Path, wurzel: Path) -> None:
            "die Liste der Agents bleibt leer")
 
 
+def modpack_vorlage() -> Path:
+    """Das ausgelieferte ModPack - im Mod-Repo oder im Test-Ordner.
+
+    Im SC-ModPack-Repo liegt es in ``secure-client/``, im Mod-Repo im
+    Test-Ordner. Beide tragen dieselbe Allowlist.
+    """
+    for kandidat in (ROOT / "secure-client", ROOT / "src" / "test" / "resources" / "sc-modpack"):
+        if (kandidat / "allowlist.json").is_file():
+            return kandidat
+
+    raise SystemExit("Es gibt keine Allowlist zum Testen - weder in secure-client/ "
+                     "noch in src/test/resources/sc-modpack/")
+
+
+def laufe_checker(modpack: Path) -> tuple[int, str]:
+    """Laesst den Checker gegen ein ModPack laufen und gibt den Ausgang zurueck."""
+    spec = importlib.util.spec_from_file_location("check_prompt", CHECKER)
+
+    if spec is None or spec.loader is None:
+        raise SystemExit(f"{CHECKER} laesst sich nicht laden")
+
+    modul = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modul)
+
+    argv = sys.argv
+    sys.argv = ["check_prompt.py", str(modpack)]
+
+    puffer = io.StringIO()
+
+    try:
+        with contextlib.redirect_stdout(puffer):
+            code = modul.main()
+    finally:
+        sys.argv = argv
+
+    return code, puffer.getvalue()
+
+
+def test_checker_und_erlaubliste() -> None:
+    """Der Checker nimmt die eigenen Mods des Administrators an - und nur die."""
+    with tempfile.TemporaryDirectory(prefix="sc-checker-test-") as temp:
+        modpack = Path(temp) / "modpack"
+        shutil.copytree(modpack_vorlage(), modpack)
+
+        erlaubnis = modpack / "allowlist.json"
+
+        # 1. Die ausgelieferte Allowlist muss den Checker bestehen.
+        code, _ = laufe_checker(modpack)
+        pruefe(code == 0, "die ausgelieferte Allowlist besteht den Checker")
+
+        # 2. Eine eigene Mod des Administrators: Hash aus der JAR, keine Adresse.
+        daten = json.loads(erlaubnis.read_text(encoding="utf-8"))
+        daten["mods"].append({
+            "id": "waypoints",
+            "name": "Waypoints",
+            "version": "1.2.3",
+            "versionFromJar": True,
+            "sha256": "a" * 64,
+            "target": "waypoints-1.2.3.jar",
+            "owner": "launcher",
+        })
+        erlaubnis.write_text(json.dumps(daten, indent=2, ensure_ascii=False), encoding="utf-8")
+
+        code, _ = laufe_checker(modpack)
+        pruefe(code == 0,
+               "eine eigene Mod des Administrators besteht den Checker")
+
+        # 3. Eine Mod des offiziellen Packs, die nicht in der Prompt.md steht:
+        #    sie hat eine Adresse und wird deshalb nicht akzeptiert.
+        daten["mods"].append({
+            "id": "neue-offizielle-mod",
+            "name": "Eine neue offizielle Mod",
+            "version": "",
+            "url": "https://example.invalid/neue-offizielle-mod.jar",
+            "target": "neue-offizielle-mod.jar",
+            "owner": "launcher",
+        })
+        erlaubnis.write_text(json.dumps(daten, indent=2, ensure_ascii=False), encoding="utf-8")
+
+        code, ausgabe = laufe_checker(modpack)
+        pruefe(code != 0,
+               "eine Mod des offiziellen Packs ohne Eintrag in der Prompt.md "
+               "faellt dem Checker auf")
+
+
 def main() -> int:
     generator = lade_generator()
 
@@ -293,8 +489,16 @@ def main() -> int:
         test_keep_extra_mods(generator)
 
         print()
+        print("Der Lauf gegen eine Instanz:")
+        test_merge_instanz_mods(generator)
+
+        print()
         print("Ein vollstaendiger Lauf:")
         test_lauf(generator, instanz, wurzel)
+
+        print()
+        print("Der Checker und die eigenen Mods:")
+        test_checker_und_erlaubliste()
 
     print()
     print("Fehler:", len(fehler))

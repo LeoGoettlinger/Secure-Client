@@ -2,9 +2,9 @@
 
 **An:** den Agenten, der auf dem Rechner des Benutzers läuft (Claude Code, Cursor, o. ä.).
 **Von:** dem Agenten, der [Secure-Client](https://github.com/LeoGoettlinger/Secure-Client) pflegt.
-**Stand:** 2026-12-15 — Secure-Client `main` enthält **PR #17** (Besitz einer Datei,
-Sperren, Administratoren, Report) und **PR #19** (Selbst-Update auf v1.1.6), Release
-`v1.1.6` veröffentlicht.
+**Stand:** 2026-12-16 — Secure-Client `main` (`c5333ae`) enthält **PR #17** (Besitz einer
+Datei, Sperren, Administratoren, Report), **PR #19** (Allowlist auf v1.1.6) und **PR #20**
+(Verweise in den Agenten-Prompts); Release `v1.1.6` ist veröffentlicht.
 Die Änderungen aus PR #17 (`owner`-Feld mit drei Werten, der Client löscht nichts mehr,
 Leerlisten-Regel, Server-Packs, Besitz der Mods des Administrators, `admins.json`) sind
 **veröffentlicht**. Der Generator setzt den Besitzer inzwischen
@@ -295,7 +295,10 @@ raten, nicht erfinden.**
 
 > Wenn du eine eigene Mod des Administrators austauschst, musst du danach die Allowlist neu
 > bauen **und** die `.noriskpack` neu erzeugen. Sonst meldet der Client einen
-> Hash-Unterschied und entfernt die Mod — der Spieler muss die `.noriskpack` neu importieren.
+> Hash-Unterschied: die Datei bleibt zwar liegen (der Client **löscht** nichts und sperrt
+> sie nicht), aber der Befund geht ins Log und an den Server. Steht die Mod **gar nicht**
+> in der Allowlist, ist sie eine Datei des Spielers — dann wird sie beim nächsten Start
+> **gesperrt** (umbenannt in `<name>.jar.disabled`).
 
 *Prüfen:* Für jede eigene Mod: SHA-256 in der Allowlist **und** SHA-256 der JAR in der
 `.noriskpack` müssen **gleich** sein.
@@ -311,7 +314,7 @@ Jeder Eintrag trägt `owner`:
 | `owner` | Bedeutung | Verhalten des Clients |
 |---|---|---|
 | `"modpack"` (Vorgabe) | Das ModPack besitzt die Datei. | Der Client **lädt** sie (von `url` oder `file`), **aktualisiert** sie und **ersetzt** sie, wenn sie fehlt oder der Hash abweicht. |
-| `"launcher"` | Der **Launcher des Spielers** besitzt die Datei (Mod-Cache des offiziellen Packs oder Mods-Ordner der Instanz). | Der Client **installiert sie nicht** — zwei Kopien derselben Mod lassen das Spiel nicht starten — und **mischt sich nicht ein**: der Launcher darf sie jederzeit aktualisieren. Er **prüft** sie aber weiterhin: nach dem Namen, und nach `version`/`sha256`, wenn der Eintrag sie nennt. |
+| `"launcher"` | Der **Launcher des Spielers** besitzt die Datei (Mod-Cache des offiziellen Packs oder Mods-Ordner der Instanz). | Der Client **installiert sie nicht** — zwei Kopien derselben Mod lassen das Spiel nicht starten — und **mischt sich nicht ein**: der Launcher darf sie jederzeit aktualisieren. Er **prüft** sie aber weiterhin: nach dem Namen, und nach `version`/`sha256`, wenn der Eintrag sie nennt. Ein **Unterschied wird gemeldet**, nicht repariert: die Datei bleibt liegen, der Befund geht ins Log und an den Server. |
 | `"player"` | Der **Spieler** besitzt die Datei — er hat sie selbst hingelegt. | Der Client **installiert sie nicht**, **ersetzt sie nicht** und **stellt sie nicht wieder her**. Er **meldet** sie nur. |
 
 *Für die 23 Mods des offiziellen Produktionspacks (B4) und die beiden Mods aus B5:*
@@ -486,8 +489,9 @@ Das Skript:
 
 1. erzeugt die Allowlist aus der Instanz,
 2. legt die Artefakte unter `secure-client/files/` ab,
-3. übernimmt `Prompt.md`, `scripts/generate_allowlist.py` und `scripts/check_prompt.py` aus dem
-   Secure-Client-Repo (damit die beiden Repos nicht auseinanderlaufen),
+3. übernimmt `Prompt.md` und die drei Skripte (`generate_allowlist.py`, `check_prompt.py`,
+   `test_generate_allowlist.py`) aus dem Secure-Client-Repo (damit die beiden Repos nicht
+   auseinanderlaufen),
 4. prüft das Ergebnis,
 5. **committet** — **gepusht wird nicht**.
 
@@ -512,11 +516,20 @@ python3 scripts/generate_allowlist.py "<Instanz>" --print-modules
 offiziellen Pack und würden sonst bei jedem Lauf verschwinden. **Prüfe das nach dem Lauf:**
 alle drei müssen noch da sein.
 
+**Weg 2 behält außerdem die Mods des offiziellen Packs.** Sie liegen nicht in der Instanz —
+der offizielle Launcher hält sie in seinem Mod-Cache. Ohne sie wäre die Allowlist nach dem
+Lauf unvollständig und die Mods des Spielers wären gesperrt. Der Generator nimmt sie aus der
+bisherigen Allowlist (fehlen sie dort, holt er sie aus dem offiziellen Pack). Gehört eine Mod
+der Instanz auch zum offiziellen Pack, gewinnt der Eintrag des Packs: die Mod des Launchers
+ist nicht gepinnt, weil der Launcher sie in einer anderen Baustufe ausliefert. **Prüfe das
+nach dem Lauf:** die 25 offiziellen Mods müssen noch da sein — **plus** die eigenen Mods des
+Administrators.
+
 **Der Besitzer trägt sich selbst ein — seit dem Stand vom 2026-12-14:**
 
 | Was der Generator findet | `owner` | `file` | `version`/`sha256` |
 |---|---|---|---|
-| Mods des offiziellen Packs (Weg 1) | `launcher` | nein | nein |
+| Mods des offiziellen Packs (Weg 1 und Weg 2) | `launcher` | nein | nein |
 | Mods aus `<Instanz>/mods/` (Weg 2, also die Mods des Administrators) | `launcher` | **nein** | **ja, beide** |
 | Resource Packs und Shader (Weg 2) | `modpack` | ja | `sha256` |
 
@@ -542,7 +555,11 @@ Muss mit **`Fehler: 0`** enden. Der Checker prüft unter anderem:
 * die Beispiel-Dateien in `Prompt.md` sind **identisch** zu den ausgelieferten Dateien,
 * jede erzwungene Config-Datei und jede Allowlist-Datei ist vorhanden,
 * die Liste der NoRisk-Module in `Prompt.md` stimmt mit der des Mods überein,
-* der Administrator `Sample_Craft` ist erlaubt und dokumentiert.
+* der Administrator `Sample_Craft` ist erlaubt und dokumentiert,
+* jede Mod der Tabelle *Die Mods des offiziellen Produktionspacks* steht in der Allowlist —
+  und jede Mod der Allowlist, die **nicht** in dieser Tabelle steht, ist eine **eigene Mod
+  des Administrators** (erkennbar daran, dass ihr `sha256` aus einer JAR gelesen wurde und
+  sie keine `url` nennt).
 
 ### 5.4 Hashes selbst nachrechnen
 

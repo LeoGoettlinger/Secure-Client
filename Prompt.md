@@ -232,6 +232,15 @@ sie unter `secure-client/files/` ab und die Allowlist verweist mit `file` darauf
 bekommen ihre ID, ihren Namen und ihre Version aus dem `fabric.mod.json` der JAR und ihren
 SHA-256 aus der Datei.
 
+**Die Mods des offiziellen Packs liegen nicht in der Instanz.** Der offizielle Launcher
+haelt sie in seinem Mod-Cache. Sie stehen in der Allowlist mit ihrer Adresse und ohne
+Hash - deshalb ueberleben sie einen Lauf gegen die Instanz: der Generator nimmt sie aus
+der bisherigen Allowlist (fehlen sie dort, holt er sie aus dem offiziellen Pack). Ohne sie
+waere die Allowlist unvollstaendig und die Mods des Spielers waeren gesperrt. Gehoert eine
+Mod der Instanz auch zum offiziellen Pack, gewinnt der Eintrag des Packs - die Mod des
+Launchers ist nicht festgenagelt, weil der Launcher sie in einer anderen Baustufe
+ausliefert.
+
 Beide Wege kann man mischen: die Mods des offiziellen Packs behalten ihre Adresse, eigene
 Resource Packs und Shader kommen aus der Instanz dazu.
 
@@ -242,10 +251,17 @@ Resource Packs und Shader kommen aus der Instanz dazu.
   in das Feld `version`.
 * Jeder Eintrag mit `file` verweist auf eine Datei, die wirklich im ModPack liegt. Fehlt sie,
   meldet der Checker einen Fehler.
-* Die Mods in der Allowlist muessen genau den Mods entsprechen, die in der Tabelle
-  *Die Mods des offiziellen Produktionspacks* stehen. **Eigene Mods** muessen dort also
-  eingetragen werden. **Resource Packs und Shader** sind davon nicht betroffen - die kann
-  man frei ergaenzen.
+* Die Mods des **offiziellen Produktionspacks** in der Allowlist muessen genau den Mods
+  der Tabelle *Die Mods des offiziellen Produktionspacks* entsprechen. Jede Mod der
+  Tabelle muss in der Allowlist stehen - eine Tabelle mit einer Mod, die es nicht mehr
+  gibt, arbeitet gegen eine falsche Beschreibung.
+* **Eigene Mods des Administrators** - die Mods, die aus seiner Instanz kommen und nicht
+  aus dem offiziellen Pack - stehen **nicht** in dieser Tabelle. Der Checker erkennt sie
+  daran, dass ihr `sha256` aus einer JAR gelesen wurde und sie keine `url` nennen: eine
+  Mod des offiziellen Packs hat immer eine `url`, weil der offizielle Launcher sie
+  ausliefert. Sie duerfen deshalb nicht in die Tabelle der Produktionsmods - dort stehen
+  nur die Mods des offiziellen Packs.
+* **Resource Packs und Shader** sind davon nicht betroffen - die kann man frei ergaenzen.
 
 ### Die Mod aktualisiert sich selbst
 
@@ -354,15 +370,21 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
     die Mods eines ModPacks in den Mods-Ordner der Instanz. Der Client installiert eine
     solche Datei **nicht** - das Spiel startet mit zwei Kopien derselben Mod nicht. Er prueft
     sie aber weiterhin: nach dem Namen, und nach `version` und `sha256`, wenn der Eintrag sie
-    nennt. Eine ausgetauschte Datei faellt damit auf.
+    nennt. Eine ausgetauschte Datei faellt damit auf - der Client **meldet** den Befund
+    aber nur, er aendert die Datei nicht.
   * `player`: der **Spieler** besitzt die Datei. Sie wurde von Hand oder von einem anderen
     Launcher in das Spiel gelegt. Der Client installiert sie nicht, ersetzt sie nicht und
     stellt sie nicht wieder her - er darf sie nur melden.
 * **Nicht gelistete Mods sind nicht verboten - sie werden nur gesperrt.** Der Client richtet
   sich nach dem **Besitzer** der Datei, nicht nach dem Listenstatus allein:
   * Der Besitz des **Launchers** (`owner: "launcher"`, der Mod-Cache des offiziellen
-    Launchers, dessen eigener Mod-Ordner) umgeht die Pruefung des Clients vollstaendig. Der
-    Launcher darf diese Dateien jederzeit aktualisieren - der Client mischt sich nicht ein.
+    Launchers, dessen eigener Mod-Ordner) schuetzt die Datei vor jeder Aenderung durch
+    den Client. Der Launcher darf diese Dateien jederzeit aktualisieren - der Client
+    mischt sich nicht ein. **Ausgenommen sind nur Meldungen:** nennt der Eintrag `version`
+    oder `sha256` und die installierte Datei weicht ab, meldet der Client den Befund im
+    Report, ohne die Datei zu aendern. Fehlt eine so festgenagelte Datei des Launchers,
+    schreibt der Client das ins Log - installieren kann er sie nicht, das kann nur der
+    Launcher.
   * Der Besitz des **ModPacks** (`owner: "modpack"`) darf repariert werden: eine fehlende
     oder falsche Datei wird aus `files/` bzw. von `url` neu geholt.
   * Der Besitz des **Spielers** (`owner: "player"` und alles, was der Allowlist unbekannt
@@ -583,6 +605,18 @@ ein Spieler mit einem dieser Packs seine Mod als Verletzung gemeldet bekommen.
 Die IDs und Anzeigenamen sind die aus dem offiziellen Pack. Die Spalte `Build` ist die
 Version, die der offizielle Launcher fuer diese Minecraft-Version benutzt. Bei den Mods von
 Modrinth ist das die Modrinth-Version-ID.
+
+**Diese Mods stehen in der Allowlist ohne `sha256` und ohne `version`.** Sie liefert der
+offizielle Launcher, und zwar je nach Loader und Minecraft-Version eine **andere
+Baustufe**. Ein Hash aus dem 26.3/Fabric-Build passt bei einem Spieler mit einer anderen
+Version nicht - der Client wuerde bei jedem Spieler eine Abweichung melden, obwohl
+niemand etwas ausgetauscht hat. Der Eintrag erlaubt die Mod also nach dem **Namen**.
+
+Wer die Mods des offiziellen Packs festnageln will, muss das **bewusst** tun: dann wird
+eine ausgetauschte JAR gemeldet, aber auch jede andere Baustufe des Launchers. Das lohnt
+sich nur, wenn alle Spieler dieselbe Minecraft-Version **und** denselben Loader benutzen.
+Die Mods des Administrators (aus der `.noriskpack`) stehen dagegen **festgenagelt** in der
+Allowlist - die Baustufe steht dort nicht zur Wahl.
 
 **Die Spalte `Build` gehoert NICHT in das Feld `version` der Allowlist.** Sie ist die
 Build-ID des offiziellen Launchers, nicht die Version der Mod. Der Client vergleicht
