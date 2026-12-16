@@ -147,7 +147,8 @@ Allowlist passt. Beides gibt es jetzt im Admin-Menue (Minus-Taste), auf der neue
   werden bei `norisk-prod` nie geladen.
 * Der Knopf **"Allowlist erzeugen"** schreibt die Eintraege der geladenen Mods als JSON
   nach `<gameDir>/secure-client-additions/allowlist-entwurf.json` und legt sie in die
-  Zwischenablage.
+  Zwischenablage. Unter dem Entwurf stehen die **Hinweise** zu den neuen Eintraegen (was
+  der Administrator noch tun muss) und die Mods, die **nicht eingetragen** wurden.
 
 **Zwei Regeln, die dabei gelten — beide stehen in der `Prompt.md`:**
 
@@ -162,11 +163,10 @@ Allowlist passt. Beides gibt es jetzt im Admin-Menue (Minus-Taste), auf der neue
    ist der Beweis, dass die Datei nicht ausgetauscht wurde. Ein Eintrag, der neu aus einem
    laufenden Spiel gebaut wird, wuerde eine ausgetauschte Datei als "richtig" aufnehmen -
    der Beweis waere aus dem Cheat selbst gebaut.
-3. **Eine Mod des Launchers bekommt weder SHA-256 noch Version.** Der offizielle Launcher
-   liefert die Mods des offiziellen Packs in einer anderen Baustufe fuer jeden Loader und
-   jede Minecraft-Version. Ein Hash aus einem Build wuerde bei jedem Spieler eine Meldung
-   erzeugen. Solche Mod steht **ohne Adresse** im Entwurf und ist als unvollstaendig
-   gekennzeichnet: ihre Adresse muss aus dem offiziellen Pack uebernommen und in der
+3. **Eine Mod des offiziellen Packs bekommt weder SHA-256 noch Version.** Der offizielle
+   Launcher liefert die Mods des offiziellen Packs in einer anderen Baustufe fuer jeden
+   Loader und jede Minecraft-Version. Ein Hash aus einem Build wuerde bei jedem Spieler eine
+   Meldung erzeugen. Ihre Adresse muss aus dem offiziellen Pack uebernommen und in der
    `Prompt.md` dokumentiert werden. **Offiziell ist eine Mod nur, wenn die Allowlist sie
    als Launcher-Mod nennt** (`owner: "launcher"`) - siehe Abschnitt 1.4c.
 
@@ -390,14 +390,26 @@ Für den PR braucht es einen Token mit Schreibrechten auf
 
 * Der Patch aus diesem Branch ist **bereit** (er ist gegen einen frischen Klon von
   `main` geprüft: `git apply --check` sauber, Checker `Fehler: 0`, Tests `Fehler: 0`).
-* Offen: anwenden, committen, PR eröffnen, nicht mergen. Dafür fehlen dem Token dieser
-  Sitzung die Schreibrechte.
+* Die Aenderung ist auch **lokal** fertig: der Arbeitsbaum `/tmp/scmp` auf dem Branch
+  `arena/26f5c33e-launcher-allowlist`, Commits `ec53abb` (Allowlist entscheidet den
+  Besitzer), `c65be34` (Seite „Modpack“ in der `Prompt.md`) und `e4f4bdb` (der Entwurf
+  der Allowlist richtig beschrieben), auf Basis von `eb87234` = `main`.
+* Offen: branch pushen, PR eröffnen, nicht mergen. **Der Push scheitert an den Rechten,
+  nicht am Inhalt.** Die App-Installation dieser Sitzung hat auf dem SC-ModPack-Repo nur
+  Leserechte: `git push` gibt `403 Permission to … denied`, und die Schreib-Endpunkte der
+  Git-Data-API (`POST /git/blobs`, `POST /git/refs`) antworten mit
+  `403 Resource not accessible by integration`. Auf dem **Secure-Client**-Repo darf
+  dieselbe App schreiben — dort liegt deshalb auch nur dieser Branch.
 
 ### Secure-Client-Additions-WEB
 
+* Der Stand ist **lokal** fertig: Arbeitsbaum `/tmp/scweb`, Branch
+  `arena/26f5c33e-web`, Commit `35e753d` („Allowlist-Regel praezise beschreiben und die
+  Absicherung haerten“). Der Patch liegt als `docs/secure-client-additions-web-launcher.patch`
+  in diesem Repo.
 * Offen: die Seite nach dem Web-Prompt neu bauen (Live-Daten, Download-Abschnitt, FAQ,
   Links, Lösch-Wording raus), PR eröffnen, nicht mergen. Auch hier fehlen dem Token
-  dieser Sitzung die Schreibrechte.
+  dieser Sitzung die Schreibrechte — derselbe 403 wie beim SC-ModPack.
 
 ---
 
@@ -469,7 +481,8 @@ Allowlist (die steht im Repo) oder ein vollständiger Allowlist-Abdruck.
 | `python3 scripts/test_generate_allowlist.py` | `Fehler: 0` (inklusive der neuen Tests) |
 | `python3 scripts/test_check_launcher.py` | `Fehler: 0` (Besitz, Hash-Abweichung, fehlender Eintrag, Listendatei, **Mod-Installer**, **Mod-Cache**, gesperrte Mod) |
 | JUnit-Tests der Mod (`ModPackCompareTest`, `AllowlistWriterTest`, `ArtefactRulesTest`, …) | **12 + 6 neue Tests**, alle gruen (CI: "Test the rules of the mod") |
-| `git apply --check docs/sc-modpack.patch` gegen einen frischen Klon von SC-ModPack `main` (`b207122`) | sauber |
+| **CI auf diesem Branch** (`5cfe8d6`, PR #21) | **Build: success** (Schritt "Build mod" - die Mod **kompiliert** -, "Check the prompt against the mod pack", "Test the allow list generator", "Test the launcher check", "Test the rules of the mod"), **Runtime test: success** |
+| `git apply --check docs/sc-modpack.patch` gegen einen frischen Klon von SC-ModPack `main` (`eb87234`) | sauber |
 | Checker im gepatchten SC-ModPack: `check_prompt.py secure-client --strict` | `Fehler: 0` |
 | Tests im gepatchten SC-ModPack: `test_generate_allowlist.py` und `test_check_launcher.py` | `Fehler: 0` |
 | `update_modpack.py` gegen eine synthetische Instanz (eine eigene Mod), ausgehend vom **ungepatchten** SC-ModPack `main` | Allowlist mit **27** Einträgen (25 offizielle + die Mod selbst + die eigene Mod), alle offiziellen mit `owner: "launcher"`, die eigene Mod mit Hash und **ohne** Adresse, Checker `Fehler: 0`, Commit ohne Push |

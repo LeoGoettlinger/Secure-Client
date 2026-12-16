@@ -26,11 +26,15 @@ Anzeigenamen, die Version und den SHA-256 des JARs und schreibt die Allowlist
 ``secure-client/allowlist.json``.
 
 Beim offiziellen Pack steht in der Allowlist die **Adresse** der JAR, nicht die
-JAR selbst. Die Mods liegen also nicht als Dateien im Repo - der Client laedt
-sie bei Bedarf von den offiziellen NoRisk-Repositories, so wie der offizielle
-Launcher es mit seinem Mod-Cache macht. Nur bei einer installierten Instanz
-werden die JARs nach ``secure-client/files/mods`` kopiert und ueber ``file``
-eingetragen.
+JAR selbst. Die Mods liegen also nicht als Dateien im Repo - der offizielle
+Launcher liefert sie aus seinem Mod-Cache, und der Client installiert sie nicht:
+eine Datei mit ``owner: "launcher"`` laedt der Client nie, denn zwei Kopien
+derselben Mod lassen das Spiel nicht starten.
+
+Die JARs der eigenen Mods des Administrators gehoeren in die ``.noriskpack``,
+nicht in dieses Repo. Unter ``secure-client/files`` landen nur die Dateien, die
+es nirgends anders gibt: Resource Packs und Shader aus einer installierten
+Instanz.
 
 Damit ist der ModPack die einzige Quelle der Wahrheit: der Client laedt die
 erlaubten Dateien bei jedem Start neu herunter und prueft sie anhand der
@@ -541,8 +545,14 @@ def entry_for(jar: Path, filename: str, fallback_id: str, url: str | None = None
 
     if url:
         entry["url"] = url
-    else:
+    elif owner != OWNER_LAUNCHER:
         entry["file"] = f"files/mods/{filename}"
+    else:
+        # Der Client installiert eine Datei des Launchers nicht. Ein Eintrag, der
+        # trotzdem eine Datei im ModPack nennt, waere ein Fehler - der Checker
+        # meldet ihn. Ohne Adresse bleibt der Eintrag unvollstaendig.
+        print(f"Warnung: {fallback_id} hat keine Adresse - der Eintrag bleibt "
+              f"unvollstaendig", file=sys.stderr)
 
     return entry
 
@@ -1048,9 +1058,9 @@ def main() -> int:
               "Die Allowlist enthaelt deshalb keine Hashes.")
 
     if args.instance and not args.no_copy:
-        # Nur bei einer installierten Instanz liegen die JARs im ModPack - die
-        # Allowlist verweist dann auf die Datei. Aus dem offiziellen Pack
-        # kommt stattdessen die Adresse der JAR, dort wird nichts abgelegt.
+        # Die JARs der Mods des Launchers werden nicht abgelegt - der Client
+        # installiert sie nicht. Abgelegt werden nur die Dateien, die es
+        # nirgends anders gibt: Resource Packs und Shader.
         copy_files(mods, sources, files_root, "mods")
         copy_files(resource_packs, pack_sources, files_root, "resourcepacks")
         copy_files(shaders, shader_sources, files_root, "shaderpacks")

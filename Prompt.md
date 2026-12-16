@@ -30,11 +30,13 @@ sie neu und startet das Spiel neu, damit die neue Version verwendet wird. Damit 
 Repo immer die Quelle der Wahrheit - auch fuer die Dateien selbst.
 
 Die Mods des offiziellen NoRisk-Packs stehen dabei **nicht** als Dateien in diesem Repo,
-sondern mit ihrer **Adresse** in der Allowlist. Der Client laedt sie in seinen Cache
-(`<gameDir>/secure-client-additions/cache/mod_cache/`) und legt sie von dort in den
-`mods`-Ordner - so wie der offizielle NoRisk Launcher es mit seinem `mod_cache` macht.
-Nur Dateien, die es nirgends anders gibt, liegen unter `secure-client/files/`. Siehe
-Abschnitt 8.
+sondern mit ihrer **Adresse** in der Allowlist - und sie gehoeren dem **Launcher**
+(`owner: "launcher"`). Der Client laedt sie nicht: der offizielle NoRisk Launcher laedt
+sie in seinen `mod_cache` und gibt sie von dort an den Loader. Zwei Kopien derselben Mod
+lassen das Spiel nicht starten, und der Launcher darf seine Dateien jederzeit aktualisieren.
+Der Client **prueft** sie nur - nach dem Namen, und nach `version` und `sha256`, wenn der
+Eintrag sie nennt. Nur Dateien, die es nirgends anders gibt, liegen unter
+`secure-client/files/`. Siehe Abschnitt 8.
 
 ---
 
@@ -937,14 +939,18 @@ Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
 Der Zielordner ergibt sich aus der Liste, in der der Eintrag steht:
 `mods` -> `mods/`, `resourcePacks` -> `resourcepacks/`, `shaders` -> `shaderpacks/`.
 
-### Die Mods des NoRisk Clients kommen ueber `url`
+### Die Mods des NoRisk Clients kommen ueber `url` - und der Client laedt sie nicht
 
 Die Mods des offiziellen NoRisk-Packs liegen **nicht** als Dateien in diesem Repo. Sie werden
 von den offiziellen NoRisk-Repositories geladen, genau so wie es der offizielle NoRisk Launcher
 macht: der Launcher laedt jede Mod einmal in einen Cache
-(`<Launcher-Daten>/mod_cache/`) und kopiert sie von dort in die Instanz. Das Secure Client
-Additions macht es genauso - es laedt die Mod beim ersten Start in
-`<Spielverzeichnis>/secure-client-additions/cache/mod_cache/` und legt sie dann in `mods/`.
+(`<Launcher-Daten>/mod_cache/`) und gibt sie von dort an den Loader.
+
+**Der Client installiert sie nicht.** Eine Datei mit `owner: "launcher"` wird vom Client
+weder heruntergeladen noch ersetzt noch wiederhergestellt - der Launcher liefert sie, und
+zwei Kopien derselben Mod lassen das Spiel nicht starten. Der Client **prueft** sie nur:
+nach dem Namen, und nach `version` und `sha256`, wenn der Eintrag sie nennt. Eine
+abweichende Datei wird gemeldet, nicht ersetzt.
 
 Deshalb steht in der Allowlist der offiziellen Mods die Adresse und nicht der Dateipfad:
 
@@ -957,7 +963,8 @@ Deshalb steht in der Allowlist der offiziellen Mods die Adresse und nicht der Da
       "version": "0.6.0",
       "sha256": "...",
       "url": "https://api.modrinth.com/maven/maven/modrinth/sodium/bAZQdGpg/sodium-bAZQdGpg.jar",
-      "target": "sodium-bAZQdGpg.jar"
+      "target": "sodium-bAZQdGpg.jar",
+      "owner": "launcher"
     }
   ]
 }
@@ -966,9 +973,10 @@ Deshalb steht in der Allowlist der offiziellen Mods die Adresse und nicht der Da
 Der Dateiname entspricht der Regel des offiziellen Launchers:
 `<artifactId oder Projekt-Slug>-<Build>.jar`, zum Beispiel `sodium-bAZQdGpg.jar`.
 
-**Ein Eintrag mit `url` wird beim Herunterladen gegen `sha256` geprueft.** Passt der Hash
-nicht, wird die Datei **nicht** installiert. Deshalb gehoert bei einer offiziellen Mod immer
-ein Hash in den Eintrag.
+**Ein Eintrag, den der Client installiert, wird beim Herunterladen gegen `sha256`
+geprueft.** Passt der Hash nicht, wird die Datei **nicht** installiert. Das betrifft die
+Dateien mit `owner: "modpack"`. Bei einer offiziellen Mod (`owner: "launcher"`) prueft
+der Client nur, ob die installierte Datei zum Eintrag passt - er laedt sie nie.
 
 ### `files/` wird nur von einer installierten Instanz befuellt
 
@@ -1124,10 +1132,10 @@ Die Datei `main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst imme
   ```
 * **`Sample_Craft` bleibt in `allowed-usernames.json`.** Das ist der Administrator.
 * **Die Mods des NoRisk Clients kommen ueber ihre Adresse, nicht ueber `files/`.** Sie
-  werden vom Client in `<Spielverzeichnis>/secure-client-additions/cache/mod_cache/`
-  zwischengespeichert und von dort in den `mods`-Ordner gelegt - so wie der offizielle
-  NoRisk Launcher es mit seinem `mod_cache` macht. `files/` braucht nur die Dateien, die es
-  nirgends anders gibt: Resource Packs und Shader aus einer installierten Instanz.
+  gehoeren dem Launcher (`owner: "launcher"`): der offizielle NoRisk Launcher laedt sie in
+  seinen `mod_cache` und gibt sie von dort an den Loader. Der Client installiert sie
+  nicht - er prueft sie nur. `files/` braucht nur die Dateien, die es nirgends anders gibt:
+  Resource Packs und Shader aus einer installierten Instanz.
 * **Keine Geheimnisse.** Alles in diesem Repo ist oeffentlich lesbar - Passwoerter oder Tokens
   gehoeren hier nicht hinein.
 * **Der Server bleibt konfigurationsfrei.** Es gibt keine Server-Config-Datei und keine

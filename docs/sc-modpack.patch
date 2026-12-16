@@ -1,8 +1,27 @@
 diff --git a/Prompt.md b/Prompt.md
-index 0206b06..948fa44 100644
+index 0206b06..bc832d1 100644
 --- a/Prompt.md
 +++ b/Prompt.md
-@@ -244,6 +244,70 @@ ausliefert.
+@@ -30,11 +30,13 @@ sie neu und startet das Spiel neu, damit die neue Version verwendet wird. Damit
+ Repo immer die Quelle der Wahrheit - auch fuer die Dateien selbst.
+ 
+ Die Mods des offiziellen NoRisk-Packs stehen dabei **nicht** als Dateien in diesem Repo,
+-sondern mit ihrer **Adresse** in der Allowlist. Der Client laedt sie in seinen Cache
+-(`<gameDir>/secure-client-additions/cache/mod_cache/`) und legt sie von dort in den
+-`mods`-Ordner - so wie der offizielle NoRisk Launcher es mit seinem `mod_cache` macht.
+-Nur Dateien, die es nirgends anders gibt, liegen unter `secure-client/files/`. Siehe
+-Abschnitt 8.
++sondern mit ihrer **Adresse** in der Allowlist - und sie gehoeren dem **Launcher**
++(`owner: "launcher"`). Der Client laedt sie nicht: der offizielle NoRisk Launcher laedt
++sie in seinen `mod_cache` und gibt sie von dort an den Loader. Zwei Kopien derselben Mod
++lassen das Spiel nicht starten, und der Launcher darf seine Dateien jederzeit aktualisieren.
++Der Client **prueft** sie nur - nach dem Namen, und nach `version` und `sha256`, wenn der
++Eintrag sie nennt. Nur Dateien, die es nirgends anders gibt, liegen unter
++`secure-client/files/`. Siehe Abschnitt 8.
+ 
+ ---
+ 
+@@ -244,6 +246,70 @@ ausliefert.
  Beide Wege kann man mischen: die Mods des offiziellen Packs behalten ihre Adresse, eigene
  Resource Packs und Shader kommen aus der Instanz dazu.
  
@@ -73,7 +92,7 @@ index 0206b06..948fa44 100644
  ### Was der Checker verlangt
  
  * Jede gesetzte `version` einer Mod muss aus dem `fabric.mod.json` stammen und ist dann mit
-@@ -377,6 +441,15 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
+@@ -377,6 +443,15 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
      stellt sie nicht wieder her - er darf sie nur melden.
  * **Nicht gelistete Mods sind nicht verboten - sie werden nur gesperrt.** Der Client richtet
    sich nach dem **Besitzer** der Datei, nicht nach dem Listenstatus allein:
@@ -89,7 +108,7 @@ index 0206b06..948fa44 100644
    * Der Besitz des **Launchers** (`owner: "launcher"`, der Mod-Cache des offiziellen
      Launchers, dessen eigener Mod-Ordner) schuetzt die Datei vor jeder Aenderung durch
      den Client. Der Launcher darf diese Dateien jederzeit aktualisieren - der Client
-@@ -385,14 +458,22 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
+@@ -385,14 +460,22 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
      Report, ohne die Datei zu aendern. Fehlt eine so festgenagelte Datei des Launchers,
      schreibt der Client das ins Log - installieren kann er sie nicht, das kann nur der
      Launcher.
@@ -117,7 +136,7 @@ index 0206b06..948fa44 100644
    * Der Besitz der **Installation** (Java-Runtime, Bibliotheken des Loaders, Agenten des
      Systems) wird nur gemeldet. Der Client fasst diese Dateien nicht an.
    * Ausgenommen sind nur `secureclientadditions` (die Mod selbst) und `fabric-api` /
-@@ -404,6 +485,13 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
+@@ -404,6 +487,13 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
    Praktisch fuer bekannte Cheat-Clients. Sie wird gesperrt, nicht geloescht.
  * **`restoreMissingFiles`** - wenn `true`, laedt die Mod erlaubte Dateien aus `files/` nach,
    falls sie fehlen oder einen anderen Hash haben. Das gilt nur fuer Dateien des ModPacks.
@@ -131,6 +150,68 @@ index 0206b06..948fa44 100644
  
  ### Agenten und Injektionen
  
+@@ -849,14 +939,18 @@ Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
+ Der Zielordner ergibt sich aus der Liste, in der der Eintrag steht:
+ `mods` -> `mods/`, `resourcePacks` -> `resourcepacks/`, `shaders` -> `shaderpacks/`.
+ 
+-### Die Mods des NoRisk Clients kommen ueber `url`
++### Die Mods des NoRisk Clients kommen ueber `url` - und der Client laedt sie nicht
+ 
+ Die Mods des offiziellen NoRisk-Packs liegen **nicht** als Dateien in diesem Repo. Sie werden
+ von den offiziellen NoRisk-Repositories geladen, genau so wie es der offizielle NoRisk Launcher
+ macht: der Launcher laedt jede Mod einmal in einen Cache
+-(`<Launcher-Daten>/mod_cache/`) und kopiert sie von dort in die Instanz. Das Secure Client
+-Additions macht es genauso - es laedt die Mod beim ersten Start in
+-`<Spielverzeichnis>/secure-client-additions/cache/mod_cache/` und legt sie dann in `mods/`.
++(`<Launcher-Daten>/mod_cache/`) und gibt sie von dort an den Loader.
++
++**Der Client installiert sie nicht.** Eine Datei mit `owner: "launcher"` wird vom Client
++weder heruntergeladen noch ersetzt noch wiederhergestellt - der Launcher liefert sie, und
++zwei Kopien derselben Mod lassen das Spiel nicht starten. Der Client **prueft** sie nur:
++nach dem Namen, und nach `version` und `sha256`, wenn der Eintrag sie nennt. Eine
++abweichende Datei wird gemeldet, nicht ersetzt.
+ 
+ Deshalb steht in der Allowlist der offiziellen Mods die Adresse und nicht der Dateipfad:
+ 
+@@ -869,7 +963,8 @@ Deshalb steht in der Allowlist der offiziellen Mods die Adresse und nicht der Da
+       "version": "0.6.0",
+       "sha256": "...",
+       "url": "https://api.modrinth.com/maven/maven/modrinth/sodium/bAZQdGpg/sodium-bAZQdGpg.jar",
+-      "target": "sodium-bAZQdGpg.jar"
++      "target": "sodium-bAZQdGpg.jar",
++      "owner": "launcher"
+     }
+   ]
+ }
+@@ -878,9 +973,10 @@ Deshalb steht in der Allowlist der offiziellen Mods die Adresse und nicht der Da
+ Der Dateiname entspricht der Regel des offiziellen Launchers:
+ `<artifactId oder Projekt-Slug>-<Build>.jar`, zum Beispiel `sodium-bAZQdGpg.jar`.
+ 
+-**Ein Eintrag mit `url` wird beim Herunterladen gegen `sha256` geprueft.** Passt der Hash
+-nicht, wird die Datei **nicht** installiert. Deshalb gehoert bei einer offiziellen Mod immer
+-ein Hash in den Eintrag.
++**Ein Eintrag, den der Client installiert, wird beim Herunterladen gegen `sha256`
++geprueft.** Passt der Hash nicht, wird die Datei **nicht** installiert. Das betrifft die
++Dateien mit `owner: "modpack"`. Bei einer offiziellen Mod (`owner: "launcher"`) prueft
++der Client nur, ob die installierte Datei zum Eintrag passt - er laedt sie nie.
+ 
+ ### `files/` wird nur von einer installierten Instanz befuellt
+ 
+@@ -1036,10 +1132,10 @@ Die Datei `main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst imme
+   ```
+ * **`Sample_Craft` bleibt in `allowed-usernames.json`.** Das ist der Administrator.
+ * **Die Mods des NoRisk Clients kommen ueber ihre Adresse, nicht ueber `files/`.** Sie
+-  werden vom Client in `<Spielverzeichnis>/secure-client-additions/cache/mod_cache/`
+-  zwischengespeichert und von dort in den `mods`-Ordner gelegt - so wie der offizielle
+-  NoRisk Launcher es mit seinem `mod_cache` macht. `files/` braucht nur die Dateien, die es
+-  nirgends anders gibt: Resource Packs und Shader aus einer installierten Instanz.
++  gehoeren dem Launcher (`owner: "launcher"`): der offizielle NoRisk Launcher laedt sie in
++  seinen `mod_cache` und gibt sie von dort an den Loader. Der Client installiert sie
++  nicht - er prueft sie nur. `files/` braucht nur die Dateien, die es nirgends anders gibt:
++  Resource Packs und Shader aus einer installierten Instanz.
+ * **Keine Geheimnisse.** Alles in diesem Repo ist oeffentlich lesbar - Passwoerter oder Tokens
+   gehoeren hier nicht hinein.
+ * **Der Server bleibt konfigurationsfrei.** Es gibt keine Server-Config-Datei und keine
 diff --git a/README.md b/README.md
 index 40327f7..3920834 100644
 --- a/README.md
@@ -237,6 +318,60 @@ index 53b5382..294bf00 100644
  
          eintraege.append({
              "datei": str(pfad),
+diff --git a/scripts/generate_allowlist.py b/scripts/generate_allowlist.py
+index 4ed4867..39722af 100755
+--- a/scripts/generate_allowlist.py
++++ b/scripts/generate_allowlist.py
+@@ -26,11 +26,15 @@ Anzeigenamen, die Version und den SHA-256 des JARs und schreibt die Allowlist
+ ``secure-client/allowlist.json``.
+ 
+ Beim offiziellen Pack steht in der Allowlist die **Adresse** der JAR, nicht die
+-JAR selbst. Die Mods liegen also nicht als Dateien im Repo - der Client laedt
+-sie bei Bedarf von den offiziellen NoRisk-Repositories, so wie der offizielle
+-Launcher es mit seinem Mod-Cache macht. Nur bei einer installierten Instanz
+-werden die JARs nach ``secure-client/files/mods`` kopiert und ueber ``file``
+-eingetragen.
++JAR selbst. Die Mods liegen also nicht als Dateien im Repo - der offizielle
++Launcher liefert sie aus seinem Mod-Cache, und der Client installiert sie nicht:
++eine Datei mit ``owner: "launcher"`` laedt der Client nie, denn zwei Kopien
++derselben Mod lassen das Spiel nicht starten.
++
++Die JARs der eigenen Mods des Administrators gehoeren in die ``.noriskpack``,
++nicht in dieses Repo. Unter ``secure-client/files`` landen nur die Dateien, die
++es nirgends anders gibt: Resource Packs und Shader aus einer installierten
++Instanz.
+ 
+ Damit ist der ModPack die einzige Quelle der Wahrheit: der Client laedt die
+ erlaubten Dateien bei jedem Start neu herunter und prueft sie anhand der
+@@ -541,8 +545,14 @@ def entry_for(jar: Path, filename: str, fallback_id: str, url: str | None = None
+ 
+     if url:
+         entry["url"] = url
+-    else:
++    elif owner != OWNER_LAUNCHER:
+         entry["file"] = f"files/mods/{filename}"
++    else:
++        # Der Client installiert eine Datei des Launchers nicht. Ein Eintrag, der
++        # trotzdem eine Datei im ModPack nennt, waere ein Fehler - der Checker
++        # meldet ihn. Ohne Adresse bleibt der Eintrag unvollstaendig.
++        print(f"Warnung: {fallback_id} hat keine Adresse - der Eintrag bleibt "
++              f"unvollstaendig", file=sys.stderr)
+ 
+     return entry
+ 
+@@ -1048,9 +1058,9 @@ def main() -> int:
+               "Die Allowlist enthaelt deshalb keine Hashes.")
+ 
+     if args.instance and not args.no_copy:
+-        # Nur bei einer installierten Instanz liegen die JARs im ModPack - die
+-        # Allowlist verweist dann auf die Datei. Aus dem offiziellen Pack
+-        # kommt stattdessen die Adresse der JAR, dort wird nichts abgelegt.
++        # Die JARs der Mods des Launchers werden nicht abgelegt - der Client
++        # installiert sie nicht. Abgelegt werden nur die Dateien, die es
++        # nirgends anders gibt: Resource Packs und Shader.
+         copy_files(mods, sources, files_root, "mods")
+         copy_files(resource_packs, pack_sources, files_root, "resourcepacks")
+         copy_files(shaders, shader_sources, files_root, "shaderpacks")
 diff --git a/scripts/test_check_launcher.py b/scripts/test_check_launcher.py
 index d0403e6..49cc019 100644
 --- a/scripts/test_check_launcher.py
