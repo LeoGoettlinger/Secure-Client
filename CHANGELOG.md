@@ -4,6 +4,34 @@ Die Aenderungen an der Mod. Der Stand des ModPack-Repos steht in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack); die vollstaendige
 Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
+## Unreleased
+
+### Neu
+
+* **Das Admin-Menue hat die Seite "Modpack".** Sie vergleicht die Mods, die gerade
+  geladen sind, mit der Allowlist des ModPacks und sagt, ob sie zusammenpassen. Zu
+  jeder Mod steht, ob sie erlaubt ist, ob ihr SHA-256 abweicht und ob ihre Version
+  abweicht. Die Mods des Launchers werden mit verglichen - der Client sperrt sie nie,
+  aber der Administrator soll sehen, wenn seine Allowlist eine Mod des offiziellen
+  Packs nicht nennt. Die Eintraege der Allowlist, die nicht geladen sind, werden
+  ebenfalls genannt: `nrc-mini` und `nrc-standalone` sind Alternativen zum
+  Produktionspack und werden bei `norisk-prod` nie geladen.
+* **Ein Knopf erzeugt die Allowlist aus dem laufenden Spiel.** "Allowlist erzeugen"
+  schreibt die Eintraege der geladenen Mods als JSON nach
+  `<gameDir>/secure-client-additions/allowlist-entwurf.json` und legt sie in die
+  Zwischenablage. Der Administrator kopiert sie in die `mods`-Liste der
+  `allowlist.json` des ModPack-Repos.
+  * Eine Mod, die schon in der Allowlist steht, **behaelt ihren Eintrag**. Ihr SHA-256
+    ist der Beweis, dass die Datei nicht ausgetauscht wurde - ein neuer Eintrag, der aus
+    einem laufenden Spiel gebaut wird, wuerde eine ausgetauschte Datei als "richtig"
+    aufnehmen.
+  * Eine Mod des Launchers bekommt **weder SHA-256 noch Version**: der offizielle
+    Launcher liefert die Mods des offiziellen Packs in einer anderen Baustufe fuer jeden
+    Spieler. Sie steht ohne Adresse im Entwurf und muss aus dem offiziellen Pack
+    uebernommen werden.
+  * Eine Mod des Spielers - auch eine aus dem Mod-Installer des Launchers - bekommt
+    ihren SHA-256 und ihre Version aus dem JAR und ist damit fertig.
+
 ## v1.1.6
 
 Dieses Release bringt den Besitz einer Datei in die Allowlist und einen Weg, auf dem

@@ -1,5 +1,5 @@
 diff --git a/Prompt.md b/Prompt.md
-index c44526c..0206b06 100644
+index c44526c..79ac841 100644
 --- a/Prompt.md
 +++ b/Prompt.md
 @@ -47,11 +47,13 @@ SC-ModPack/
@@ -36,7 +36,7 @@ index c44526c..0206b06 100644
      }
    ],
  
-@@ -228,6 +232,15 @@ sie unter `secure-client/files/` ab und die Allowlist verweist mit `file` darauf
+@@ -228,9 +232,54 @@ sie unter `secure-client/files/` ab und die Allowlist verweist mit `file` darauf
  bekommen ihre ID, ihren Namen und ihre Version aus dem `fabric.mod.json` der JAR und ihren
  SHA-256 aus der Datei.
  
@@ -52,7 +52,46 @@ index c44526c..0206b06 100644
  Beide Wege kann man mischen: die Mods des offiziellen Packs behalten ihre Adresse, eigene
  Resource Packs und Shader kommen aus der Instanz dazu.
  
-@@ -238,10 +251,17 @@ Resource Packs und Shader kommen aus der Instanz dazu.
++### Die Allowlist im Spiel erzeugen - die Seite "Modpack" im Admin-Menue
++
++Der Administrator einer Instanz muss seine eigenen Mods in die Allowlist bekommen, und die
++Mods des offiziellen Packs sind ueber den Launcher ueberall installiert. Das Admin-Menue des
++Clients (Minus-Taste) hat dafuer die Seite **"Modpack"**:
++
++* Sie vergleicht die **gerade geladenen** Mods mit der Allowlist des ModPacks und sagt,
++  ob sie zusammenpassen. Zu jeder geladenen Mod steht, ob sie erlaubt ist, ob ihr SHA-256
++  abweicht und ob ihre Version abweicht. Die Mods des Launchers werden mit verglichen -
++  der Client sperrt sie zwar nie, aber der Administrator soll sehen, wenn seine Allowlist
++  eine Mod des offiziellen Packs nicht nennt.
++* Die Eintraege der Allowlist, die **nicht geladen** sind, werden ebenfalls genannt. Das
++  ist kein Fehler: `nrc-mini` und `nrc-standalone` sind Alternativen zum Produktionspack.
++* Ein Knopf **"Allowlist erzeugen"** schreibt die Eintraege der geladenen Mods als JSON in
++  `<gameDir>/secure-client-additions/allowlist-entwurf.json` und legt sie in die
++  Zwischenablage. Der Administrator kopiert sie in die `mods`-Liste der `allowlist.json` des
++  ModPack-Repos.
++
++**Zwei Regeln fuer den Entwurf - sie sind wichtig:**
++
++* **Ein Eintrag, der schon in der Allowlist steht, bleibt unveraendert.** Sein SHA-256 ist
++  der Beweis, dass die Datei nicht ausgetauscht wurde. Ein Eintrag, der neu aus einem
++  laufenden Spiel gebaut wird, wuerde eine ausgetauschte Datei als "richtig" aufnehmen -
++  der Beweis waere aus dem Cheat selbst gebaut. Deshalb werden bestehende Eintraege
++  niemals ueberschrieben; nur unbekannte Mods bekommen einen neuen Eintrag.
++* **Eine Mod des Launchers bekommt weder SHA-256 noch Version.** Der offizielle Launcher
++  liefert die Mods des offiziellen Packs in einer anderen Baustufe fuer jeden Loader und
++  jede Minecraft-Version. Ein Hash aus einem Build wuerde bei jedem Spieler eine Meldung
++  erzeugen. Solche Mod steht ohne Adresse im Entwurf und ist als "unvollstaendig"
++  gekennzeichnet: ihre Adresse muss aus dem offiziellen Pack uebernommen und in der
++  `Prompt.md` dokumentiert werden.
++
++Eine Mod des Spielers - eine aus `mods/` der Instanz, auch eine aus dem Mod-Installer des
++Launchers - bekommt dagegen ihren SHA-256 und ihre Version aus dem JAR und ist damit
++fertig.
++
+ ### Was der Checker verlangt
+ 
+ * Jede gesetzte `version` einer Mod muss aus dem `fabric.mod.json` stammen und ist dann mit
+@@ -238,10 +287,17 @@ Resource Packs und Shader kommen aus der Instanz dazu.
    in das Feld `version`.
  * Jeder Eintrag mit `file` verweist auf eine Datei, die wirklich im ModPack liegt. Fehlt sie,
    meldet der Checker einen Fehler.
@@ -74,7 +113,7 @@ index c44526c..0206b06 100644
  
  ### Die Mod aktualisiert sich selbst
  
-@@ -252,10 +272,11 @@ Adresse aus der Allowlist:
+@@ -252,10 +308,11 @@ Adresse aus der Allowlist:
  {
    "id": "secureclientadditions",
    "name": "Secure Client Additions",
@@ -90,7 +129,7 @@ index c44526c..0206b06 100644
  }
  ```
  
-@@ -277,7 +298,7 @@ So funktioniert es:
+@@ -277,7 +334,7 @@ So funktioniert es:
    beim Start, deshalb ist das unproblematisch.
  * **Die Mod prueft sich nicht selbst.** Die Artefakt-Pruefung erkennt die Mod selbst und
    laesst sie immer zu - sonst wuerde sie beim ersten Start mit einer aelteren Version ihre
@@ -99,7 +138,7 @@ index c44526c..0206b06 100644
    passt. Den Hash prueft das Selbst-Update, und zwar **bevor** etwas installiert wird.
  * Die Mod wird nicht noch einmal unter `files/` abgelegt. Das Spiel startet nicht mit zwei
    Kopien derselben Mod - das Selbst-Update ersetzt die laufende JAR.
-@@ -323,7 +344,7 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
+@@ -323,7 +380,7 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
    **Wichtig: die Version muss aus dem `fabric.mod.json` der JAR stammen**, denn der Client
    vergleicht sie mit der Version der installierten Mod. Eine Build-ID aus dem offiziellen
    Pack (`bAZQdGpg`, `26.4.4986007-working+fabric.26.3`) steht dort nicht - die Mod
@@ -108,7 +147,7 @@ index c44526c..0206b06 100644
    als eine falsche. `scripts/generate_allowlist.py` traegt nur eine Version ein, die
    wirklich aus dem JAR gelesen wurde, und markiert das mit `versionFromJar`.
  * **`versionFromJar`** - `true`, wenn `version` aus dem `fabric.mod.json` gelesen wurde.
-@@ -334,17 +355,55 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
+@@ -334,17 +391,55 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
  * **`file`** - der Pfad der Datei im ModPack, relativ zu `secure-client/`. Wird benutzt, wenn
    kein `url` dasteht.
  * **`target`** - der Dateiname im Spielverzeichnis. Ohne `target` wird der Dateiname aus
@@ -170,7 +209,7 @@ index c44526c..0206b06 100644
  
  ### Agenten und Injektionen
  
-@@ -363,13 +422,14 @@ Der Client prueft mehr als nur die Agenten:
+@@ -363,13 +458,14 @@ Der Client prueft mehr als nur die Agenten:
  
  Diese Injektionen lassen sich nicht aus einer Datei entfernen - sie stehen in der Kommandozeile
  oder in der Umgebung. Deshalb **stoppt das Spiel**, wenn eine davon gefunden wird. Ein Agent
@@ -189,7 +228,7 @@ index c44526c..0206b06 100644
  
  Zusaetzlich schliesst der Client beim Start den Sockel des Attach-Mechanismus der JVM. Damit
  kann von aussen kein Agent mehr in das laufende Spiel geladen werden. Preis: `jcmd` und
-@@ -385,12 +445,30 @@ des Packs ist egal.
+@@ -385,12 +481,30 @@ des Packs ist egal.
  * **Resource Packs**: geprueft wird **jede** ZIP-Datei im Ordner `resourcepacks/` des
    Spielverzeichnisses - **auch wenn sie gar nicht ausgewaehlt ist**. Ein Pack, das nur im
    Ordner liegt, kann jederzeit eingeschaltet werden und waere dann im Spiel, ohne dass der
@@ -226,7 +265,7 @@ index c44526c..0206b06 100644
  
  ### Der mods-Ordner
  
-@@ -403,6 +481,81 @@ Das ist nur eine Information fuer das Verstaendnis: die Allowlist nennt Mods ueb
+@@ -403,6 +517,81 @@ Das ist nur eine Information fuer das Verstaendnis: die Allowlist nennt Mods ueb
  Namen und ihre ID, nicht ueber ihren Pfad. Wer eine Mod in einem anderen Ordner installiert,
  falsch herum - sie wird trotzdem erkannt.
  
@@ -308,7 +347,7 @@ index c44526c..0206b06 100644
  ### Mods ohne `sha256`
  
  Ein Eintrag **ohne** `sha256` erlaubt die Mod, prueft aber nur den Namen. Das ist praktisch,
-@@ -412,8 +565,7 @@ wenn sich der Hash bei jedem Update aendert - dann aber muss `version` stimmen.
+@@ -412,8 +601,7 @@ wenn sich der Hash bei jedem Update aendert - dann aber muss `version` stimmen.
  
  Die Allowlist des Produktionspacks (`norisk-prod` aus
  <https://github.com/NoRiskClient/nrc-configs>) besteht fuer **Minecraft 26.3 mit Fabric**
@@ -318,7 +357,7 @@ index c44526c..0206b06 100644
  
  | Mod-ID | Anzeigename | Quelle | Build im Pack |
  | --- | --- | --- | --- |
-@@ -440,15 +592,18 @@ aus genau diesen 23 Mods (dazu kommen die Mod selbst und zwei Nightly-Mods). Das
+@@ -440,15 +628,18 @@ aus genau diesen 23 Mods (dazu kommen die Mod selbst und zwei Nightly-Mods). Das
  | `modmenu` | Mod Menu | modrinth | `kyy7dbrZ` |
  | `3dskinlayers` | 3D Skin Layers | modrinth | `gjM2TO0L` |
  | `shulkerboxtooltip` | Shulker Box Tooltip | modrinth | `Cj9VEeGt` |
@@ -341,7 +380,7 @@ index c44526c..0206b06 100644
  
  Die Mods `nrc-mini` und `nrc-standalone` gehoeren zu den Packs `noriskclient-mini`
  beziehungsweise `noriskclient-standalone`, die jeweils nur diese eine Mod installieren.
-@@ -459,10 +614,22 @@ Die IDs und Anzeigenamen sind die aus dem offiziellen Pack. Die Spalte `Build` i
+@@ -459,10 +650,22 @@ Die IDs und Anzeigenamen sind die aus dem offiziellen Pack. Die Spalte `Build` i
  Version, die der offizielle Launcher fuer diese Minecraft-Version benutzt. Bei den Mods von
  Modrinth ist das die Modrinth-Version-ID.
  
@@ -365,7 +404,7 @@ index c44526c..0206b06 100644
  und die Mod loeschen. In der Allowlist gehoert darum entweder **keine** Version hinein
  (dann prueft der Client nichts) oder die Version, die wirklich aus dem JAR gelesen wurde.
  
-@@ -511,6 +678,55 @@ Der Vergleich ist case-insensitiv.
+@@ -511,6 +714,55 @@ Der Vergleich ist case-insensitiv.
  
  ---
  
@@ -421,7 +460,7 @@ index c44526c..0206b06 100644
  ## 6. `disabled-norisk-functions.json` - NoRisk-Module deaktivieren
  
  Der NoRisk Client (<https://norisk.gg>) ist ein **Utility-Client** mit Kosmetik, Emotes,
-@@ -628,7 +844,7 @@ Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
+@@ -628,7 +880,7 @@ Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
  |---|---|
  | `url` | Die Datei wird von dieser Adresse geladen. Sie hat Vorrang vor `file`. |
  | `file` | Die Datei liegt in diesem Repo, unter `secure-client/`. Relativer Pfad. |
@@ -430,7 +469,7 @@ index c44526c..0206b06 100644
  
  Der Zielordner ergibt sich aus der Liste, in der der Eintrag steht:
  `mods` -> `mods/`, `resourcePacks` -> `resourcepacks/`, `shaders` -> `shaderpacks/`.
-@@ -722,6 +938,41 @@ Der Server hat **keine Config-Datei**. Er liest dieselben Dateien wie der Client
+@@ -722,6 +974,41 @@ Der Server hat **keine Config-Datei**. Er liest dieselben Dateien wie der Client
    * `/sc info [Spieler]` - zeigt Server- und Secure-Client-Informationen.
  * Es gibt **keine** weiteren Befehle, insbesondere keinen Konfigurationsbefehl.
  
@@ -473,7 +512,7 @@ index c44526c..0206b06 100644
  
  ## 11. Base-URL / Ablageort
 diff --git a/README.md b/README.md
-index 4e9eed5..40327f7 100644
+index 4e9eed5..44e5d59 100644
 --- a/README.md
 +++ b/README.md
 @@ -16,6 +16,7 @@ secure-client/
@@ -512,7 +551,7 @@ index 4e9eed5..40327f7 100644
  }
  ```
  
-@@ -162,23 +165,45 @@ Ueberschreiben laesst sich die Basis-URL auf Client-Seite:
+@@ -162,23 +165,58 @@ Ueberschreiben laesst sich die Basis-URL auf Client-Seite:
  
  ## Wichtige Regeln
  
@@ -525,6 +564,19 @@ index 4e9eed5..40327f7 100644
 +  Spieler ueber den Mod-Installer hinzufuegt, landet im flachen `<Instanz>/mods` und wird
 +  von dort geladen. Sie gehoert damit dem **Spieler**: steht sie nicht in der Allowlist,
 +  wird sie gesperrt und der Spieler wird vom Server hinausgeworfen.
++* **Die Allowlist laesst sich im Spiel erzeugen.** Das Admin-Menue des Clients (Minus-
++  Taste) hat die Seite **"Modpack"**: sie vergleicht die gerade geladenen Mods mit der
++  Allowlist und schreibt mit dem Knopf "Allowlist erzeugen" die Eintraege der geladenen
++  Mods als JSON in `<gameDir>/secure-client-additions/allowlist-entwurf.json`. Der
++  Entwurf kommt in die Zwischenablage und wird in die `mods`-Liste der
++  `allowlist.json` kopiert.
++  * Ein Eintrag, der schon in der Allowlist steht, **behaelt seinen SHA-256**. Der Hash
++    ist der Beweis, dass die Datei nicht ausgetauscht wurde - ein neuer Eintrag aus einem
++    laufenden Spiel wuerde eine ausgetauschte Datei als "richtig" aufnehmen.
++  * Eine Mod des Launchers bekommt **weder SHA-256 noch Version**: der offizielle
++    Launcher liefert die Mods des offiziellen Packs in einer anderen Baustufe fuer jeden
++    Spieler. Sie steht ohne Adresse im Entwurf und muss aus dem offiziellen Pack
++    uebernommen und in der `Prompt.md` dokumentiert werden.
 +* **Jeder Eintrag nennt seinen Besitzer** (`owner`), und der Besitzer entscheidet, was
 +  passiert:
 +  * `modpack` (Vorgabe) - das ModPack besitzt die Datei: der Client laedt, aktualisiert
@@ -564,7 +616,7 @@ index 4e9eed5..40327f7 100644
  * `Sample_Craft` ist der fest eingetragene Administrator und darf aus
    `allowed-usernames.json` nicht entfernt werden.
  * Der NoRisk Client ist ein Utility-Client, kein Hack-Client. In
-@@ -195,12 +220,23 @@ Die Skripte unter `scripts/` sind **Werkzeug, kein Inhalt**. Sie stammen aus dem
+@@ -195,12 +233,23 @@ Die Skripte unter `scripts/` sind **Werkzeug, kein Inhalt**. Sie stammen aus dem
  |---|---|
  | `scripts/check_prompt.py` | prueft, dass `Prompt.md` und die Dateien unter `secure-client/` zusammenpassen |
  | `scripts/generate_allowlist.py` | erzeugt `allowlist.json` (und bei einer Instanz `files/`) |
@@ -588,7 +640,7 @@ index 4e9eed5..40327f7 100644
  `--strict` prueft zusaetzlich die Dateien ausserhalb von `secure-client/` (Skripte, `Prompt.md`).
  Fehlende Hashes meldet der Checker als `WARN`, nicht als Fehler.
  
-@@ -211,8 +247,9 @@ python3 scripts/update_modpack.py /pfad/zu/deiner/Instanz .
+@@ -211,8 +260,9 @@ python3 scripts/update_modpack.py /pfad/zu/deiner/Instanz .
  python3 scripts/update_modpack.py /pfad/zu/deiner/Instanz . --dry-run   # nur zeigen
  ```
  

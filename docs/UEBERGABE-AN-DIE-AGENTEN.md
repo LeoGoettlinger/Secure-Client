@@ -130,6 +130,57 @@ launcher-eigen und werden nie gesperrt. Hätte der Launcher einen Ordner *oberha
 Mods-Ordners verwendet, wären die Dateien Spieler-Eigentum und würden gesperrt. Genau
 dieser Unterschied wird jetzt am Rechner geprüft (Abschnitt B2 des lokalen Prompts).
 
+### 1.4b Die Seite "Modpack" im Admin-Menue (neu)
+
+Der Administrator eines ModPacks hatte zwei Probleme: er musste die Allowlist von Hand
+pflegen, und er konnte nicht sehen, ob das, was bei den Spielern wirklich laeuft, zur
+Allowlist passt. Beides gibt es jetzt im Admin-Menue (Minus-Taste), auf der neuen Seite
+**"Modpack"**:
+
+* Sie vergleicht die **gerade geladenen** Mods mit der Allowlist. Zu jeder Mod steht, ob
+  sie erlaubt ist, ob ihr SHA-256 abweicht, ob ihre Version abweicht und ob der Name auf
+  der Blockliste steht. Die Mods des Launchers werden mit verglichen - der Client sperrt
+  sie nie, aber der Administrator soll sie sehen, wenn seine Allowlist eine Mod des
+  offiziellen Packs nicht nennt.
+* Die Eintraege der Allowlist, die **nicht geladen** sind, werden genannt. Das ist **kein
+  Fehler**: `nrc-mini` und `nrc-standalone` sind Alternativen zum Produktionspack und
+  werden bei `norisk-prod` nie geladen.
+* Der Knopf **"Allowlist erzeugen"** schreibt die Eintraege der geladenen Mods als JSON
+  nach `<gameDir>/secure-client-additions/allowlist-entwurf.json` und legt sie in die
+  Zwischenablage.
+
+**Zwei Regeln, die dabei gelten — beide stehen in der `Prompt.md`:**
+
+1. **Ein Eintrag, der schon in der Allowlist steht, bleibt unveraendert.** Sein SHA-256
+   ist der Beweis, dass die Datei nicht ausgetauscht wurde. Ein Eintrag, der neu aus einem
+   laufenden Spiel gebaut wird, wuerde eine ausgetauschte Datei als "richtig" aufnehmen -
+   der Beweis waere aus dem Cheat selbst gebaut.
+2. **Eine Mod des Launchers bekommt weder SHA-256 noch Version.** Der offizielle Launcher
+   liefert die Mods des offiziellen Packs in einer anderen Baustufe fuer jeden Loader und
+   jede Minecraft-Version. Ein Hash aus einem Build wuerde bei jedem Spieler eine Meldung
+   erzeugen. Solche Mod steht **ohne Adresse** im Entwurf und ist als unvollstaendig
+   gekennzeichnet: ihre Adresse muss aus dem offiziellen Pack uebernommen und in der
+   `Prompt.md` dokumentiert werden.
+
+Eine Mod des Spielers - auch eine aus dem Mod-Installer des Launchers - bekommt dagegen
+ihren SHA-256 und ihre Version aus dem JAR und ist damit fertig.
+
+**Das ist die Antwort auf die Frage nach der lokalen Mod, die nicht auf Modrinth oder
+Curseforge liegt:** sie landet im `mods/`-Ordner der Instanz, der Generator
+(`scripts/generate_allowlist.py`) nimmt sie mit Hash und Version auf, und ab jetzt auch das
+Admin-Menue im Spiel.
+
+| Datei | Was sie tut |
+|---|---|
+| `src/main/java/.../ModPackCompare.java` | der Vergleich der geladenen Mods mit der Allowlist (rein, ohne Spiel) |
+| `src/main/java/.../AllowlistWriter.java` | baut die Eintraege der Allowlist aus den geladenen Mods (rein) |
+| `src/test/java/.../ModPackCompareTest.java` | 12 Tests des Vergleichs |
+| `src/test/java/.../AllowlistWriterTest.java` | 6 Tests des Entwurfs |
+
+Die beiden Klassen liegen in `src/main`, damit sie **ohne laufendes Spiel** geprueft werden
+koennen - wie `ArtefactRules` und `ArtefactOwnership`. Die CI fuehrt die Tests der Mod jetzt
+in einem eigenen Schritt aus ("Test the rules of the mod"), damit sie sichtbar sind.
+
 ### 1.5 Die Spezifikation
 
 `Prompt.md` ist die **einzige** Format-Spezifikation und wird von `check_prompt.py`
@@ -345,6 +396,7 @@ Allowlist (die steht im Repo) oder ein vollständiger Allowlist-Abdruck.
 | `python3 scripts/check_prompt.py` (Secure-Client) | `Fehler: 0` |
 | `python3 scripts/test_generate_allowlist.py` | `Fehler: 0` (inklusive der neuen Tests) |
 | `python3 scripts/test_check_launcher.py` | `Fehler: 0` (Besitz, Hash-Abweichung, fehlender Eintrag, Listendatei, **Mod-Installer**, gesperrte Mod) |
+| JUnit-Tests der Mod (`ModPackCompareTest`, `AllowlistWriterTest`, `ArtefactRulesTest`, …) | **12 + 6 neue Tests**, alle gruen (CI: "Test the rules of the mod") |
 | `git apply --check docs/sc-modpack.patch` gegen einen frischen Klon von SC-ModPack `main` (`b207122`) | sauber |
 | Checker im gepatchten SC-ModPack: `check_prompt.py secure-client --strict` | `Fehler: 0` |
 | Tests im gepatchten SC-ModPack: `test_generate_allowlist.py` und `test_check_launcher.py` | `Fehler: 0` |
