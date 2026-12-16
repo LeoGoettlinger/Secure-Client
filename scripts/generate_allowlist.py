@@ -131,6 +131,15 @@ SELE_IDS = {
     "nrc-standalone",
 }
 
+# Der Besitzer, den diese Eintraege bekommen. Die beiden Nightly-Packs liefert
+# der offizielle Launcher aus seinem Mod-Cache - sie gehoeren ihm. Die Mod
+# selbst gehoert dem ModPack: der Client laedt sie und aktualisiert sie.
+SELE_OWNER = {
+    "secureclientadditions": OWNER_MODPACK,
+    "nrc-mini": OWNER_LAUNCHER,
+    "nrc-standalone": OWNER_LAUNCHER,
+}
+
 
 def ist_offizieller_eintrag(eintrag: dict) -> bool:
     """Ob der Eintrag zu einem Mod des offiziellen Packs gehoert.
@@ -147,15 +156,28 @@ def ist_offizieller_eintrag(eintrag: dict) -> bool:
     Der Unterschied entscheidet, welcher Eintrag beim Zusammenfuehren ueberlebt:
     die Mods des offiziellen Packs bleiben, die eigenen Mods des Administrators
     kommen aus der Instanz.
+
+    **Ein Eintrag ohne `owner`** kommt aus einer Allowlist, die es vor dem
+    Besitzer-Feld gab. Er wird an der **Adresse** erkannt: eine Datei mit
+    Adresse, aber ohne festgenagelten Hash, liefert der offizielle Launcher.
+    Ohne diese Regel wuerde ein Lauf gegen die Instanz alle Mods des
+    offiziellen Packs verlieren - und der Spieler waere nicht mehr spielbar.
     """
 
-    if (eintrag.get("owner") or OWNER_MODPACK) != OWNER_LAUNCHER:
+    besitzer = eintrag.get("owner")
+
+    if besitzer is not None and besitzer != OWNER_LAUNCHER:
         return False
 
-    # Eine Adresse haben nur die Mods, die der offizielle Launcher liefert. Sie
-    # sind festgenagelt oder nicht - das aendert nichts daran, dass sie von
-    # ihm kommen und nicht aus der Instanz.
-    return bool(eintrag.get("url"))
+    if besitzer == OWNER_LAUNCHER:
+        # Eine Adresse haben nur die Mods, die der offizielle Launcher liefert.
+        # Sie sind festgenagelt oder nicht - das aendert nichts daran, dass sie
+        # von ihm kommen und nicht aus der Instanz.
+        return bool(eintrag.get("url"))
+
+    # Kein Besitzer angegeben: die Adresse entscheidet. Eine festgenagelte Datei
+    # (mit Hash) gehoert dem ModPack - sie kommt aus der .noriskpack.
+    return bool(eintrag.get("url")) and not eintrag.get("sha256")
 
 
 def merge_instanz_mods(instanz_mods: list[dict], previous: list[dict],
@@ -178,12 +200,20 @@ def merge_instanz_mods(instanz_mods: list[dict], previous: list[dict],
     mit einer anderen Baustufe eine Meldung erzeugen.
     """
 
-    offiziell = [eintrag for eintrag in previous if ist_offizieller_eintrag(eintrag)]
+    offiziell = [dict(eintrag) for eintrag in previous if ist_offizieller_eintrag(eintrag)]
 
     if not offiziell and pack_mods:
-        offiziell = list(pack_mods)
+        offiziell = [dict(eintrag) for eintrag in pack_mods]
         print(f"  {len(offiziell)} Mods des offiziellen Packs aus dem Pack geholt",
               file=sys.stderr)
+
+    # Der Besitzer wird festgeschrieben: der offizielle Launcher liefert diese
+    # Mods. Steht in der bisherigen Allowlist kein Besitzer, waere der Eintrag
+    # sonst dem ModPack zugeschrieben - und der Client wuerde die Datei selbst
+    # installieren wollen. Zwei Kopien derselben Mod verhindern den Start.
+    for eintrag in offiziell:
+        if eintrag.get("owner") != OWNER_LAUNCHER:
+            eintrag["owner"] = OWNER_LAUNCHER
 
     ids = {eintrag.get("id") for eintrag in offiziell}
     eigene = [eintrag for eintrag in instanz_mods if eintrag.get("id") not in ids]
@@ -202,14 +232,17 @@ def keep_extra_mods(mods: list[dict], previous: list[dict]) -> list[dict]:
     selbst und fuer die Nightly-Packs entfernen: das offizielle Produktionspack
     kennt sie nicht. Die Eintraege kommen unveraendert aus der bisherigen
     Allowlist - insbesondere behalten sie ihre Adresse und ihren Hash.
+
+    Der **Besitzer** wird dabei festgeschrieben: die beiden Nightly-Packs
+    (`nrc-mini`, `nrc-standalone`) liefert der offizielle Launcher aus seinem
+    Mod-Cache, sie gehoeren also ihm. Die Mod selbst gehoert dem ModPack.
+    Ohne diese Angabe wuerde der Client die Dateien selbst installieren wollen -
+    und das Spiel startet mit zwei Kopien derselben Mod nicht.
     """
 
     bekannt = {item.get("id") for item in mods}
     extra = [dict(item) for item in previous
              if item.get("id") in SELE_IDS and item.get("id") not in bekannt]
-
-    if not extra:
-        return mods
 
     for item in extra:
         print(f"  uebernommen (nicht im Pack): {item.get('id')}", file=sys.stderr)
@@ -238,6 +271,15 @@ def keep_extra_mods(mods: list[dict], previous: list[dict]) -> list[dict]:
 
     ergebnis += [item for item in mods if item.get("id") not in gesetzt]
     ergebnis += [item for mid, item in offen.items() if mid not in gesetzt]
+
+    # Der Besitzer wird festgeschrieben - auch fuer die Eintraege, die schon
+    # dastanden. Eine Allowlist ohne Besitzerangabe ist aelter als das Feld
+    # und wuerde die Nightly-Mods sonst dem ModPack zuschreiben.
+    for item in ergebnis:
+        soll = SELE_OWNER.get(item.get("id"))
+
+        if soll and item.get("owner") != soll:
+            item["owner"] = soll
 
     return ergebnis
 

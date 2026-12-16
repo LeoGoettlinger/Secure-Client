@@ -74,9 +74,9 @@ Im Secure-Client-Repo unter `scripts/`:
 | `update_modpack.py` | erzeugt, prüft und committet die Allowlist im ModPack-Repo — **pusht nicht** |
 | `publish_modpack.sh` | veröffentlicht den Stand nach `SC-ModPack/main` (braucht Schreibrechte) |
 
-`check_launcher.py` und `test_check_launcher.py` bleiben im **Secure-Client-Repo**: sie
-brauchen den offiziellen Launcher und gehören deshalb dem lokalen Agenten, nicht dem
-ModPack-Agenten.
+`check_launcher.py` und `test_check_launcher.py` stehen jetzt in **beiden** Repos: sie
+gehören zu den gemeinsamen Dateien, die `update_modpack.py` ins ModPack-Repo übernimmt.
+Der lokale Agent arbeitet im ModPack-Repo und braucht das Werkzeug dort.
 
 **In diesem Branch wurde an den Werkzeugen etwas geändert — das ist der Grund, warum der
 Patch neu ist:**
@@ -96,7 +96,39 @@ Patch neu ist:**
    außerhalb der Tabelle muss eine **eigene Mod des Administrators** sein (erkennbar
    daran, dass ihr `sha256` aus einer JAR gelesen wurde und sie keine `url` nennt). Eine
    **neue** Mod des offiziellen Packs, die nicht in der Tabelle steht, fällt weiterhin auf.
-3. **Regressionstests** für beides (`test_merge_instanz_mods`, `test_checker_und_erlaubliste`).
+3. **Der Besitzer wird festgeschrieben.** Eine Allowlist ohne `owner`-Feld — der Stand,
+   den das SC-ModPack-Repo bisher hatte — erkannte die Mods des offiziellen Packs nicht:
+   sie wären bei einem Lauf gegen die Instanz **weggefallen**, und der Spieler wäre nicht
+   mehr spielbar gewesen. Jetzt gilt: eine Mod mit **Adresse und ohne Hash** gehört dem
+   offiziellen Launcher, und ihr `owner` wird auf `"launcher"` gesetzt. Ebenso bekommen
+   `nrc-mini` und `nrc-standalone` ihren Besitzer — sie liefert der Launcher aus seinem
+   Mod-Cache. Die eigene Mod des Administrators (Hash, **keine** Adresse) bleibt davon
+   unberührt.
+4. **Regressionstests** für beides (`test_merge_instanz_mods`, `test_checker_und_erlaubliste`,
+   `test_besitzer_der_nightly_mods`, `test_allowlist_ohne_besitzer`).
+
+### 1.4a Der Mod-Installer — was der Quellcode des Launchers sagt
+
+Der Quellcode des offiziellen Launchers (`noriskclient-launcher`) wurde gelesen. Drei
+Fakten, die vorher nur Vermutungen waren:
+
+| | |
+|---|---|
+| **Pfad des verwalteten Ordners** | `<Instanz>/mods/nrc-<Version>-fabric` — bei gemeinsam genutzten Profilen mit einem Kürzel dahinter. **Nicht** `profiles/<Profil>/mods/…`; die alte Annahme im lokalen Prompt war falsch. |
+| **Wie der Loader die Mods bekommt** | `-Dfabric.addMods=@<Meta-Datei>` — die Meta-Datei `nrc_fabric_mods_<Profil-ID>_<Version>.txt` enthält die Cache-Pfade des Launchers **und** die losen JARs aus `<Instanz>/mods`. |
+| **Wo der Mod-Installer ablegt** | im **flachen** `<Instanz>/mods` (der Ordner `custom_mods/` wird nur noch als Rückwärtskompatibilität gelesen). |
+
+**Daraus folgt:** eine Mod, die der Spieler über den Mod-Installer hinzufügt, landet im
+Spielverzeichnis, wird vom Loader geladen und gehört damit dem **Spieler**. Der Client
+sperrt sie, wenn sie nicht auf der Allowlist steht (umbenannt in `<name>.jar.disabled`),
+und der Server wirft den Spieler hinaus. `check_launcher.py` meldet diesen Zustand als
+`GESPERRT` und zählt ihn **nicht** als Fehler — er ist das gewünschte Ergebnis.
+
+Der Ordner `<Instanz>/mods/nrc-<Version>-fabric` liegt **unterhalb** des Mods-Ordners. Deshalb
+gilt er dem Client als **eigener Ordner des Loaders** — die Dateien darin sind
+launcher-eigen und werden nie gesperrt. Hätte der Launcher einen Ordner *oberhalb* des
+Mods-Ordners verwendet, wären die Dateien Spieler-Eigentum und würden gesperrt. Genau
+dieser Unterschied wird jetzt am Rechner geprüft (Abschnitt B2 des lokalen Prompts).
 
 ### 1.5 Die Spezifikation
 
@@ -287,6 +319,20 @@ die einzige Stelle, an der eine Abweichung von den 23 auftauchen kann: die Packs
 zusätzliche Mods (`entityculling`, `moreculling`), und für **andere** Minecraft-Versionen
 gibt es andere Baustufen.
 
+**3. Der Mod-Installer — der wichtigste Einzelfall.** Die Allowlist steht und fällt mit
+der Frage: *was passiert, wenn der Spieler über den Mod-Installer eine Mod hinzufügt?*
+Der Quellcode des offiziellen Launchers sagt es eindeutig: der Mod-Installer legt die Mod
+in den **flachen** `<Instanz>/mods`-Ordner, der Launcher gibt sie über `fabric.addMods` an
+den Loader, und seine eigene Blockliste greift dafür **nie**. Die Mod gehört damit dem
+**Spieler** — der Client sperrt sie (umbenannt in `<name>.jar.disabled`, **nicht gelöscht**),
+und der Server wirft den Spieler hinaus.
+
+Der Nachweis dafür braucht **einen echten Start**: eine Mod über den Mod-Installer
+installieren, belegen, dass sie in der Listendatei des Launchers steht, das Spiel starten,
+das `.disabled` sehen und beim zweiten Start feststellen, dass sie nicht mehr geladen wird.
+Das Skript `check_launcher.py` erkennt diesen Zustand selbst und meldet ihn als
+`GESPERRT`.
+
 Was **nicht** nötig ist: die `.noriskpack` selbst (sie wird im Launcher exportiert), die
 Allowlist (die steht im Repo) oder ein vollständiger Allowlist-Abdruck.
 
@@ -298,10 +344,10 @@ Allowlist (die steht im Repo) oder ein vollständiger Allowlist-Abdruck.
 |---|---|
 | `python3 scripts/check_prompt.py` (Secure-Client) | `Fehler: 0` |
 | `python3 scripts/test_generate_allowlist.py` | `Fehler: 0` (inklusive der neuen Tests) |
-| `python3 scripts/test_check_launcher.py` | `Fehler: 0` (Besitz, Hash-Abweichung, fehlender Eintrag, Listendatei) |
+| `python3 scripts/test_check_launcher.py` | `Fehler: 0` (Besitz, Hash-Abweichung, fehlender Eintrag, Listendatei, **Mod-Installer**, gesperrte Mod) |
 | `git apply --check docs/sc-modpack.patch` gegen einen frischen Klon von SC-ModPack `main` (`b207122`) | sauber |
 | Checker im gepatchten SC-ModPack: `check_prompt.py secure-client --strict` | `Fehler: 0` |
-| Tests im gepatchten SC-ModPack: `test_generate_allowlist.py` | `Fehler: 0` |
-| `update_modpack.py` gegen eine synthetische Instanz (eine eigene Mod) | Allowlist mit **27** Einträgen (26 + die eigene Mod), Checker `Fehler: 0`, Commit ohne Push |
+| Tests im gepatchten SC-ModPack: `test_generate_allowlist.py` und `test_check_launcher.py` | `Fehler: 0` |
+| `update_modpack.py` gegen eine synthetische Instanz (eine eigene Mod), ausgehend vom **ungepatchten** SC-ModPack `main` | Allowlist mit **27** Einträgen (25 offizielle + die Mod selbst + die eigene Mod), alle offiziellen mit `owner: "launcher"`, die eigene Mod mit Hash und **ohne** Adresse, Checker `Fehler: 0`, Commit ohne Push |
 | Generator im Pack-Modus gegen den frischen Klon | Allowlist **identisch** mit `src/test/resources/sc-modpack/allowlist.json` (alle 26 IDs und Felder) |
 | Website | Seiten-Workflow des Web-Repos: die letzten acht Läufe erfolgreich; die Seite ist öffentlich erreichbar; die Live-Werte wurden gegen die Allowlist abgeglichen |

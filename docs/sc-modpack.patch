@@ -1,5 +1,5 @@
 diff --git a/Prompt.md b/Prompt.md
-index c44526c..94734d8 100644
+index c44526c..0206b06 100644
 --- a/Prompt.md
 +++ b/Prompt.md
 @@ -47,11 +47,13 @@ SC-ModPack/
@@ -226,7 +226,7 @@ index c44526c..94734d8 100644
  
  ### Der mods-Ordner
  
-@@ -403,6 +481,73 @@ Das ist nur eine Information fuer das Verstaendnis: die Allowlist nennt Mods ueb
+@@ -403,6 +481,81 @@ Das ist nur eine Information fuer das Verstaendnis: die Allowlist nennt Mods ueb
  Namen und ihre ID, nicht ueber ihren Pfad. Wer eine Mod in einem anderen Ordner installiert,
  falsch herum - sie wird trotzdem erkannt.
  
@@ -238,11 +238,19 @@ index c44526c..94734d8 100644
 +| Mods des offiziellen Packs | Mod-Cache des Launchers | `fabric.addMods` |
 +| Mods des ModPacks (`.noriskpack`) | `<Instanz>/mods/*.jar` | `fabric.addMods` |
 +| Mods, die der Spieler selbst hinlegt | `<Instanz>/mods/*.jar` | `fabric.addMods` |
++| Mods aus dem **Mod-Installer** des Launchers | `<Instanz>/mods/*.jar` | `fabric.addMods` |
 +| der Ordner `nrc-<Version>-fabric` | `<Instanz>/mods/nrc-<Version>-fabric` | `fabric.modsFolder` |
 +
 +Der Launcher laedt die lose JARs aus `<Instanz>/mods` **ohne jede Pruefung** - sie sollen
 +sich wie eine Mod verhalten, die der Spieler selbst hinzugefuegt hat. Der Client ist damit
 +das einzige, was einen Cheat-Client in diesem Ordner aufspueren kann.
++
++**Der Mod-Installer des Launchers ist dasselbe.** Eine Mod, die der Spieler ueber den
++Mod-Installer hinzufuegt, landet im flachen `<Instanz>/mods` und wird von dort geladen. Sie
++gehoert damit dem **Spieler**, nicht dem Launcher: der Client sperrt sie, wenn sie nicht
++auf der Allowlist steht, und der Server wirft den Spieler hinaus. Gesperrt wird
++**nicht geloescht**, sondern umbenannt in `<name>.jar.disabled` - so kann der Spieler sie
++zurueckholen, und der Administrator sieht, was passiert ist.
 +
 +**Zwei Kopien derselben Mod verhindern den Start des Spiels.** Deshalb installiert der
 +Client eine Datei mit `owner: "launcher"` **nicht** selbst - der Launcher liefert sie
@@ -300,7 +308,7 @@ index c44526c..94734d8 100644
  ### Mods ohne `sha256`
  
  Ein Eintrag **ohne** `sha256` erlaubt die Mod, prueft aber nur den Namen. Das ist praktisch,
-@@ -412,8 +557,7 @@ wenn sich der Hash bei jedem Update aendert - dann aber muss `version` stimmen.
+@@ -412,8 +565,7 @@ wenn sich der Hash bei jedem Update aendert - dann aber muss `version` stimmen.
  
  Die Allowlist des Produktionspacks (`norisk-prod` aus
  <https://github.com/NoRiskClient/nrc-configs>) besteht fuer **Minecraft 26.3 mit Fabric**
@@ -310,7 +318,7 @@ index c44526c..94734d8 100644
  
  | Mod-ID | Anzeigename | Quelle | Build im Pack |
  | --- | --- | --- | --- |
-@@ -440,15 +584,18 @@ aus genau diesen 23 Mods (dazu kommen die Mod selbst und zwei Nightly-Mods). Das
+@@ -440,15 +592,18 @@ aus genau diesen 23 Mods (dazu kommen die Mod selbst und zwei Nightly-Mods). Das
  | `modmenu` | Mod Menu | modrinth | `kyy7dbrZ` |
  | `3dskinlayers` | 3D Skin Layers | modrinth | `gjM2TO0L` |
  | `shulkerboxtooltip` | Shulker Box Tooltip | modrinth | `Cj9VEeGt` |
@@ -333,7 +341,7 @@ index c44526c..94734d8 100644
  
  Die Mods `nrc-mini` und `nrc-standalone` gehoeren zu den Packs `noriskclient-mini`
  beziehungsweise `noriskclient-standalone`, die jeweils nur diese eine Mod installieren.
-@@ -459,10 +606,22 @@ Die IDs und Anzeigenamen sind die aus dem offiziellen Pack. Die Spalte `Build` i
+@@ -459,10 +614,22 @@ Die IDs und Anzeigenamen sind die aus dem offiziellen Pack. Die Spalte `Build` i
  Version, die der offizielle Launcher fuer diese Minecraft-Version benutzt. Bei den Mods von
  Modrinth ist das die Modrinth-Version-ID.
  
@@ -357,7 +365,7 @@ index c44526c..94734d8 100644
  und die Mod loeschen. In der Allowlist gehoert darum entweder **keine** Version hinein
  (dann prueft der Client nichts) oder die Version, die wirklich aus dem JAR gelesen wurde.
  
-@@ -511,6 +670,55 @@ Der Vergleich ist case-insensitiv.
+@@ -511,6 +678,55 @@ Der Vergleich ist case-insensitiv.
  
  ---
  
@@ -413,7 +421,7 @@ index c44526c..94734d8 100644
  ## 6. `disabled-norisk-functions.json` - NoRisk-Module deaktivieren
  
  Der NoRisk Client (<https://norisk.gg>) ist ein **Utility-Client** mit Kosmetik, Emotes,
-@@ -628,7 +836,7 @@ Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
+@@ -628,7 +844,7 @@ Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
  |---|---|
  | `url` | Die Datei wird von dieser Adresse geladen. Sie hat Vorrang vor `file`. |
  | `file` | Die Datei liegt in diesem Repo, unter `secure-client/`. Relativer Pfad. |
@@ -422,7 +430,7 @@ index c44526c..94734d8 100644
  
  Der Zielordner ergibt sich aus der Liste, in der der Eintrag steht:
  `mods` -> `mods/`, `resourcePacks` -> `resourcepacks/`, `shaders` -> `shaderpacks/`.
-@@ -722,6 +930,41 @@ Der Server hat **keine Config-Datei**. Er liest dieselben Dateien wie der Client
+@@ -722,6 +938,41 @@ Der Server hat **keine Config-Datei**. Er liest dieselben Dateien wie der Client
    * `/sc info [Spieler]` - zeigt Server- und Secure-Client-Informationen.
  * Es gibt **keine** weiteren Befehle, insbesondere keinen Konfigurationsbefehl.
  
@@ -465,7 +473,7 @@ index c44526c..94734d8 100644
  
  ## 11. Base-URL / Ablageort
 diff --git a/README.md b/README.md
-index 4e9eed5..84f65a1 100644
+index 4e9eed5..40327f7 100644
 --- a/README.md
 +++ b/README.md
 @@ -16,6 +16,7 @@ secure-client/
@@ -504,7 +512,7 @@ index 4e9eed5..84f65a1 100644
  }
  ```
  
-@@ -162,23 +165,41 @@ Ueberschreiben laesst sich die Basis-URL auf Client-Seite:
+@@ -162,23 +165,45 @@ Ueberschreiben laesst sich die Basis-URL auf Client-Seite:
  
  ## Wichtige Regeln
  
@@ -513,6 +521,10 @@ index 4e9eed5..84f65a1 100644
 +  `<name>.jar.disabled` umbenannt und damit beim naechsten Start nicht mehr geladen. Sie
 +  bleibt auf der Festplatte und laesst sich aus dem Admin-Menue des Clients zurueckholen.
    Ausgenommen sind nur `secureclientadditions`, `fabric-api` und `fabricloader`.
++* **Der Mod-Installer des offiziellen Launchers ist eingeschlossen.** Eine Mod, die der
++  Spieler ueber den Mod-Installer hinzufuegt, landet im flachen `<Instanz>/mods` und wird
++  von dort geladen. Sie gehoert damit dem **Spieler**: steht sie nicht in der Allowlist,
++  wird sie gesperrt und der Spieler wird vom Server hinausgeworfen.
 +* **Jeder Eintrag nennt seinen Besitzer** (`owner`), und der Besitzer entscheidet, was
 +  passiert:
 +  * `modpack` (Vorgabe) - das ModPack besitzt die Datei: der Client laedt, aktualisiert
@@ -552,15 +564,31 @@ index 4e9eed5..84f65a1 100644
  * `Sample_Craft` ist der fest eingetragene Administrator und darf aus
    `allowed-usernames.json` nicht entfernt werden.
  * Der NoRisk Client ist ein Utility-Client, kein Hack-Client. In
-@@ -195,6 +216,7 @@ Die Skripte unter `scripts/` sind **Werkzeug, kein Inhalt**. Sie stammen aus dem
+@@ -195,12 +220,23 @@ Die Skripte unter `scripts/` sind **Werkzeug, kein Inhalt**. Sie stammen aus dem
  |---|---|
  | `scripts/check_prompt.py` | prueft, dass `Prompt.md` und die Dateien unter `secure-client/` zusammenpassen |
  | `scripts/generate_allowlist.py` | erzeugt `allowlist.json` (und bei einer Instanz `files/`) |
 +| `scripts/test_generate_allowlist.py` | Regressionstests des Generators (Besitzer, Pins, Leerlisten) |
++| `scripts/check_launcher.py` | vergleicht die Mods des offiziellen NoRisk-Launchers mit der Allowlist |
++| `scripts/test_check_launcher.py` | Regressionstests des Launcher-Pruefers (Mod-Cache, Mod-Installer, Sperren) |
  | `scripts/update_modpack.py` | alles in einem Schritt: Allowlist erzeugen, pruefen, committen |
  
  ```bash
-@@ -211,8 +233,9 @@ python3 scripts/update_modpack.py /pfad/zu/deiner/Instanz .
+ python3 scripts/check_prompt.py secure-client --strict   # muss mit "Fehler: 0" enden
+ ```
+ 
++Den Launcher gegen die Allowlist pruefen - das Skript liest die Listendatei des offiziellen
++Launchers (`nrc_fabric_mods_*.txt`), teilt jede Datei so zu wie der Client und meldet
++jede Mod, die laeuft, aber nicht in der Allowlist steht:
++
++```bash
++python3 scripts/check_launcher.py "<Instanz>" --allowlist secure-client/allowlist.json
++```
++
+ `--strict` prueft zusaetzlich die Dateien ausserhalb von `secure-client/` (Skripte, `Prompt.md`).
+ Fehlende Hashes meldet der Checker als `WARN`, nicht als Fehler.
+ 
+@@ -211,8 +247,9 @@ python3 scripts/update_modpack.py /pfad/zu/deiner/Instanz .
  python3 scripts/update_modpack.py /pfad/zu/deiner/Instanz . --dry-run   # nur zeigen
  ```
  
@@ -572,6 +600,574 @@ index 4e9eed5..84f65a1 100644
  
  ## Verweise
  
+diff --git a/scripts/check_launcher.py b/scripts/check_launcher.py
+new file mode 100644
+index 0000000..53b5382
+--- /dev/null
++++ b/scripts/check_launcher.py
+@@ -0,0 +1,562 @@
++#!/usr/bin/env python3
++"""Prueft den offiziellen NoRisk-Launcher gegen die Allowlist.
++
++Der offizielle Launcher haelt die Mods des offiziellen Packs in seinem eigenen
++Mod-Cache und gibt sie dem Loader mit ``fabric.addMods`` mit. Die Liste der
++geladenen Mods steht in einer **Listendatei** mit einem Pfad je Zeile — der
++Launcher nennt sie ``nrc_fabric_mods_<Build>.txt``.
++
++Dieses Skript vergleicht diese Datei mit der Allowlist des ModPack-Repos. Es
++beantwortet die Frage, die sich bei jedem neuen ModPack stellt:
++
++* **Welche Mods laufen bei diesem Spieler ueberhaupt?**
++* **Welche davon gehoeren dem Spieler** (und damit dem ModPack) und welche dem
++  Launcher?
++* **Welche davon stehen in der Allowlist** — und welche nicht?
++
++Das ist wichtig, weil der Client und der Server **nur die Mods des Spielers**
++pruefen. Eine Mod des Launchers wird nie gesperrt und nie gemeldet. Eine Mod des
++Spielers wird gesperrt, wenn sie nicht auf der Allowlist steht — und der Spieler
++wird vom Server hinausgeworfen. Genau deshalb muss die Allowlist **jede** Mod
++enthalten, die im Mods-Ordner der Instanz liegt.
++
++Aufruf:
++
++    python3 scripts/check_launcher.py <INSTANZ> [OPTIONEN]
++
++Optionen:
++
++    --meta DATEI        die Listendatei des Launchers (sonst wird sie gesucht)
++    --allowlist DATEI   die Allowlist (Standard: secure-client/allowlist.json)
++    --json              das Ergebnis als JSON ausgeben
++
++Beispiel:
++
++    python3 scripts/check_launcher.py ~/.local/share/PrismLauncher/instances/noriskclient/new
++"""
++
++from __future__ import annotations
++
++import argparse
++import json
++import os
++import sys
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++
++from generate_allowlist import read_mod_metadata, sha256_of  # noqa: E402
++
++# Die Woerter, nach denen die Listendatei des Launchers benannt ist.
++META_MUSTER = "nrc_fabric_mods_*.txt"
++
++# Die Ordner, in denen der offizielle Launcher seine Daten ablegt. Sie werden
++# nach der Listendatei durchsucht, wenn sie nicht gefunden wurde.
++LAUNCHER_DATEN = [
++    Path("~/.local/share/noriskclient"),
++    Path("~/.cache/noriskclient"),
++    Path("~/.config/noriskclient"),
++    Path("~/.local/share/PrismLauncher"),
++    Path("~/.local/share/ATLauncher"),
++]
++
++# Der Launcher darf seinen Datenordner selbst waehlen. Deshalb werden die
++# ueblichen Sammelordner eine Ebene tief nach einem Ordner "noriskclient*"
++# durchsucht.
++SAMMELORDNER = [
++    Path("~/.local/share"),
++    Path("~/.cache"),
++    Path("~/.config"),
++]
++
++
++def launcher_ordner() -> list[Path]:
++    """Alle Ordner, in denen der Launcher seine Daten haben koennte."""
++    ordner: list[Path] = []
++
++    for pfad in LAUNCHER_DATEN:
++        ordner.append(pfad.expanduser())
++
++    for sammel in SAMMELORDNER:
++        sammel = sammel.expanduser()
++
++        if not sammel.is_dir():
++            continue
++
++        try:
++            for eintrag in sammel.iterdir():
++                if eintrag.is_dir() and eintrag.name.lower().startswith("norisk"):
++                    ordner.append(eintrag)
++        except OSError:
++            continue
++
++    # Auf Windows liegt der Datenordner unter %APPDATA%.
++    appdata = os.environ.get("APPDATA")
++
++    if appdata:
++        ordner.append(Path(appdata) / "noriskclient")
++
++    return ordner
++
++
++def finde_meta_datei(instanz: Path, angegeben: Path | None) -> Path | None:
++    """Findet die Listendatei, mit der der Launcher dem Loader seine Mods gibt."""
++    if angegeben is not None:
++        return angegeben if angegeben.is_file() else None
++
++    kandidaten: list[Path] = []
++
++    for wurzel in [instanz.expanduser(), *launcher_ordner()]:
++        if wurzel.is_dir():
++            kandidaten.extend(sorted(wurzel.rglob(META_MUSTER)))
++
++    # Die neueste Datei gewinnt: sie gehoert zum letzten Start.
++    kandidaten = [pfad for pfad in kandidaten if pfad.is_file()]
++
++    if not kandidaten:
++        return None
++
++    return max(kandidaten, key=lambda pfad: pfad.stat().st_mtime)
++
++
++def lies_meta_datei(pfad: Path) -> list[Path]:
++    """Liest die Pfade aus der Listendatei des Launchers."""
++    dateien: list[Path] = []
++
++    try:
++        zeilen = pfad.read_text(encoding="utf-8", errors="replace").splitlines()
++    except OSError:
++        return dateien
++
++    for zeile in zeilen:
++        name = zeile.strip()
++
++        if not name or name.startswith("#"):
++            continue
++
++        dateien.append(Path(name).expanduser())
++
++    return dateien
++
++
++def lies_allowlist(pfad: Path) -> list[dict]:
++    """Liest die Mod-Eintraege der Allowlist."""
++    try:
++        daten = json.loads(pfad.read_text(encoding="utf-8"))
++    except (OSError, ValueError) as error:
++        raise SystemExit(f"Die Allowlist {pfad} kann nicht gelesen werden: {error}") from error
++
++    return list(daten.get("mods") or [])
++
++
++def finde_eintrag(allowlist: list[dict], mod_id: str, name: str) -> dict | None:
++    """Findet den Eintrag einer Mod in der Allowlist."""
++    for eintrag in allowlist:
++        if eintrag.get("id") == mod_id:
++            return eintrag
++
++        if name and eintrag.get("name") == name:
++            return eintrag
++
++    return None
++
++
++def besitzer(pfad: Path, instanz: Path, dateien_des_launchers: list[Path],
++             loader_ordner: Path | None = None) -> str:
++    """Wer besitzt die Datei - nach denselben Regeln wie der Client.
++
++    * Der Launcher selbst (sein Mod-Cache) besitzt die Dateien, die er dem Loader
++      gibt und die **ausserhalb** des Spielverzeichnisses liegen.
++    * Ein eigener Ordner des Loaders **unterhalb** des Mods-Ordners gehoert dem
++      Launcher - das macht der offizielle Launcher mit ``mods/nrc-<Version>-fabric``.
++    * Alles im Spielverzeichnis — auch der Mods-Ordner — gehoert dem Spieler.
++    * Alles andere gehoert der Installation (Java, Bibliotheken, Agenten).
++    """
++    aufgeloest = pfad.expanduser()
++
++    try:
++        aufgeloest = aufgeloest.resolve()
++    except OSError:
++        pass
++
++    try:
++        spielverzeichnis = instanz.expanduser().resolve()
++    except OSError:
++        spielverzeichnis = instanz.expanduser()
++
++    for datei in dateien_des_launchers:
++        try:
++            if datei.expanduser().resolve() == aufgeloest:
++                # Eine Datei des Launchers ausserhalb des Spielverzeichnisses.
++                if not aufgeloest.is_relative_to(spielverzeichnis):
++                    return "launcher"
++        except OSError:
++            continue
++
++    mods_ordner = spielverzeichnis / "mods"
++
++    if loader_ordner is not None:
++        try:
++            eigener_ordner = loader_ordner.expanduser().resolve()
++        except OSError:
++            eigener_ordner = loader_ordner.expanduser()
++
++        # Nur wenn der Ordner des Loaders ein Unterordner des Mods-Ordners ist,
++        # gehoert er dem Launcher - sonst sind seine Dateien Dateien des
++        # Spielers. Genau so entscheidet der Client.
++        if eigener_ordner != mods_ordner and eigener_ordner.is_relative_to(mods_ordner):
++            if aufgeloest.is_relative_to(eigener_ordner):
++                return "launcher"
++
++    if aufgeloest.is_relative_to(spielverzeichnis):
++        return "player"
++
++    return "installation"
++
++
++def quelle(pfad: Path, instanz: Path, dateien_des_launchers: list[Path],
++           loader_ordner: Path | None = None) -> str:
++    """Woher die Datei kommt - fuer die Ausgabe.
++
++    * ``Mod-Installer`` - der flache Mods-Ordner der Instanz. Hier landet alles,
++      was der Spieler hinzufuegt. Diese Dateien werden gesperrt, wenn sie nicht
++      auf der Allowlist stehen.
++    * ``verwalteter Ordner`` - der eigene Ordner des Loaders unterhalb des
++      Mods-Ordners.
++    * ``Mod-Cache`` - der Cache des Launchers, ausserhalb der Instanz.
++    """
++    aufgeloest = pfad.expanduser()
++
++    try:
++        aufgeloest = aufgeloest.resolve()
++    except OSError:
++        pass
++
++    try:
++        spielverzeichnis = instanz.expanduser().resolve()
++    except OSError:
++        spielverzeichnis = instanz.expanduser()
++
++    mods_ordner = spielverzeichnis / "mods"
++
++    if loader_ordner is not None:
++        try:
++            eigener_ordner = loader_ordner.expanduser().resolve()
++        except OSError:
++            eigener_ordner = loader_ordner.expanduser()
++
++        if eigener_ordner != mods_ordner and eigener_ordner.is_relative_to(mods_ordner):
++            if aufgeloest.is_relative_to(eigener_ordner):
++                return "verwalteter Ordner"
++
++    if aufgeloest.parent == mods_ordner:
++        return "Mod-Installer"
++
++    if aufgeloest.is_relative_to(spielverzeichnis):
++        return "Spielverzeichnis"
++
++    return "Mod-Cache"
++
++
++def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
++           loader_ordner: Path | None = None) -> dict:
++    """Prueft die Mods des Launchers gegen die Allowlist."""
++    allowlist = lies_allowlist(allowlist_pfad)
++
++    dateien: list[Path] = []
++
++    if meta is not None:
++        dateien = lies_meta_datei(meta)
++
++    # Die Dateien, die der Launcher dem Loader gibt, und die im Ordner der
++    # Instanz liegen, sind die Mods des Spielers. Sie sind es, die der Client
++    # sperrt und der Server prueft.
++    mods_ordner = instanz.expanduser() / "mods"
++
++    if mods_ordner.is_dir():
++        # Der flache Ordner: hier landet alles, was der Spieler (und der
++        # Mod-Installer des Launchers) hinzufuegt. Der Client sperrt diese
++        # Dateien, wenn sie nicht auf der Allowlist stehen.
++        dateien.extend(sorted(mods_ordner.glob("*.jar")))
++
++        # Der verwaltete Ordner des Launchers (`mods/nrc-<Version>-fabric`):
++        # der Loader liest dort, der Launcher raeumt ihn auf.
++        for verwaltet in sorted(mods_ordner.glob("nrc-*-fabric*")):
++            if verwaltet.is_dir():
++                dateien.extend(sorted(verwaltet.rglob("*.jar")))
++
++    # Eine Datei kann zweimal vorkommen: in der Listendatei des Launchers und
++    # im Mods-Ordner der Instanz. Sie wird nur einmal geprueft.
++    eindeutig: list[Path] = []
++    gesehen: set[str] = set()
++
++    for pfad in dateien:
++        try:
++            schluessel = str(pfad.expanduser().resolve())
++        except OSError:
++            schluessel = str(pfad)
++
++        if schluessel in gesehen:
++            continue
++
++        gesehen.add(schluessel)
++        eindeutig.append(pfad)
++
++    dateien = eindeutig
++
++    launcher_dateien = [pfad for pfad in dateien
++                        if besitzer(pfad, instanz, dateien, loader_ordner) == "launcher"]
++
++    eintraege: list[dict] = []
++    befunde: list[dict] = []
++
++    for pfad in dateien:
++        if not pfad.is_file():
++            # Der Client sperrt eine Mod, die nicht auf der Allowlist steht, indem
++            # er sie umbenennt: `<name>.jar.disabled`. Ist eine solche Datei da,
++            # hat der Client die Mod bereits neutralisiert - sie wird beim
++            # naechsten Start nicht mehr geladen.
++            gesperrt = pfad.with_name(pfad.name + ".disabled")
++
++            if gesperrt.is_file():
++                befunde.append({
++                    "art": "gesperrt",
++                    "datei": str(pfad),
++                    "text": f"Diese Mod wurde vom Client gesperrt (umbenannt in "
++                            f"`{gesperrt.name}`). Sie wird beim naechsten Start nicht "
++                            f"mehr geladen. Das ist das gewuenschte Verhalten fuer eine "
++                            f"Mod, die nicht auf der Allowlist steht.",
++                })
++                eintraege.append({
++                    "datei": str(pfad),
++                    "id": pfad.stem,
++                    "name": pfad.stem,
++                    "version": "",
++                    "sha256": "",
++                    "besitzer": besitzer(pfad, instanz, dateien, loader_ordner),
++                    "quelle": quelle(pfad, instanz, dateien, loader_ordner),
++                    "erlaubt": False,
++                    "geprueft": False,
++                    "gesperrt": True,
++                })
++                continue
++
++            befunde.append({
++                "art": "fehlt",
++                "datei": str(pfad),
++                "text": "Die Datei gibt es nicht mehr - der Launcher hat sie vielleicht "
++                        "ersetzt. Der Pfad kommt aber noch in seiner Liste vor.",
++            })
++            continue
++
++        if pfad.suffix != ".jar":
++            continue
++
++        metadata = read_mod_metadata(pfad)
++
++        if metadata is None:
++            eintraege.append({
++                "datei": str(pfad),
++                "id": pfad.stem,
++                "name": pfad.stem,
++                "version": "",
++                "sha256": sha256_of(pfad),
++                "besitzer": besitzer(pfad, instanz, dateien, loader_ordner),
++                "quelle": quelle(pfad, instanz, dateien, loader_ordner),
++                "erlaubt": False,
++                "geprueft": False,
++            })
++            continue
++
++        mod_id = str(metadata.get("id") or pfad.stem)
++        name = str(metadata.get("name") or mod_id)
++        version = str(metadata.get("version") or "")
++        hash_ = sha256_of(pfad)
++        wer = besitzer(pfad, instanz, dateien, loader_ordner)
++
++        eintrag = finde_eintrag(allowlist, mod_id, name)
++        erlaubt = eintrag is not None
++        geprueft = False
++
++        if eintrag is not None:
++            erwartet = eintrag.get("sha256")
++            erwartete_version = eintrag.get("version") or ""
++
++            if erwartet and erwartet != hash_:
++                befunde.append({
++                    "art": "hash",
++                    "datei": str(pfad),
++                    "mod": mod_id,
++                    "text": f"Der SHA-256 der Datei passt nicht zum Eintrag der Allowlist. "
++                            f"Erwartet {erwartet}, da {hash_}. Die Allowlist und die "
++                            f"`.noriskpack` muessen aus derselben JAR stammen.",
++                })
++            elif erwartet:
++                geprueft = True
++
++            if erwartete_version and version and erwartete_version != version:
++                befunde.append({
++                    "art": "version",
++                    "datei": str(pfad),
++                    "mod": mod_id,
++                    "text": f"Die Version der Datei ({version}) weicht von der Version "
++                            f"der Allowlist ({erwartete_version}) ab.",
++                })
++            elif erwartete_version:
++                geprueft = True
++
++        if wer == "player" and not erlaubt:
++            befunde.append({
++                "art": "fehlt_in_allowlist",
++                "datei": str(pfad),
++                "mod": mod_id,
++                "text": "Diese Mod gehoert dem Spieler (liegt im Spielverzeichnis) "
++                        "steht aber nicht in der Allowlist. Der Client wuerde sie "
++                        "sperren und der Server wuerde den Spieler hinauswerfen.",
++            })
++        elif wer == "launcher" and not erlaubt:
++            befunde.append({
++                "art": "launcher",
++                "datei": str(pfad),
++                "mod": mod_id,
++                "text": "Diese Mod gehoert dem Launcher. Sie wird nie gesperrt - "
++                        "wenn sie aber auch im Spielverzeichnis liegt, muss sie in "
++                        "die Allowlist.",
++            })
++
++        eintraege.append({
++            "datei": str(pfad),
++            "id": mod_id,
++            "name": name,
++            "version": version,
++            "sha256": hash_,
++            "besitzer": wer,
++            "quelle": quelle(pfad, instanz, dateien, loader_ordner),
++            "erlaubt": erlaubt,
++            "geprueft": geprueft,
++        })
++
++    # Was in der Allowlist steht, aber nicht laeuft, ist kein Fehler: der
++    # offizielle Launcher installiert je nach Pack nicht alle Mods (die beiden
++    # Nightly-Packs sind eigene Packete mit je einer Mod).
++    laufend = {eintrag["id"] for eintrag in eintraege}
++    fehlend = [eintrag.get("id") for eintrag in allowlist
++               if eintrag.get("id") not in laufend]
++
++    return {
++        "instanz": str(instanz),
++        "meta": str(meta) if meta else None,
++        "allowlist": str(allowlist_pfad),
++        "mods": eintraege,
++        "befunde": befunde,
++        "in_der_allowlist_nicht_gefunden": fehlend,
++        "anzahl_mods_des_launchers": len(launcher_dateien),
++    }
++
++
++# Die Befunde, die ein Fehler sind. Ein Hinweis ("launcher") ist keiner: eine
++# Mod des Launchers wird nie gesperrt.
++FEHLER_ARTEN = ("fehlt_in_allowlist", "hash", "version", "fehlt")
++
++
++def fehler_vorhanden(ergebnis: dict) -> bool:
++    """Ob der Befund einen Fehler enthaelt."""
++    return any(befund["art"] in FEHLER_ARTEN for befund in ergebnis["befunde"])
++
++
++def drucke(ergebnis: dict) -> None:
++    """Druckt das Ergebnis in einer lesbaren Form."""
++    print(f"Instanz:      {ergebnis['instanz']}")
++    print(f"Allowlist:    {ergebnis['allowlist']}")
++    print(f"Listendatei:  {ergebnis['meta'] or 'nicht gefunden'}")
++    print()
++
++    if not ergebnis["mods"]:
++        print("Es wurden keine Mods gefunden. Der Launcher hat keine Listendatei "
++              "gefunden und der Mods-Ordner ist leer.")
++        return
++
++    print(f"{'Mod-ID':26} {'Besitzer':11} {'Quelle':19} {'Version':20} erlaubt")
++    print("-" * 108)
++
++    for eintrag in ergebnis["mods"]:
++        zustand = "ja" if eintrag["erlaubt"] else "NEIN"
++
++        if eintrag.get("gesperrt"):
++            zustand = "GESPERRT"
++
++        print(f"{eintrag['id'][:26]:26} {eintrag['besitzer']:11} "
++              f"{eintrag.get('quelle', '')[:19]:19} {eintrag['version'][:20]:20} "
++              f"{zustand}")
++
++    fehler = [befund for befund in ergebnis["befunde"]
++              if befund["art"] in FEHLER_ARTEN]
++    hinweise = [befund for befund in ergebnis["befunde"]
++                if befund["art"] in ("launcher", "gesperrt")]
++
++    if ergebnis["befunde"]:
++        print()
++        print("Befunde:")
++
++        for befund in ergebnis["befunde"]:
++            print(f"  [{befund['art']}] {befund.get('mod', '')} {befund['text']}")
++
++    if ergebnis["in_der_allowlist_nicht_gefunden"]:
++        print()
++        print("In der Allowlist, aber hier nicht gefunden (das ist normal, wenn der "
++              "Spieler eines der beiden Nightly-Packs benutzt):")
++        print("  " + ", ".join(str(wert) for wert in ergebnis["in_der_allowlist_nicht_gefunden"]))
++
++    print()
++    print(f"Fehler: {len(fehler)}   Hinweise: {len(hinweise)}")
++
++
++def main() -> int:
++    parser = argparse.ArgumentParser(description=__doc__,
++                                     formatter_class=argparse.RawDescriptionHelpFormatter)
++    parser.add_argument("instance", type=Path,
++                        help="Spielverzeichnis der Instanz (mit mods/)")
++    parser.add_argument("--meta", type=Path, default=None,
++                        help="die Listendatei des Launchers (sonst wird sie gesucht)")
++    parser.add_argument("--allowlist", type=Path, default=Path("secure-client/allowlist.json"),
++                        help="die Allowlist des ModPack-Repos")
++    parser.add_argument("--loader-mods", type=Path, default=None,
++                        help="der Ordner, aus dem der Loader seine Mods liest "
++                             "(der Wert von fabric.modsFolder)")
++    parser.add_argument("--json", action="store_true",
++                        help="das Ergebnis als JSON ausgeben")
++    args = parser.parse_args()
++
++    instanz = args.instance.expanduser()
++
++    if not instanz.is_dir():
++        raise SystemExit(f"Die Instanz {instanz} gibt es nicht.")
++
++    allowlist_pfad = args.allowlist.expanduser()
++
++    if not allowlist_pfad.is_file():
++        raise SystemExit(f"Die Allowlist {allowlist_pfad} gibt es nicht.")
++
++    meta = finde_meta_datei(instanz, args.meta)
++
++    if meta is None:
++        print("Warnung: die Listendatei des Launchers wurde nicht gefunden. Es werden "
++              "nur die Mods im Mods-Ordner der Instanz geprueft.", file=sys.stderr)
++    elif args.meta is not None and not meta.is_file():
++        raise SystemExit(f"Die Listendatei {meta} gibt es nicht.")
++
++    ergebnis = pruefe(instanz, meta, allowlist_pfad, args.loader_mods)
++
++    if args.json:
++        print(json.dumps(ergebnis, indent=2, ensure_ascii=False))
++    else:
++        drucke(ergebnis)
++
++    fehler = [befund for befund in ergebnis["befunde"]
++              if befund["art"] in FEHLER_ARTEN]
++
++    return 1 if fehler else 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
 diff --git a/scripts/check_prompt.py b/scripts/check_prompt.py
 index b948844..cfc8b23 100755
 --- a/scripts/check_prompt.py
@@ -772,10 +1368,10 @@ index b948844..cfc8b23 100755
      print()
      print("Fehler:", len(errors))
 diff --git a/scripts/generate_allowlist.py b/scripts/generate_allowlist.py
-index 55b97af..1b0360c 100755
+index 55b97af..4ed4867 100755
 --- a/scripts/generate_allowlist.py
 +++ b/scripts/generate_allowlist.py
-@@ -98,6 +98,149 @@ USER_AGENT = "SecureClientAdditions-allowlist/1.0 (+https://github.com/LeoGoettl
+@@ -98,6 +98,191 @@ USER_AGENT = "SecureClientAdditions-allowlist/1.0 (+https://github.com/LeoGoettl
  # holen und sich nicht aktualisieren.
  SELF_MOD_ID = "secureclientadditions"
  
@@ -812,6 +1408,15 @@ index 55b97af..1b0360c 100755
 +    "nrc-standalone",
 +}
 +
++# Der Besitzer, den diese Eintraege bekommen. Die beiden Nightly-Packs liefert
++# der offizielle Launcher aus seinem Mod-Cache - sie gehoeren ihm. Die Mod
++# selbst gehoert dem ModPack: der Client laedt sie und aktualisiert sie.
++SELE_OWNER = {
++    "secureclientadditions": OWNER_MODPACK,
++    "nrc-mini": OWNER_LAUNCHER,
++    "nrc-standalone": OWNER_LAUNCHER,
++}
++
 +
 +def ist_offizieller_eintrag(eintrag: dict) -> bool:
 +    """Ob der Eintrag zu einem Mod des offiziellen Packs gehoert.
@@ -828,15 +1433,28 @@ index 55b97af..1b0360c 100755
 +    Der Unterschied entscheidet, welcher Eintrag beim Zusammenfuehren ueberlebt:
 +    die Mods des offiziellen Packs bleiben, die eigenen Mods des Administrators
 +    kommen aus der Instanz.
++
++    **Ein Eintrag ohne `owner`** kommt aus einer Allowlist, die es vor dem
++    Besitzer-Feld gab. Er wird an der **Adresse** erkannt: eine Datei mit
++    Adresse, aber ohne festgenagelten Hash, liefert der offizielle Launcher.
++    Ohne diese Regel wuerde ein Lauf gegen die Instanz alle Mods des
++    offiziellen Packs verlieren - und der Spieler waere nicht mehr spielbar.
 +    """
 +
-+    if (eintrag.get("owner") or OWNER_MODPACK) != OWNER_LAUNCHER:
++    besitzer = eintrag.get("owner")
++
++    if besitzer is not None and besitzer != OWNER_LAUNCHER:
 +        return False
 +
-+    # Eine Adresse haben nur die Mods, die der offizielle Launcher liefert. Sie
-+    # sind festgenagelt oder nicht - das aendert nichts daran, dass sie von
-+    # ihm kommen und nicht aus der Instanz.
-+    return bool(eintrag.get("url"))
++    if besitzer == OWNER_LAUNCHER:
++        # Eine Adresse haben nur die Mods, die der offizielle Launcher liefert.
++        # Sie sind festgenagelt oder nicht - das aendert nichts daran, dass sie
++        # von ihm kommen und nicht aus der Instanz.
++        return bool(eintrag.get("url"))
++
++    # Kein Besitzer angegeben: die Adresse entscheidet. Eine festgenagelte Datei
++    # (mit Hash) gehoert dem ModPack - sie kommt aus der .noriskpack.
++    return bool(eintrag.get("url")) and not eintrag.get("sha256")
 +
 +
 +def merge_instanz_mods(instanz_mods: list[dict], previous: list[dict],
@@ -859,12 +1477,20 @@ index 55b97af..1b0360c 100755
 +    mit einer anderen Baustufe eine Meldung erzeugen.
 +    """
 +
-+    offiziell = [eintrag for eintrag in previous if ist_offizieller_eintrag(eintrag)]
++    offiziell = [dict(eintrag) for eintrag in previous if ist_offizieller_eintrag(eintrag)]
 +
 +    if not offiziell and pack_mods:
-+        offiziell = list(pack_mods)
++        offiziell = [dict(eintrag) for eintrag in pack_mods]
 +        print(f"  {len(offiziell)} Mods des offiziellen Packs aus dem Pack geholt",
 +              file=sys.stderr)
++
++    # Der Besitzer wird festgeschrieben: der offizielle Launcher liefert diese
++    # Mods. Steht in der bisherigen Allowlist kein Besitzer, waere der Eintrag
++    # sonst dem ModPack zugeschrieben - und der Client wuerde die Datei selbst
++    # installieren wollen. Zwei Kopien derselben Mod verhindern den Start.
++    for eintrag in offiziell:
++        if eintrag.get("owner") != OWNER_LAUNCHER:
++            eintrag["owner"] = OWNER_LAUNCHER
 +
 +    ids = {eintrag.get("id") for eintrag in offiziell}
 +    eigene = [eintrag for eintrag in instanz_mods if eintrag.get("id") not in ids]
@@ -883,14 +1509,17 @@ index 55b97af..1b0360c 100755
 +    selbst und fuer die Nightly-Packs entfernen: das offizielle Produktionspack
 +    kennt sie nicht. Die Eintraege kommen unveraendert aus der bisherigen
 +    Allowlist - insbesondere behalten sie ihre Adresse und ihren Hash.
++
++    Der **Besitzer** wird dabei festgeschrieben: die beiden Nightly-Packs
++    (`nrc-mini`, `nrc-standalone`) liefert der offizielle Launcher aus seinem
++    Mod-Cache, sie gehoeren also ihm. Die Mod selbst gehoert dem ModPack.
++    Ohne diese Angabe wuerde der Client die Dateien selbst installieren wollen -
++    und das Spiel startet mit zwei Kopien derselben Mod nicht.
 +    """
 +
 +    bekannt = {item.get("id") for item in mods}
 +    extra = [dict(item) for item in previous
 +             if item.get("id") in SELE_IDS and item.get("id") not in bekannt]
-+
-+    if not extra:
-+        return mods
 +
 +    for item in extra:
 +        print(f"  uebernommen (nicht im Pack): {item.get('id')}", file=sys.stderr)
@@ -920,12 +1549,21 @@ index 55b97af..1b0360c 100755
 +    ergebnis += [item for item in mods if item.get("id") not in gesetzt]
 +    ergebnis += [item for mid, item in offen.items() if mid not in gesetzt]
 +
++    # Der Besitzer wird festgeschrieben - auch fuer die Eintraege, die schon
++    # dastanden. Eine Allowlist ohne Besitzerangabe ist aelter als das Feld
++    # und wuerde die Nightly-Mods sonst dem ModPack zuschreiben.
++    for item in ergebnis:
++        soll = SELE_OWNER.get(item.get("id"))
++
++        if soll and item.get("owner") != soll:
++            item["owner"] = soll
++
 +    return ergebnis
 +
  
  def sha256_of(path: Path) -> str:
      digest = hashlib.sha256()
-@@ -306,7 +449,8 @@ def resolve_download(source: dict, target: dict, repositories: dict[str, str]) -
+@@ -306,7 +491,8 @@ def resolve_download(source: dict, target: dict, repositories: dict[str, str]) -
      return None
  
  
@@ -935,7 +1573,7 @@ index 55b97af..1b0360c 100755
      """Baut den Allowlist-Eintrag einer Mod aus ihrem JAR.
  
      Ist eine Adresse bekannt, steht sie im Eintrag und die JAR wird nicht im
-@@ -317,7 +461,12 @@ def entry_for(jar: Path, filename: str, fallback_id: str, url: str | None = None
+@@ -317,7 +503,12 @@ def entry_for(jar: Path, filename: str, fallback_id: str, url: str | None = None
      Der Client vergleicht sie mit der Version der installierten Mod - eine
      Build-ID aus dem offiziellen Pack (``bAZQdGpg``) steht dort nicht und wuerde
      als Verletzung gelten. Darum wird hier nichts eingesetzt, was nicht im JAR
@@ -949,7 +1587,7 @@ index 55b97af..1b0360c 100755
  
      metadata = read_mod_metadata(jar) or {}
      fabric_id = str(metadata.get("id") or "").strip()
-@@ -334,6 +483,7 @@ def entry_for(jar: Path, filename: str, fallback_id: str, url: str | None = None
+@@ -334,6 +525,7 @@ def entry_for(jar: Path, filename: str, fallback_id: str, url: str | None = None
          "version": version,
          "sha256": sha256_of(jar),
          "target": filename,
@@ -957,7 +1595,7 @@ index 55b97af..1b0360c 100755
      }
  
      # Die Version stammt aus dem fabric.mod.json des JARs. Das wird vermerkt,
-@@ -375,7 +525,12 @@ def entry_without_jar(item: dict) -> dict:
+@@ -375,7 +567,12 @@ def entry_without_jar(item: dict) -> dict:
      Der Hash fehlt damit aber auch: der Client laedt eine Datei nur, wenn die
      Allowlist ihren SHA-256 nennt. Der Eintrag ist also wirkungslos, bis die
      JAR vorliegt. Das wird deutlich gesagt - ein stiller Fehler waere hier
@@ -971,7 +1609,7 @@ index 55b97af..1b0360c 100755
  
      print(f"  Warnung: {item['id']} hat keinen SHA-256 in der Allowlist. "
            f"Der Client laedt die Datei nicht, bis die JAR vorliegt.",
-@@ -387,67 +542,10 @@ def entry_without_jar(item: dict) -> dict:
+@@ -387,67 +584,10 @@ def entry_without_jar(item: dict) -> dict:
          "version": "",
          "url": item["url"],
          "target": item["filename"],
@@ -1040,7 +1678,7 @@ index 55b97af..1b0360c 100755
  def merge_self_update(mods: list[dict], previous: list[dict]) -> list[dict]:
      """Sorgt dafuer, dass die Mod selbst ihre Release-Adresse behaelt.
  
-@@ -506,6 +604,10 @@ def merge_self_update(mods: list[dict], previous: list[dict]) -> list[dict]:
+@@ -506,6 +646,10 @@ def merge_self_update(mods: list[dict], previous: list[dict]) -> list[dict]:
      merged["version"] = release["version"]
      merged["versionFromJar"] = True
  
@@ -1051,7 +1689,7 @@ index 55b97af..1b0360c 100755
      # Der Name der Datei im Spiel folgt der Version. Ein alter Name wuerde die
      # neue Version unter dem Namen der alten speichern - dann laege sie als
      # zweite Kopie im mods-Ordner.
-@@ -596,8 +698,17 @@ def scan_mods(folder: Path) -> list[dict]:
+@@ -596,8 +740,17 @@ def scan_mods(folder: Path) -> list[dict]:
                  "name": name,
                  "version": version,
                  "sha256": sha256_of(jar),
@@ -1070,7 +1708,7 @@ index 55b97af..1b0360c 100755
                  # Die Version stammt aus dem fabric.mod.json des JARs. Das wird
                  # vermerkt, damit der Checker sieht, dass sie nicht aus dem
                  # offiziellen Pack uebernommen wurde.
-@@ -628,6 +739,9 @@ def scan_folder(folder: Path | None, kind: str) -> list[dict]:
+@@ -628,6 +781,9 @@ def scan_folder(folder: Path | None, kind: str) -> list[dict]:
                  "sha256": sha256_of(item),
                  "file": f"files/{kind}/{item.name}",
                  "target": item.name,
@@ -1080,7 +1718,7 @@ index 55b97af..1b0360c 100755
              }
          )
  
-@@ -695,7 +809,9 @@ def scan_pack(args: argparse.Namespace) -> tuple[list[dict], dict[str, Path]]:
+@@ -695,7 +851,9 @@ def scan_pack(args: argparse.Namespace) -> tuple[list[dict], dict[str, Path]]:
                  entries.append(entry_without_jar(item))
                  continue
  
@@ -1091,7 +1729,7 @@ index 55b97af..1b0360c 100755
          sources[filename] = jar
  
      return entries, sources
-@@ -708,6 +824,12 @@ def copy_files(entries: list[dict], sources: dict[str, Path], files_root: Path,
+@@ -708,6 +866,12 @@ def copy_files(entries: list[dict], sources: dict[str, Path], files_root: Path,
      target.mkdir(parents=True, exist_ok=True)
  
      for entry in entries:
@@ -1104,7 +1742,7 @@ index 55b97af..1b0360c 100755
          source = sources.get(entry.get("target", ""))
  
          if source is None:
-@@ -753,6 +875,22 @@ def main() -> int:
+@@ -753,6 +917,22 @@ def main() -> int:
      pack_sources: dict[str, Path] = {}
      shader_sources: dict[str, Path] = {}
  
@@ -1127,7 +1765,7 @@ index 55b97af..1b0360c 100755
      if args.instance:
          instance = args.instance.expanduser()
          mods_folder = instance / "mods"
-@@ -760,9 +898,9 @@ def main() -> int:
+@@ -760,9 +940,9 @@ def main() -> int:
          shaders_folder = args.shaders or (instance / "shaderpacks")
  
          print(f"Mods aus {mods_folder}:")
@@ -1139,7 +1777,7 @@ index 55b97af..1b0360c 100755
              sources[entry["target"]] = mods_folder / entry["target"]
  
          print(f"Resource Packs aus {resource_packs_folder}:")
-@@ -776,6 +914,27 @@ def main() -> int:
+@@ -776,6 +956,27 @@ def main() -> int:
  
          for entry in shaders:
              shader_sources[entry["target"]] = shaders_folder / entry["target"]
@@ -1167,7 +1805,7 @@ index 55b97af..1b0360c 100755
      else:
          print(f"Mods aus dem offiziellen Pack '{args.pack}' "
                f"({args.minecraft}/{args.loader}):")
-@@ -789,20 +948,32 @@ def main() -> int:
+@@ -789,20 +990,32 @@ def main() -> int:
          print("Keine Mods gefunden - es wird nichts geschrieben.")
          return 1
  
@@ -1211,7 +1849,7 @@ index 55b97af..1b0360c 100755
      ])
  
      blocked = list(allowlist.get("blockedKeywords") or DEFAULT_BLOCKED)
-@@ -814,8 +985,8 @@ def main() -> int:
+@@ -814,8 +1027,8 @@ def main() -> int:
              if keyword and keyword not in blocked:
                  blocked.append(keyword)
  
@@ -1222,12 +1860,391 @@ index 55b97af..1b0360c 100755
      allowlist["resourcePacks"] = resource_packs
      allowlist["shaders"] = shaders
      allowlist.setdefault("agents", [])
+diff --git a/scripts/test_check_launcher.py b/scripts/test_check_launcher.py
+new file mode 100644
+index 0000000..d0403e6
+--- /dev/null
++++ b/scripts/test_check_launcher.py
+@@ -0,0 +1,373 @@
++#!/usr/bin/env python3
++"""Regressionstests fuer scripts/check_launcher.py.
++
++Das Skript vergleicht die Mods, die der offizielle NoRisk-Launcher dem Loader
++gibt, mit der Allowlist des ModPack-Repos. Fehler darin sind teuer: eine Mod
++des Spielers, die nicht in der Allowlist steht, wird vom Client gesperrt und
++der Spieler wird vom Server hinausgeworfen — das Spiel ist dann nicht mehr
++spielbar.
++
++Diese Tests bauen einen synthetischen Launcher auf. Er bildet ab, was der
++Quellcode des offiziellen Launchers tut:
++
++* ein **Mod-Cache** ausserhalb der Instanz (die Mods des offiziellen Packs),
++* der **verwaltete Ordner** des Launchers ``mods/nrc-26.3-fabric`` — er liegt
++  *unterhalb* des Mods-Ordners der Instanz, nicht in einem ``profiles``-Ordner,
++* der **flache Mods-Ordner** der Instanz: dort landet alles, was der Spieler
++  hinzufuegt — auch alles, was der **Mod-Installer** des Launchers hinzufuegt,
++* die **Listendatei** des Launchers, in der alle Wege stehen.
++
++Aufruf:
++
++    python3 scripts/test_check_launcher.py
++"""
++
++from __future__ import annotations
++
++import hashlib
++import importlib.util
++import json
++import sys
++import tempfile
++import zipfile
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parent.parent
++CHECKER = ROOT / "scripts" / "check_launcher.py"
++
++fehler: list[str] = []
++
++
++def pruefe(bedingung: bool, meldung: str) -> None:
++    """Prueft eine Bedingung und merkt sich den Fehler."""
++    if bedingung:
++        print(f"OK    {meldung}")
++    else:
++        print(f"FEHL  {meldung}")
++        fehler.append(meldung)
++
++
++def lade_checker():
++    """Laedt das Skript als Modul - ohne es auszufuehren."""
++    spec = importlib.util.spec_from_file_location("check_launcher", CHECKER)
++
++    if spec is None or spec.loader is None:
++        raise SystemExit(f"{CHECKER} laesst sich nicht laden")
++
++    modul = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(modul)
++
++    return modul
++
++
++def schreibe_mod(pfad: Path, mod_id: str, name: str, version: str) -> None:
++    """Legt eine JAR mit fabric.mod.json an."""
++    with zipfile.ZipFile(pfad, "w") as archiv:
++        archiv.writestr(
++            "fabric.mod.json",
++            json.dumps({
++                "schemaVersion": 1,
++                "id": mod_id,
++                "name": name,
++                "version": version,
++                "environment": "*",
++            }),
++        )
++
++
++def baue_launcher(wurzel: Path) -> tuple[Path, Path, Path, Path]:
++    """Baut eine synthetische Installation mit Launcher.
++
++    Gibt Instanz, Listendatei, verwalteten Ordner und die Mod des
++    Mod-Installers zurueck.
++    """
++    instanz = wurzel / "instanz"
++    (instanz / "mods").mkdir(parents=True)
++
++    # Der verwaltete Ordner des Launchers. Er liegt unterhalb des Mods-Ordners
++    # der Instanz - so setzt der offizielle Launcher `fabric.modsFolder`.
++    verwaltet = instanz / "mods" / "nrc-26.3-fabric"
++    verwaltet.mkdir(parents=True)
++
++    # Der Mod-Cache des Launchers liegt ausserhalb der Instanz.
++    cache = wurzel / "launcher-cache"
++    cache.mkdir(parents=True)
++
++    # Die Mods des offiziellen Packs: im Cache des Launchers und im verwalteten
++    # Ordner, den der Loader liest.
++    schreibe_mod(cache / "sodium-0.6.0.jar", "sodium", "Sodium", "0.6.0")
++    schreibe_mod(cache / "nrc-client-26.4.6297484.jar", "nrc-client", "nrc-client",
++                 "26.4.6297484")
++    schreibe_mod(verwaltet / "nrc-voicechat-26.4.jar", "nrc-voicechat", "nrc-voicechat",
++                 "26.4.1")
++
++    # Die eigene Mod des Administrators liegt im flachen Mods-Ordner.
++    schreibe_mod(instanz / "mods" / "waypoints-1.2.3.jar", "waypoints", "Waypoints", "1.2.3")
++
++    # Eine Mod, die der Spieler mit dem Mod-Installer hinzugefuegt hat. Sie
++    # landet im flachen Mods-Ordner und wird von dort geladen.
++    mod_vom_installer = instanz / "mods" / "createfly-0.9.jar"
++    schreibe_mod(mod_vom_installer, "createfly", "Create Fly", "0.9")
++
++    # Die Listendatei des Launchers nennt alle Wege - so macht es der Launcher.
++    meta = wurzel / "nrc_fabric_mods_12345.txt"
++    meta.write_text("\n".join([
++        "# die Mods, die der Loader bekommen soll",
++        str(cache / "sodium-0.6.0.jar"),
++        str(cache / "nrc-client-26.4.6297484.jar"),
++        str(verwaltet / "nrc-voicechat-26.4.jar"),
++        str(instanz / "mods" / "waypoints-1.2.3.jar"),
++        str(mod_vom_installer),
++        "",
++    ]), encoding="utf-8")
++
++    return instanz, meta, verwaltet, mod_vom_installer
++
++
++def baue_allowlist(wurzel: Path, instanz: Path, mit_waypoints: bool = True,
++                   mit_mod_vom_installer: bool = True,
++                   falscher_hash: bool = False) -> Path:
++    """Baut eine Allowlist mit den Mods des offiziellen Packs."""
++    eintraege = [
++        {"id": "sodium", "name": "Sodium", "version": "", "owner": "launcher",
++         "url": "https://example.invalid/sodium.jar"},
++        {"id": "nrc-client", "name": "nrc-client", "version": "", "owner": "launcher",
++         "url": "https://example.invalid/nrc-client.jar"},
++        {"id": "nrc-voicechat", "name": "nrc-voicechat", "version": "", "owner": "launcher",
++         "url": "https://example.invalid/nrc-voicechat.jar"},
++    ]
++
++    if mit_waypoints:
++        eintraege.append({
++            "id": "waypoints",
++            "name": "Waypoints",
++            "version": "1.2.3",
++            "sha256": "a" * 64 if falscher_hash else hashlib.sha256(
++                (instanz / "mods" / "waypoints-1.2.3.jar").read_bytes()).hexdigest(),
++            "owner": "launcher",
++        })
++
++    if mit_mod_vom_installer:
++        eintraege.append({
++            "id": "createfly",
++            "name": "Create Fly",
++            "version": "0.9",
++            "sha256": hashlib.sha256(
++                (instanz / "mods" / "createfly-0.9.jar").read_bytes()).hexdigest(),
++            "owner": "launcher",
++        })
++
++    pfad = wurzel / "allowlist.json"
++    pfad.write_text(json.dumps({"mods": eintraege}, indent=2), encoding="utf-8")
++
++    return pfad
++
++
++def test_besitzer(checker, instanz: Path, meta: Path, verwaltet: Path) -> None:
++    """Die Dateien werden so geteilt, wie der Client sie teilt."""
++    dateien = checker.lies_meta_datei(meta)
++    cache = instanz.parent / "launcher-cache"
++
++    besitzer_von_cache = checker.besitzer(cache / "sodium-0.6.0.jar", instanz, dateien)
++    besitzer_von_loader = checker.besitzer(verwaltet / "nrc-voicechat-26.4.jar", instanz, dateien)
++    besitzer_von_mods = checker.besitzer(instanz / "mods" / "waypoints-1.2.3.jar",
++                                         instanz, dateien)
++
++    pruefe(besitzer_von_cache == "launcher",
++           "eine Mod aus dem Mod-Cache gehoert dem Launcher")
++    pruefe(besitzer_von_loader == "player",
++           "eine Mod im verwalteten Ordner gehoert dem Spieler, wenn der Ordner "
++           "nicht unterhalb des Mods-Ordners liegt")
++    pruefe(besitzer_von_mods == "player",
++           "eine Mod im Mods-Ordner gehoert dem Spieler")
++
++    # Mit dem verwalteten Ordner als Ordner des Loaders gehoert dessen Inhalt
++    # dem Launcher - so entscheidet der Client.
++    besitzer = checker.besitzer(verwaltet / "nrc-voicechat-26.4.jar", instanz, dateien,
++                                verwaltet)
++    pruefe(besitzer == "launcher",
++           "der verwaltete Ordner des Launchers unterhalb des Mods-Ordners gehoert "
++           "dem Launcher")
++
++    # Der Ordner des Loaders muss ein Unterordner des Mods-Ordners sein.
++    falsch = instanz / "profiles" / "default" / "mods" / "nrc-26.3-fabric"
++    falsch.mkdir(parents=True, exist_ok=True)
++    schreibe_mod(falsch / "lithium.jar", "lithium", "Lithium", "0.2.0")
++
++    besitzer = checker.besitzer(falsch / "lithium.jar", instanz, dateien, falsch)
++    pruefe(besitzer == "player",
++           "ein Ordner des Loaders ausserhalb des Mods-Ordners gehoert dem Spieler")
++
++
++def test_pruefung(checker, instanz: Path, meta: Path) -> None:
++    """Eine Mod des Spielers ohne Eintrag in der Allowlist ist ein Fehler."""
++    with tempfile.TemporaryDirectory(prefix="sc-launcher-test-") as temp:
++        wurzel = Path(temp)
++
++        # Alles passt: die eigene Mod steht mit ihrem echten Hash drin.
++        ergebnis = checker.pruefe(instanz, meta, baue_allowlist(wurzel, instanz))
++        arten = [befund["art"] for befund in ergebnis["befunde"]]
++
++        pruefe(not checker.fehler_vorhanden(ergebnis),
++               "eine Allowlist, die zu den Dateien passt, meldet keinen Fehler")
++
++        # Ein falscher Hash: die Allowlist und die Datei stammen nicht aus
++        # derselben JAR.
++        ergebnis = checker.pruefe(instanz, meta,
++                                  baue_allowlist(wurzel, instanz, falscher_hash=True))
++        arten = [befund["art"] for befund in ergebnis["befunde"]]
++
++        pruefe("hash" in arten,
++               "ein falscher SHA-256 wird gemeldet (die Allowlist nennt einen "
++               "anderen als die Datei)")
++
++        # Ohne den Eintrag fuer die eigene Mod: sie wird gesperrt.
++        ergebnis = checker.pruefe(instanz, meta,
++                                  baue_allowlist(wurzel, instanz, mit_waypoints=False))
++        arten = [befund["art"] for befund in ergebnis["befunde"]]
++
++        pruefe("fehlt_in_allowlist" in arten,
++               "eine Mod des Spielers ohne Eintrag in der Allowlist wird gemeldet")
++
++        mods = {eintrag["id"]: eintrag for eintrag in ergebnis["mods"]}
++
++        pruefe(mods.get("sodium", {}).get("besitzer") == "launcher",
++               "die Mod aus dem Mod-Cache gehoert dem Launcher")
++        pruefe(mods.get("nrc-voicechat", {}).get("besitzer") == "player",
++               "die Mod aus dem verwalteten Ordner gehoert dem Spieler")
++        pruefe(mods.get("waypoints", {}).get("erlaubt") is False,
++               "die eigene Mod ohne Eintrag ist nicht erlaubt")
++
++
++def test_mod_installer(checker, instanz: Path, meta: Path,
++                       mod_vom_installer: Path) -> None:
++    """Eine Mod des Mod-Installers wird als Mod des Spielers erkannt.
++
++    Das ist der wichtigste Fall: der Spieler fuegt ueber den Mod-Installer
++    des Launchers eine Mod hinzu. Der Launcher legt sie in den flachen
++    Mods-Ordner der Instanz und laesst sie laden. Der Client muss sie als
++    Mod des Spielers erkennen und sperren.
++    """
++    with tempfile.TemporaryDirectory(prefix="sc-launcher-test-") as temp:
++        wurzel = Path(temp)
++
++        ergebnis = checker.pruefe(instanz, meta,
++                                  baue_allowlist(wurzel, instanz, mit_mod_vom_installer=False))
++        mods = {eintrag["id"]: eintrag for eintrag in ergebnis["mods"]}
++        befunde = [befund for befund in ergebnis["befunde"]
++                   if befund.get("mod") == "createfly"]
++
++        # 1. Die Mod steht in der Listendatei des Launchers - sie wird geladen.
++        in_meta = str(mod_vom_installer) in meta.read_text(encoding="utf-8")
++        pruefe(in_meta,
++               "die Mod des Mod-Installers steht in der Listendatei des Launchers "
++               "und wird also geladen")
++
++        # 2. Sie liegt im flachen Mods-Ordner - der Quelle des Mod-Installers.
++        pruefe(mods.get("createfly", {}).get("quelle") == "Mod-Installer",
++               "die Mod des Mod-Installers wird als Zugang aus dem Mod-Installer "
++               "erkannt")
++
++        # 3. Sie gehoert dem Spieler, nicht dem Launcher.
++        pruefe(mods.get("createfly", {}).get("besitzer") == "player",
++               "die Mod des Mod-Installers gehoert dem Spieler")
++
++        # 4. Sie steht nicht in der Allowlist und wird deshalb gesperrt.
++        pruefe(any(befund["art"] == "fehlt_in_allowlist" for befund in befunde),
++               "die Mod des Mod-Installers wird als fehlend in der Allowlist "
++               "gemeldet - der Client wuerde sie sperren")
++
++        pruefe(mods.get("createfly", {}).get("erlaubt") is False,
++               "die Mod des Mod-Installers ist nicht erlaubt")
++
++        # 5. Der Client sperrt die Mod, indem er sie umbenennt. Danach darf der
++        #    naechste Start sie nicht mehr laden - und der Checker darf daraus
++        #    keinen Fehler machen.
++        mod_vom_installer.rename(mod_vom_installer.with_name(
++            mod_vom_installer.name + ".disabled"))
++
++        ergebnis = checker.pruefe(instanz, meta,
++                                  baue_allowlist(wurzel, instanz, mit_mod_vom_installer=False))
++        arten = [befund["art"] for befund in ergebnis["befunde"]]
++        gesperrt = [befund for befund in ergebnis["befunde"]
++                    if befund["art"] == "gesperrt"]
++
++        pruefe("gesperrt" in arten,
++               "eine gesperrte Mod wird als gesperrt erkannt (umbenannt in "
++               "`.jar.disabled`)")
++
++        pruefe(not checker.fehler_vorhanden(ergebnis),
++               "eine gesperrte Mod ist kein Fehler - das ist das gewuenschte "
++               "Verhalten")
++
++        pruefe(len(gesperrt) == 1,
++               "es wird genau eine gesperrte Mod gemeldet")
++
++        # 6. Die gesperrte Mod wird nicht mehr geladen: sie taucht nicht mehr
++        #    unter den geladenen Mods auf.
++        geladen = {eintrag["id"] for eintrag in ergebnis["mods"]
++                   if not eintrag.get("gesperrt")}
++
++        pruefe("createfly" not in geladen,
++               "die gesperrte Mod wird nicht mehr als geladen gefuehrt")
++
++        # 7. Und sie steht auch nicht mehr im Mods-Ordner als JAR.
++        jars = sorted(pfad.name for pfad in (instanz / "mods").glob("*.jar"))
++        pruefe("createfly-0.9.jar" not in jars,
++               "im Mods-Ordner liegt keine JAR der gesperrten Mod mehr")
++
++
++def test_liste_des_launchers(checker, instanz: Path) -> None:
++    """Die Listendatei des Launchers wird gefunden."""
++    with tempfile.TemporaryDirectory(prefix="sc-launcher-test-") as temp:
++        wurzel = Path(temp)
++
++        meta = wurzel / "nrc_fabric_mods_999.txt"
++        meta.write_text(str(instanz / "mods" / "x.jar") + "\n", encoding="utf-8")
++
++        gefunden = checker.finde_meta_datei(wurzel, None)
++        pruefe(gefunden is None or gefunden.name == meta.name,
++               "ohne Angabe wird keine Datei ausserhalb der Suche genommen")
++
++        gefunden = checker.finde_meta_datei(wurzel, meta)
++        pruefe(gefunden == meta, "eine angegebene Listendatei wird benutzt")
++
++        # Kommentare und Leerzeilen gehoeren nicht zur Liste.
++        meta.write_text("# Kommentar\n\n  " + str(instanz / "mods" / "x.jar") + "  \n",
++                        encoding="utf-8")
++        dateien = checker.lies_meta_datei(meta)
++
++        pruefe(len(dateien) == 1, "Kommentare und Leerzeilen werden uebersprungen")
++        pruefe(str(dateien[0]).endswith("x.jar"), "der Pfad wird ohne Leerzeichen gelesen")
++
++
++def main() -> int:
++    checker = lade_checker()
++
++    with tempfile.TemporaryDirectory(prefix="sc-launcher-test-") as temp:
++        wurzel = Path(temp)
++        instanz, meta, verwaltet, mod_vom_installer = baue_launcher(wurzel)
++
++        print("Die Besitzverhaeltnisse:")
++        test_besitzer(checker, instanz, meta, verwaltet)
++
++        print()
++        print("Die Pruefung gegen die Allowlist:")
++        test_pruefung(checker, instanz, meta)
++
++        print()
++        print("Der Mod-Installer des Launchers:")
++        test_mod_installer(checker, instanz, meta, mod_vom_installer)
++
++        print()
++        print("Die Listendatei des Launchers:")
++        test_liste_des_launchers(checker, instanz)
++
++    print()
++    print("Fehler:", len(fehler))
++
++    return 1 if fehler else 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
 diff --git a/scripts/test_generate_allowlist.py b/scripts/test_generate_allowlist.py
 new file mode 100644
-index 0000000..9349a23
+index 0000000..6cebd66
 --- /dev/null
 +++ b/scripts/test_generate_allowlist.py
-@@ -0,0 +1,510 @@
+@@ -0,0 +1,602 @@
 +#!/usr/bin/env python3
 +"""Regressionstests fuer die Allowlist-Werkzeuge.
 +
@@ -1522,6 +2539,90 @@ index 0000000..9349a23
 +           "der aktuelle Eintrag gewinnt gegen den alten")
 +
 +
++def test_besitzer_der_nightly_mods(generator) -> None:
++    """Die Nightly-Mods gehoeren dem Launcher, nicht dem ModPack.
++
++    Sie werden vom offizielle Launcher aus seinem Mod-Cache geliefert. Steht
++    kein Besitzer in der Allowlist, wuerde der Client sie selbst installieren
++    wollen - und das Spiel startet mit zwei Kopien derselben Mod nicht.
++    """
++    vorher = [
++        {"id": "secureclientadditions", "name": "Secure Client Additions",
++         "version": "1.1.5", "sha256": "a" * 64},
++        {"id": "nrc-mini", "name": "nrc-mini", "version": "",
++         "url": "https://example.invalid/nrc-mini.jar",
++         "target": "nrc-mini.jar"},
++        {"id": "nrc-standalone", "name": "nrc-standalone", "version": "",
++         "url": "https://example.invalid/nrc-standalone.jar",
++         "target": "nrc-standalone.jar"},
++    ]
++
++    ergebnis = generator.keep_extra_mods([], vorher)
++    by_id = {eintrag["id"]: eintrag for eintrag in ergebnis}
++
++    pruefe(by_id.get("nrc-mini", {}).get("owner") == "launcher",
++           "nrc-mini gehoert dem Launcher")
++    pruefe(by_id.get("nrc-standalone", {}).get("owner") == "launcher",
++           "nrc-standalone gehoert dem Launcher")
++    pruefe(by_id.get("secureclientadditions", {}).get("owner") == "modpack",
++           "die Mod selbst gehoert dem ModPack")
++
++    # Auch dann, wenn die Eintraege schon dastanden - der Besitzer wird
++    # festgeschrieben.
++    ergebnis = generator.keep_extra_mods(
++        [{"id": "nrc-mini", "name": "nrc-mini", "version": ""}], vorher)
++    by_id = {eintrag["id"]: eintrag for eintrag in ergebnis}
++
++    pruefe(by_id.get("nrc-mini", {}).get("owner") == "launcher",
++           "der Besitzer wird auch bei einem vorhandenen Eintrag festgeschrieben")
++
++
++def test_allowlist_ohne_besitzer(generator) -> None:
++    """Eine Allowlist ohne Besitzerangabe verliert die Mods des Packs nicht.
++
++    Das SC-ModPack-Repo hatte vor dem Besitzer-Feld eine Allowlist ohne
++    ``owner``. Ohne die Regel, dass eine Adresse ohne Hash den Launcher
++    kennzeichnet, wuerde ein Lauf gegen die Instanz alle Mods des offiziellen
++    Packs verlieren - und der Spieler waere nicht mehr spielbar.
++    """
++    vorher = [
++        # Eine Mod des offiziellen Packs: Adresse, kein Hash, kein Besitzer.
++        {"id": "sodium", "name": "Sodium", "version": "",
++         "url": "https://example.invalid/sodium.jar", "target": "sodium-0.6.0.jar"},
++        # Die eigene Mod des Administrators: Hash, keine Adresse.
++        {"id": "waypoints", "name": "Waypoints", "version": "1.2.3",
++         "sha256": "b" * 64, "target": "waypoints-1.2.3.jar"},
++    ]
++
++    pruefe(generator.ist_offizieller_eintrag(vorher[0]),
++           "eine Mod mit Adresse und ohne Hash gehoert dem offiziellen Pack")
++    pruefe(not generator.ist_offizieller_eintrag(vorher[1]),
++           "eine eigene Mod des Administrators gehoert nicht zum offiziellen Pack")
++
++    ergebnis = generator.merge_instanz_mods(
++        [{"id": "waypoints", "name": "Waypoints", "version": "1.2.3",
++          "sha256": "c" * 64, "target": "waypoints-1.2.3.jar"}], vorher)
++    by_id = {eintrag["id"]: eintrag for eintrag in ergebnis}
++
++    pruefe("sodium" in by_id,
++           "die Mod des offiziellen Packs ueberlebt den Lauf auch ohne Besitzer")
++    pruefe(by_id.get("sodium", {}).get("sha256") is None,
++           "die Mod des offiziellen Packs bleibt namens-only")
++    pruefe(by_id.get("sodium", {}).get("owner") == "launcher",
++           "der Besitzer der Mod des offiziellen Packs wird festgeschrieben")
++    pruefe(by_id.get("waypoints", {}).get("sha256") == "c" * 64,
++           "die eigene Mod des Administrators traegt den Hash der Instanz")
++
++    # Die Mod selbst hat eine Adresse **und** einen Hash - sie gehoert dem
++    # ModPack und nicht zum offiziellen Pack.
++    self_mod = {"id": "secureclientadditions", "name": "Secure Client Additions",
++                "version": "1.1.6", "sha256": "a" * 64,
++                "url": "https://example.invalid/sca.jar"}
++
++    pruefe(not generator.ist_offizieller_eintrag(self_mod),
++           "die Mod selbst gehoert nicht zum offiziellen Pack")
++
++
 +def test_lauf(generator, instanz: Path, wurzel: Path) -> None:
 +    """Ein vollstaendiger Lauf erzeugt die erwartete Allowlist."""
 +    ausgabe = wurzel / "ausgabe"
@@ -1721,6 +2822,14 @@ index 0000000..9349a23
 +        print()
 +        print("Der Lauf gegen eine Instanz:")
 +        test_merge_instanz_mods(generator)
++
++        print()
++        print("Der Besitzer der Nightly-Mods:")
++        test_besitzer_der_nightly_mods(generator)
++
++        print()
++        print("Eine Allowlist ohne Besitzerangabe:")
++        test_allowlist_ohne_besitzer(generator)
 +
 +        print()
 +        print("Ein vollstaendiger Lauf:")

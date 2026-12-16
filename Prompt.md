@@ -489,11 +489,19 @@ jede Mod **einmal** in seinen eigenen Mod-Cache und laesst den Loader sie von do
 | Mods des offiziellen Packs | Mod-Cache des Launchers | `fabric.addMods` |
 | Mods des ModPacks (`.noriskpack`) | `<Instanz>/mods/*.jar` | `fabric.addMods` |
 | Mods, die der Spieler selbst hinlegt | `<Instanz>/mods/*.jar` | `fabric.addMods` |
+| Mods aus dem **Mod-Installer** des Launchers | `<Instanz>/mods/*.jar` | `fabric.addMods` |
 | der Ordner `nrc-<Version>-fabric` | `<Instanz>/mods/nrc-<Version>-fabric` | `fabric.modsFolder` |
 
 Der Launcher laedt die lose JARs aus `<Instanz>/mods` **ohne jede Pruefung** - sie sollen
 sich wie eine Mod verhalten, die der Spieler selbst hinzugefuegt hat. Der Client ist damit
 das einzige, was einen Cheat-Client in diesem Ordner aufspueren kann.
+
+**Der Mod-Installer des Launchers ist dasselbe.** Eine Mod, die der Spieler ueber den
+Mod-Installer hinzufuegt, landet im flachen `<Instanz>/mods` und wird von dort geladen. Sie
+gehoert damit dem **Spieler**, nicht dem Launcher: der Client sperrt sie, wenn sie nicht
+auf der Allowlist steht, und der Server wirft den Spieler hinaus. Gesperrt wird
+**nicht geloescht**, sondern umbenannt in `<name>.jar.disabled` - so kann der Spieler sie
+zurueckholen, und der Administrator sieht, was passiert ist.
 
 **Zwei Kopien derselben Mod verhindern den Start des Spiels.** Deshalb installiert der
 Client eine Datei mit `owner: "launcher"` **nicht** selbst - der Launcher liefert sie

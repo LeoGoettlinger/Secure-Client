@@ -292,6 +292,90 @@ def test_keep_extra_mods(generator) -> None:
            "der aktuelle Eintrag gewinnt gegen den alten")
 
 
+def test_besitzer_der_nightly_mods(generator) -> None:
+    """Die Nightly-Mods gehoeren dem Launcher, nicht dem ModPack.
+
+    Sie werden vom offizielle Launcher aus seinem Mod-Cache geliefert. Steht
+    kein Besitzer in der Allowlist, wuerde der Client sie selbst installieren
+    wollen - und das Spiel startet mit zwei Kopien derselben Mod nicht.
+    """
+    vorher = [
+        {"id": "secureclientadditions", "name": "Secure Client Additions",
+         "version": "1.1.5", "sha256": "a" * 64},
+        {"id": "nrc-mini", "name": "nrc-mini", "version": "",
+         "url": "https://example.invalid/nrc-mini.jar",
+         "target": "nrc-mini.jar"},
+        {"id": "nrc-standalone", "name": "nrc-standalone", "version": "",
+         "url": "https://example.invalid/nrc-standalone.jar",
+         "target": "nrc-standalone.jar"},
+    ]
+
+    ergebnis = generator.keep_extra_mods([], vorher)
+    by_id = {eintrag["id"]: eintrag for eintrag in ergebnis}
+
+    pruefe(by_id.get("nrc-mini", {}).get("owner") == "launcher",
+           "nrc-mini gehoert dem Launcher")
+    pruefe(by_id.get("nrc-standalone", {}).get("owner") == "launcher",
+           "nrc-standalone gehoert dem Launcher")
+    pruefe(by_id.get("secureclientadditions", {}).get("owner") == "modpack",
+           "die Mod selbst gehoert dem ModPack")
+
+    # Auch dann, wenn die Eintraege schon dastanden - der Besitzer wird
+    # festgeschrieben.
+    ergebnis = generator.keep_extra_mods(
+        [{"id": "nrc-mini", "name": "nrc-mini", "version": ""}], vorher)
+    by_id = {eintrag["id"]: eintrag for eintrag in ergebnis}
+
+    pruefe(by_id.get("nrc-mini", {}).get("owner") == "launcher",
+           "der Besitzer wird auch bei einem vorhandenen Eintrag festgeschrieben")
+
+
+def test_allowlist_ohne_besitzer(generator) -> None:
+    """Eine Allowlist ohne Besitzerangabe verliert die Mods des Packs nicht.
+
+    Das SC-ModPack-Repo hatte vor dem Besitzer-Feld eine Allowlist ohne
+    ``owner``. Ohne die Regel, dass eine Adresse ohne Hash den Launcher
+    kennzeichnet, wuerde ein Lauf gegen die Instanz alle Mods des offiziellen
+    Packs verlieren - und der Spieler waere nicht mehr spielbar.
+    """
+    vorher = [
+        # Eine Mod des offiziellen Packs: Adresse, kein Hash, kein Besitzer.
+        {"id": "sodium", "name": "Sodium", "version": "",
+         "url": "https://example.invalid/sodium.jar", "target": "sodium-0.6.0.jar"},
+        # Die eigene Mod des Administrators: Hash, keine Adresse.
+        {"id": "waypoints", "name": "Waypoints", "version": "1.2.3",
+         "sha256": "b" * 64, "target": "waypoints-1.2.3.jar"},
+    ]
+
+    pruefe(generator.ist_offizieller_eintrag(vorher[0]),
+           "eine Mod mit Adresse und ohne Hash gehoert dem offiziellen Pack")
+    pruefe(not generator.ist_offizieller_eintrag(vorher[1]),
+           "eine eigene Mod des Administrators gehoert nicht zum offiziellen Pack")
+
+    ergebnis = generator.merge_instanz_mods(
+        [{"id": "waypoints", "name": "Waypoints", "version": "1.2.3",
+          "sha256": "c" * 64, "target": "waypoints-1.2.3.jar"}], vorher)
+    by_id = {eintrag["id"]: eintrag for eintrag in ergebnis}
+
+    pruefe("sodium" in by_id,
+           "die Mod des offiziellen Packs ueberlebt den Lauf auch ohne Besitzer")
+    pruefe(by_id.get("sodium", {}).get("sha256") is None,
+           "die Mod des offiziellen Packs bleibt namens-only")
+    pruefe(by_id.get("sodium", {}).get("owner") == "launcher",
+           "der Besitzer der Mod des offiziellen Packs wird festgeschrieben")
+    pruefe(by_id.get("waypoints", {}).get("sha256") == "c" * 64,
+           "die eigene Mod des Administrators traegt den Hash der Instanz")
+
+    # Die Mod selbst hat eine Adresse **und** einen Hash - sie gehoert dem
+    # ModPack und nicht zum offiziellen Pack.
+    self_mod = {"id": "secureclientadditions", "name": "Secure Client Additions",
+                "version": "1.1.6", "sha256": "a" * 64,
+                "url": "https://example.invalid/sca.jar"}
+
+    pruefe(not generator.ist_offizieller_eintrag(self_mod),
+           "die Mod selbst gehoert nicht zum offiziellen Pack")
+
+
 def test_lauf(generator, instanz: Path, wurzel: Path) -> None:
     """Ein vollstaendiger Lauf erzeugt die erwartete Allowlist."""
     ausgabe = wurzel / "ausgabe"
@@ -491,6 +575,14 @@ def main() -> int:
         print()
         print("Der Lauf gegen eine Instanz:")
         test_merge_instanz_mods(generator)
+
+        print()
+        print("Der Besitzer der Nightly-Mods:")
+        test_besitzer_der_nightly_mods(generator)
+
+        print()
+        print("Eine Allowlist ohne Besitzerangabe:")
+        test_allowlist_ohne_besitzer(generator)
 
         print()
         print("Ein vollstaendiger Lauf:")

@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -59,6 +60,44 @@ LAUNCHER_DATEN = [
     Path("~/.local/share/ATLauncher"),
 ]
 
+# Der Launcher darf seinen Datenordner selbst waehlen. Deshalb werden die
+# ueblichen Sammelordner eine Ebene tief nach einem Ordner "noriskclient*"
+# durchsucht.
+SAMMELORDNER = [
+    Path("~/.local/share"),
+    Path("~/.cache"),
+    Path("~/.config"),
+]
+
+
+def launcher_ordner() -> list[Path]:
+    """Alle Ordner, in denen der Launcher seine Daten haben koennte."""
+    ordner: list[Path] = []
+
+    for pfad in LAUNCHER_DATEN:
+        ordner.append(pfad.expanduser())
+
+    for sammel in SAMMELORDNER:
+        sammel = sammel.expanduser()
+
+        if not sammel.is_dir():
+            continue
+
+        try:
+            for eintrag in sammel.iterdir():
+                if eintrag.is_dir() and eintrag.name.lower().startswith("norisk"):
+                    ordner.append(eintrag)
+        except OSError:
+            continue
+
+    # Auf Windows liegt der Datenordner unter %APPDATA%.
+    appdata = os.environ.get("APPDATA")
+
+    if appdata:
+        ordner.append(Path(appdata) / "noriskclient")
+
+    return ordner
+
 
 def finde_meta_datei(instanz: Path, angegeben: Path | None) -> Path | None:
     """Findet die Listendatei, mit der der Launcher dem Loader seine Mods gibt."""
@@ -67,9 +106,7 @@ def finde_meta_datei(instanz: Path, angegeben: Path | None) -> Path | None:
 
     kandidaten: list[Path] = []
 
-    for wurzel in [instanz, *LAUNCHER_DATEN]:
-        wurzel = wurzel.expanduser()
-
+    for wurzel in [instanz.expanduser(), *launcher_ordner()]:
         if wurzel.is_dir():
             kandidaten.extend(sorted(wurzel.rglob(META_MUSTER)))
 
@@ -177,6 +214,50 @@ def besitzer(pfad: Path, instanz: Path, dateien_des_launchers: list[Path],
     return "installation"
 
 
+def quelle(pfad: Path, instanz: Path, dateien_des_launchers: list[Path],
+           loader_ordner: Path | None = None) -> str:
+    """Woher die Datei kommt - fuer die Ausgabe.
+
+    * ``Mod-Installer`` - der flache Mods-Ordner der Instanz. Hier landet alles,
+      was der Spieler hinzufuegt. Diese Dateien werden gesperrt, wenn sie nicht
+      auf der Allowlist stehen.
+    * ``verwalteter Ordner`` - der eigene Ordner des Loaders unterhalb des
+      Mods-Ordners.
+    * ``Mod-Cache`` - der Cache des Launchers, ausserhalb der Instanz.
+    """
+    aufgeloest = pfad.expanduser()
+
+    try:
+        aufgeloest = aufgeloest.resolve()
+    except OSError:
+        pass
+
+    try:
+        spielverzeichnis = instanz.expanduser().resolve()
+    except OSError:
+        spielverzeichnis = instanz.expanduser()
+
+    mods_ordner = spielverzeichnis / "mods"
+
+    if loader_ordner is not None:
+        try:
+            eigener_ordner = loader_ordner.expanduser().resolve()
+        except OSError:
+            eigener_ordner = loader_ordner.expanduser()
+
+        if eigener_ordner != mods_ordner and eigener_ordner.is_relative_to(mods_ordner):
+            if aufgeloest.is_relative_to(eigener_ordner):
+                return "verwalteter Ordner"
+
+    if aufgeloest.parent == mods_ordner:
+        return "Mod-Installer"
+
+    if aufgeloest.is_relative_to(spielverzeichnis):
+        return "Spielverzeichnis"
+
+    return "Mod-Cache"
+
+
 def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
            loader_ordner: Path | None = None) -> dict:
     """Prueft die Mods des Launchers gegen die Allowlist."""
@@ -193,7 +274,16 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
     mods_ordner = instanz.expanduser() / "mods"
 
     if mods_ordner.is_dir():
+        # Der flache Ordner: hier landet alles, was der Spieler (und der
+        # Mod-Installer des Launchers) hinzufuegt. Der Client sperrt diese
+        # Dateien, wenn sie nicht auf der Allowlist stehen.
         dateien.extend(sorted(mods_ordner.glob("*.jar")))
+
+        # Der verwaltete Ordner des Launchers (`mods/nrc-<Version>-fabric`):
+        # der Loader liest dort, der Launcher raeumt ihn auf.
+        for verwaltet in sorted(mods_ordner.glob("nrc-*-fabric*")):
+            if verwaltet.is_dir():
+                dateien.extend(sorted(verwaltet.rglob("*.jar")))
 
     # Eine Datei kann zweimal vorkommen: in der Listendatei des Launchers und
     # im Mods-Ordner der Instanz. Sie wird nur einmal geprueft.
@@ -222,6 +312,35 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
 
     for pfad in dateien:
         if not pfad.is_file():
+            # Der Client sperrt eine Mod, die nicht auf der Allowlist steht, indem
+            # er sie umbenennt: `<name>.jar.disabled`. Ist eine solche Datei da,
+            # hat der Client die Mod bereits neutralisiert - sie wird beim
+            # naechsten Start nicht mehr geladen.
+            gesperrt = pfad.with_name(pfad.name + ".disabled")
+
+            if gesperrt.is_file():
+                befunde.append({
+                    "art": "gesperrt",
+                    "datei": str(pfad),
+                    "text": f"Diese Mod wurde vom Client gesperrt (umbenannt in "
+                            f"`{gesperrt.name}`). Sie wird beim naechsten Start nicht "
+                            f"mehr geladen. Das ist das gewuenschte Verhalten fuer eine "
+                            f"Mod, die nicht auf der Allowlist steht.",
+                })
+                eintraege.append({
+                    "datei": str(pfad),
+                    "id": pfad.stem,
+                    "name": pfad.stem,
+                    "version": "",
+                    "sha256": "",
+                    "besitzer": besitzer(pfad, instanz, dateien, loader_ordner),
+                    "quelle": quelle(pfad, instanz, dateien, loader_ordner),
+                    "erlaubt": False,
+                    "geprueft": False,
+                    "gesperrt": True,
+                })
+                continue
+
             befunde.append({
                 "art": "fehlt",
                 "datei": str(pfad),
@@ -243,6 +362,7 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
                 "version": "",
                 "sha256": sha256_of(pfad),
                 "besitzer": besitzer(pfad, instanz, dateien, loader_ordner),
+                "quelle": quelle(pfad, instanz, dateien, loader_ordner),
                 "erlaubt": False,
                 "geprueft": False,
             })
@@ -311,6 +431,7 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
             "version": version,
             "sha256": hash_,
             "besitzer": wer,
+            "quelle": quelle(pfad, instanz, dateien, loader_ordner),
             "erlaubt": erlaubt,
             "geprueft": geprueft,
         })
@@ -355,17 +476,23 @@ def drucke(ergebnis: dict) -> None:
               "gefunden und der Mods-Ordner ist leer.")
         return
 
-    print(f"{'Mod-ID':28} {'Besitzer':12} {'Version':22} erlaubt")
-    print("-" * 92)
+    print(f"{'Mod-ID':26} {'Besitzer':11} {'Quelle':19} {'Version':20} erlaubt")
+    print("-" * 108)
 
     for eintrag in ergebnis["mods"]:
-        print(f"{eintrag['id'][:28]:28} {eintrag['besitzer']:12} "
-              f"{eintrag['version'][:22]:22} "
-              f"{'ja' if eintrag['erlaubt'] else 'NEIN'}")
+        zustand = "ja" if eintrag["erlaubt"] else "NEIN"
+
+        if eintrag.get("gesperrt"):
+            zustand = "GESPERRT"
+
+        print(f"{eintrag['id'][:26]:26} {eintrag['besitzer']:11} "
+              f"{eintrag.get('quelle', '')[:19]:19} {eintrag['version'][:20]:20} "
+              f"{zustand}")
 
     fehler = [befund for befund in ergebnis["befunde"]
               if befund["art"] in FEHLER_ARTEN]
-    hinweise = [befund for befund in ergebnis["befunde"] if befund["art"] == "launcher"]
+    hinweise = [befund for befund in ergebnis["befunde"]
+                if befund["art"] in ("launcher", "gesperrt")]
 
     if ergebnis["befunde"]:
         print()

@@ -7,11 +7,14 @@ des Spielers, die nicht in der Allowlist steht, wird vom Client gesperrt und
 der Spieler wird vom Server hinausgeworfen — das Spiel ist dann nicht mehr
 spielbar.
 
-Diese Tests bauen einen synthetischen Launcher auf:
+Diese Tests bauen einen synthetischen Launcher auf. Er bildet ab, was der
+Quellcode des offiziellen Launchers tut:
 
 * ein **Mod-Cache** ausserhalb der Instanz (die Mods des offiziellen Packs),
-* ein **Loader-Ordner** in der Instanz (``profiles/<Profil>/mods/nrc-26.3-fabric``),
-* der **Mods-Ordner** der Instanz mit einer eigenen Mod des Administrators,
+* der **verwaltete Ordner** des Launchers ``mods/nrc-26.3-fabric`` — er liegt
+  *unterhalb* des Mods-Ordners der Instanz, nicht in einem ``profiles``-Ordner,
+* der **flache Mods-Ordner** der Instanz: dort landet alles, was der Spieler
+  hinzufuegt — auch alles, was der **Mod-Installer** des Launchers hinzufuegt,
 * die **Listendatei** des Launchers, in der alle Wege stehen.
 
 Aufruf:
@@ -72,29 +75,39 @@ def schreibe_mod(pfad: Path, mod_id: str, name: str, version: str) -> None:
         )
 
 
-def baue_launcher(wurzel: Path) -> tuple[Path, Path, Path]:
+def baue_launcher(wurzel: Path) -> tuple[Path, Path, Path, Path]:
     """Baut eine synthetische Installation mit Launcher.
 
-    Gibt die Instanz, die Listendatei und den Loader-Ordner zurueck.
+    Gibt Instanz, Listendatei, verwalteten Ordner und die Mod des
+    Mod-Installers zurueck.
     """
     instanz = wurzel / "instanz"
     (instanz / "mods").mkdir(parents=True)
-    (instanz / "profiles" / "default" / "mods" / "nrc-26.3-fabric").mkdir(parents=True)
+
+    # Der verwaltete Ordner des Launchers. Er liegt unterhalb des Mods-Ordners
+    # der Instanz - so setzt der offizielle Launcher `fabric.modsFolder`.
+    verwaltet = instanz / "mods" / "nrc-26.3-fabric"
+    verwaltet.mkdir(parents=True)
 
     # Der Mod-Cache des Launchers liegt ausserhalb der Instanz.
     cache = wurzel / "launcher-cache"
     cache.mkdir(parents=True)
 
-    # Die Mods des offiziellen Packs: im Cache des Launchers und im Ordner,
-    # den der Loader liest.
+    # Die Mods des offiziellen Packs: im Cache des Launchers und im verwalteten
+    # Ordner, den der Loader liest.
     schreibe_mod(cache / "sodium-0.6.0.jar", "sodium", "Sodium", "0.6.0")
     schreibe_mod(cache / "nrc-client-26.4.6297484.jar", "nrc-client", "nrc-client",
                  "26.4.6297484")
-    schreibe_mod(instanz / "profiles" / "default" / "mods" / "nrc-26.3-fabric"
-                 / "nrc-voicechat-26.4.jar", "nrc-voicechat", "nrc-voicechat", "26.4.1")
+    schreibe_mod(verwaltet / "nrc-voicechat-26.4.jar", "nrc-voicechat", "nrc-voicechat",
+                 "26.4.1")
 
-    # Die eigene Mod des Administrators liegt im Mods-Ordner der Instanz.
+    # Die eigene Mod des Administrators liegt im flachen Mods-Ordner.
     schreibe_mod(instanz / "mods" / "waypoints-1.2.3.jar", "waypoints", "Waypoints", "1.2.3")
+
+    # Eine Mod, die der Spieler mit dem Mod-Installer hinzugefuegt hat. Sie
+    # landet im flachen Mods-Ordner und wird von dort geladen.
+    mod_vom_installer = instanz / "mods" / "createfly-0.9.jar"
+    schreibe_mod(mod_vom_installer, "createfly", "Create Fly", "0.9")
 
     # Die Listendatei des Launchers nennt alle Wege - so macht es der Launcher.
     meta = wurzel / "nrc_fabric_mods_12345.txt"
@@ -102,16 +115,17 @@ def baue_launcher(wurzel: Path) -> tuple[Path, Path, Path]:
         "# die Mods, die der Loader bekommen soll",
         str(cache / "sodium-0.6.0.jar"),
         str(cache / "nrc-client-26.4.6297484.jar"),
-        str(instanz / "profiles" / "default" / "mods" / "nrc-26.3-fabric"
-            / "nrc-voicechat-26.4.jar"),
+        str(verwaltet / "nrc-voicechat-26.4.jar"),
         str(instanz / "mods" / "waypoints-1.2.3.jar"),
+        str(mod_vom_installer),
         "",
     ]), encoding="utf-8")
 
-    return instanz, meta, instanz / "profiles" / "default" / "mods" / "nrc-26.3-fabric"
+    return instanz, meta, verwaltet, mod_vom_installer
 
 
 def baue_allowlist(wurzel: Path, instanz: Path, mit_waypoints: bool = True,
+                   mit_mod_vom_installer: bool = True,
                    falscher_hash: bool = False) -> Path:
     """Baut eine Allowlist mit den Mods des offiziellen Packs."""
     eintraege = [
@@ -133,40 +147,56 @@ def baue_allowlist(wurzel: Path, instanz: Path, mit_waypoints: bool = True,
             "owner": "launcher",
         })
 
+    if mit_mod_vom_installer:
+        eintraege.append({
+            "id": "createfly",
+            "name": "Create Fly",
+            "version": "0.9",
+            "sha256": hashlib.sha256(
+                (instanz / "mods" / "createfly-0.9.jar").read_bytes()).hexdigest(),
+            "owner": "launcher",
+        })
+
     pfad = wurzel / "allowlist.json"
     pfad.write_text(json.dumps({"mods": eintraege}, indent=2), encoding="utf-8")
 
     return pfad
 
 
-def test_besitzer(checker, instanz: Path, meta: Path, loader: Path) -> None:
+def test_besitzer(checker, instanz: Path, meta: Path, verwaltet: Path) -> None:
     """Die Dateien werden so geteilt, wie der Client sie teilt."""
     dateien = checker.lies_meta_datei(meta)
     cache = instanz.parent / "launcher-cache"
 
     besitzer_von_cache = checker.besitzer(cache / "sodium-0.6.0.jar", instanz, dateien)
-    besitzer_von_loader = checker.besitzer(loader / "nrc-voicechat-26.4.jar", instanz, dateien)
+    besitzer_von_loader = checker.besitzer(verwaltet / "nrc-voicechat-26.4.jar", instanz, dateien)
     besitzer_von_mods = checker.besitzer(instanz / "mods" / "waypoints-1.2.3.jar",
                                          instanz, dateien)
 
     pruefe(besitzer_von_cache == "launcher",
            "eine Mod aus dem Mod-Cache gehoert dem Launcher")
     pruefe(besitzer_von_loader == "player",
-           "eine Mod im Ordner des Loaders gehoert dem Spieler, wenn der Ordner "
+           "eine Mod im verwalteten Ordner gehoert dem Spieler, wenn der Ordner "
            "nicht unterhalb des Mods-Ordners liegt")
     pruefe(besitzer_von_mods == "player",
            "eine Mod im Mods-Ordner gehoert dem Spieler")
 
-    # Mit einem eigenen Ordner des Loaders unterhalb des Mods-Ordners gehoert
-    # dessen Inhalt dem Launcher - so entscheidet der Client.
-    eigener = instanz / "mods" / "nrc-26.3-fabric"
-    eigener.mkdir(parents=True, exist_ok=True)
-    schreibe_mod(eigener / "lithium.jar", "lithium", "Lithium", "0.2.0")
-
-    besitzer = checker.besitzer(eigener / "lithium.jar", instanz, dateien, eigener)
+    # Mit dem verwalteten Ordner als Ordner des Loaders gehoert dessen Inhalt
+    # dem Launcher - so entscheidet der Client.
+    besitzer = checker.besitzer(verwaltet / "nrc-voicechat-26.4.jar", instanz, dateien,
+                                verwaltet)
     pruefe(besitzer == "launcher",
-           "ein eigener Ordner des Loaders unterhalb des Mods-Ordners gehoert "
+           "der verwaltete Ordner des Launchers unterhalb des Mods-Ordners gehoert "
            "dem Launcher")
+
+    # Der Ordner des Loaders muss ein Unterordner des Mods-Ordners sein.
+    falsch = instanz / "profiles" / "default" / "mods" / "nrc-26.3-fabric"
+    falsch.mkdir(parents=True, exist_ok=True)
+    schreibe_mod(falsch / "lithium.jar", "lithium", "Lithium", "0.2.0")
+
+    besitzer = checker.besitzer(falsch / "lithium.jar", instanz, dateien, falsch)
+    pruefe(besitzer == "player",
+           "ein Ordner des Loaders ausserhalb des Mods-Ordners gehoert dem Spieler")
 
 
 def test_pruefung(checker, instanz: Path, meta: Path) -> None:
@@ -204,9 +234,87 @@ def test_pruefung(checker, instanz: Path, meta: Path) -> None:
         pruefe(mods.get("sodium", {}).get("besitzer") == "launcher",
                "die Mod aus dem Mod-Cache gehoert dem Launcher")
         pruefe(mods.get("nrc-voicechat", {}).get("besitzer") == "player",
-               "die Mod aus dem Ordner des Loaders gehoert dem Spieler")
+               "die Mod aus dem verwalteten Ordner gehoert dem Spieler")
         pruefe(mods.get("waypoints", {}).get("erlaubt") is False,
                "die eigene Mod ohne Eintrag ist nicht erlaubt")
+
+
+def test_mod_installer(checker, instanz: Path, meta: Path,
+                       mod_vom_installer: Path) -> None:
+    """Eine Mod des Mod-Installers wird als Mod des Spielers erkannt.
+
+    Das ist der wichtigste Fall: der Spieler fuegt ueber den Mod-Installer
+    des Launchers eine Mod hinzu. Der Launcher legt sie in den flachen
+    Mods-Ordner der Instanz und laesst sie laden. Der Client muss sie als
+    Mod des Spielers erkennen und sperren.
+    """
+    with tempfile.TemporaryDirectory(prefix="sc-launcher-test-") as temp:
+        wurzel = Path(temp)
+
+        ergebnis = checker.pruefe(instanz, meta,
+                                  baue_allowlist(wurzel, instanz, mit_mod_vom_installer=False))
+        mods = {eintrag["id"]: eintrag for eintrag in ergebnis["mods"]}
+        befunde = [befund for befund in ergebnis["befunde"]
+                   if befund.get("mod") == "createfly"]
+
+        # 1. Die Mod steht in der Listendatei des Launchers - sie wird geladen.
+        in_meta = str(mod_vom_installer) in meta.read_text(encoding="utf-8")
+        pruefe(in_meta,
+               "die Mod des Mod-Installers steht in der Listendatei des Launchers "
+               "und wird also geladen")
+
+        # 2. Sie liegt im flachen Mods-Ordner - der Quelle des Mod-Installers.
+        pruefe(mods.get("createfly", {}).get("quelle") == "Mod-Installer",
+               "die Mod des Mod-Installers wird als Zugang aus dem Mod-Installer "
+               "erkannt")
+
+        # 3. Sie gehoert dem Spieler, nicht dem Launcher.
+        pruefe(mods.get("createfly", {}).get("besitzer") == "player",
+               "die Mod des Mod-Installers gehoert dem Spieler")
+
+        # 4. Sie steht nicht in der Allowlist und wird deshalb gesperrt.
+        pruefe(any(befund["art"] == "fehlt_in_allowlist" for befund in befunde),
+               "die Mod des Mod-Installers wird als fehlend in der Allowlist "
+               "gemeldet - der Client wuerde sie sperren")
+
+        pruefe(mods.get("createfly", {}).get("erlaubt") is False,
+               "die Mod des Mod-Installers ist nicht erlaubt")
+
+        # 5. Der Client sperrt die Mod, indem er sie umbenennt. Danach darf der
+        #    naechste Start sie nicht mehr laden - und der Checker darf daraus
+        #    keinen Fehler machen.
+        mod_vom_installer.rename(mod_vom_installer.with_name(
+            mod_vom_installer.name + ".disabled"))
+
+        ergebnis = checker.pruefe(instanz, meta,
+                                  baue_allowlist(wurzel, instanz, mit_mod_vom_installer=False))
+        arten = [befund["art"] for befund in ergebnis["befunde"]]
+        gesperrt = [befund for befund in ergebnis["befunde"]
+                    if befund["art"] == "gesperrt"]
+
+        pruefe("gesperrt" in arten,
+               "eine gesperrte Mod wird als gesperrt erkannt (umbenannt in "
+               "`.jar.disabled`)")
+
+        pruefe(not checker.fehler_vorhanden(ergebnis),
+               "eine gesperrte Mod ist kein Fehler - das ist das gewuenschte "
+               "Verhalten")
+
+        pruefe(len(gesperrt) == 1,
+               "es wird genau eine gesperrte Mod gemeldet")
+
+        # 6. Die gesperrte Mod wird nicht mehr geladen: sie taucht nicht mehr
+        #    unter den geladenen Mods auf.
+        geladen = {eintrag["id"] for eintrag in ergebnis["mods"]
+                   if not eintrag.get("gesperrt")}
+
+        pruefe("createfly" not in geladen,
+               "die gesperrte Mod wird nicht mehr als geladen gefuehrt")
+
+        # 7. Und sie steht auch nicht mehr im Mods-Ordner als JAR.
+        jars = sorted(pfad.name for pfad in (instanz / "mods").glob("*.jar"))
+        pruefe("createfly-0.9.jar" not in jars,
+               "im Mods-Ordner liegt keine JAR der gesperrten Mod mehr")
 
 
 def test_liste_des_launchers(checker, instanz: Path) -> None:
@@ -238,14 +346,18 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="sc-launcher-test-") as temp:
         wurzel = Path(temp)
-        instanz, meta, loader = baue_launcher(wurzel)
+        instanz, meta, verwaltet, mod_vom_installer = baue_launcher(wurzel)
 
         print("Die Besitzverhaeltnisse:")
-        test_besitzer(checker, instanz, meta, loader)
+        test_besitzer(checker, instanz, meta, verwaltet)
 
         print()
         print("Die Pruefung gegen die Allowlist:")
         test_pruefung(checker, instanz, meta)
+
+        print()
+        print("Der Mod-Installer des Launchers:")
+        test_mod_installer(checker, instanz, meta, mod_vom_installer)
 
         print()
         print("Die Listendatei des Launchers:")

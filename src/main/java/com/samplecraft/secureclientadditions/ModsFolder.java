@@ -7,8 +7,9 @@ import java.nio.file.Path;
  *
  * <p>Normally that is the {@code mods} folder of the game. A launcher can tell the loader to
  * use another folder with the system property {@code fabric.modsFolder}. The official NoRisk
- * launcher does exactly that: it keeps the mods of a profile in a folder of its own, below
- * {@code profiles/<Profil>/mods/nrc-<Version>-fabric}.</p>
+ * launcher does exactly that: it gives the loader a folder of its own below the mods folder
+ * of the game, {@code mods/nrc-<Version>-fabric} (with a short suffix for a shared
+ * profile).</p>
  *
  * <p>Everything that looks for the mods of the player has to ask here. A mod that checks the
  * wrong folder would either leave a hack client in the game or - in the case of the mod
