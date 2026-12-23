@@ -4,6 +4,56 @@ Die Aenderungen an der Mod. Der Stand des ModPack-Repos steht in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack); die vollstaendige
 Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
+## v1.1.9
+
+Dieses Release macht die Identitaet einer Datei genau, zeichnet das Admin-Menue
+selbst und behebt einen Fehler, der den Bauen abbrach.
+
+Die Mod wird weiterhin gegen **Minecraft 26.3** mit Fabric geprueft.
+
+### Behoben
+
+* **Der Bauen ist nicht mehr abgebrochen.** Der Report des Clients nennt jetzt zu
+  jeder Mod auch die **Datei**, aus der sie geladen wurde. Nur so kann der Server
+  unterscheiden, ob die Datei auf der Platte die erlaubte ist - die Allowlist
+  kann eine Datei benennen und nicht nur eine Mod. Vorher bekam der Server diese
+  Angabe nicht, was den Bauen und alle Laufzeittests abbrach.
+* **Der lokale Testlauf uebersetzt jetzt auch den Server.** Genau diese Luecke
+  hat den Fehler durchgelassen: der Testlauf hat den Server nie uebersetzt, also
+  konnte ein Fehler dort unentdeckt bleiben. Jetzt uebersetzt er den Server, die
+  Befehle und den Einstiegspunkt der Mod.
+
+### Neu
+
+* **Die Identitaet einer Datei ist genau.** Drei Faelle waren vorher falsch:
+  * `sodium-evil.jar` passte auf `sodium-WpLMZKBh.jar`, weil der Name am Ende
+    einfach abgeschnitten wurde. Jetzt gilt: `sodium.jar` und `sodium-0.6.0.jar`
+    sind gleich, `sodium-0.6.0.jar` und `sodium-WpLMZKBh.jar` aber **nicht**.
+  * Eine Datei, die sich nur so nennt, erbte den **Besitz des Launchers** und
+    damit die Ausnahme von der Pruefung. Jetzt gehoert eine getarnte Datei dem
+    Spieler.
+  * Dateien im Cache des Launchers, die nicht bekannt sind, wurden dem Spieler
+    zugerechnet, obwohl der Launcher sie gelegt hat. Jetzt zaehlt die Datei
+    `.noriskpack` als Nachweis, dass der Launcher sie gelegt hat.
+
+  Ein Eintrag der Allowlist schuetzt jetzt nur die Datei, die er wirklich
+  trifft - nicht jede Datei einer gleichnamigen Mod.
+
+* **Das Admin-Menue zeichnet sich selbst.** Der Bildschirm und die Vorschau
+  benutzen jetzt dieselben Regeln fuer die Geometrie, damit eine Schaltflaeche
+  nicht an einer Stelle gezeichnet und an einer anderen anklickbar ist. Dazu
+  gehoeren: der Inhalt bleibt im Feld, die Zeilen springen um ganze Zeilen, ein
+  Abstand von zwei Pixeln zwischen den Schaltflaechen, die Farbe beim Ueberfahren
+  und ein passender Griff der Bildlaufleiste.
+
+### Unveraendert
+
+* Der Server schreibt, benennt, sperrt oder loescht **keine** Datei. Er
+  protokolliert und straft Spieler und Sitzungen. Das Sperren auf dem Client
+  benennt die Dateien der Spieler zu `.disabled` um.
+* Das Admin-Menue bleibt geschlossen, ausser fuer die ausgenommenen Spieler, die
+  Administratoren und den Besitzer der Maschine.
+
 ## v1.1.8
 
 Dieses Release schliesst den Vergleich mit dem offiziellen NoRisk-Launcher ab,
