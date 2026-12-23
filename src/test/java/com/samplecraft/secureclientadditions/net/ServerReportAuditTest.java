@@ -78,10 +78,42 @@ class ServerReportAuditTest {
 				List.of(new ModReportPayload.ModInfo("launchermod", "Launcher Mod", "1.0.0", "ddd", "LAUNCHER")),
 				ALLOW_LIST, List.of(), true);
 
-		// Der Besitz des Launchers bleibt ohne Folgen fuer den Spieler.
-		assertEquals(ServerReportAudit.Verdict.VIOLATION, result.verdict());
+		// Der Besitz des Launchers bleibt ohne Folgen fuer den Spieler: die Datei wird
+		// aufgezeichnet, aber der Report ist kein Verstoss.
+		assertEquals(ServerReportAudit.Verdict.ACCEPTED, result.verdict());
+		assertEquals(1, result.findings().size());
 		assertFalse(result.findings().get(0).fatal());
 		assertEquals(0, audit.violationCount(PLAYER));
+	}
+
+	@Test
+	void aModOfTheInstallationIsNotAFindingAtAll() {
+		ServerReportAudit audit = new ServerReportAudit();
+
+		ServerReportAudit.Result result = audit.check(PLAYER,
+				List.of(new ModReportPayload.ModInfo("minecraft", "Minecraft", "26.3", "", "INSTALLATION"),
+						new ModReportPayload.ModInfo("fabricloader", "Fabric Loader", "0.20.1", "", "INSTALLATION")),
+				ALLOW_LIST, List.of(), true);
+
+		// Das Spiel und der Loader stehen nie in der Allowlist - sie sind keine Mod
+		// des Spielers.
+		assertTrue(result.findings().isEmpty());
+		assertEquals(ServerReportAudit.Verdict.ACCEPTED, result.verdict());
+	}
+
+	@Test
+	void theTextNamesOnlyTheFaultsOfThePlayerAndCountsTheRest() {
+		ServerReportAudit audit = new ServerReportAudit();
+
+		ServerReportAudit.Result result = audit.check(PLAYER,
+				List.of(hack(),
+						new ModReportPayload.ModInfo("launchermod", "Launcher Mod", "1.0.0", "ddd", "LAUNCHER")),
+				ALLOW_LIST, List.of(), true);
+
+		assertEquals(ServerReportAudit.Verdict.VIOLATION, result.verdict());
+		assertTrue(result.detail().contains("Hack Client"), result.detail());
+		assertFalse(result.detail().contains("Launcher Mod"), result.detail());
+		assertTrue(result.detail().contains("1 Datei des Launchers"), result.detail());
 	}
 
 	@Test

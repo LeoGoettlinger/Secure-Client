@@ -108,6 +108,12 @@ public final class ServerReportAudit {
 				continue;
 			}
 
+			if (belongsToTheInstallation(mod)) {
+				// Das Spiel selbst, der Loader und die Bibliotheken der Java-Laufzeit
+				// stehen nie in der Allowlist - sie sind keine Mod des Spielers.
+				continue;
+			}
+
 			ScConfig.AllowedEntry entry = ArtefactRules.findEntry(allowList, mod.id(), mod.name(), "");
 
 			if (entry != null) {
@@ -121,13 +127,19 @@ public final class ServerReportAudit {
 			findings.add(new Finding(mod.id(), mod.name(), "nicht auf der Allowlist", fatal));
 		}
 
+		int fatal = 0;
+
 		for (Finding finding : findings) {
 			if (finding.fatal()) {
+				fatal++;
 				state.violations++;
 			}
 		}
 
-		if (!findings.isEmpty()) {
+		if (fatal > 0) {
+			// Nur ein Verstoss des Spielers ist ein Verstoss. Eine Datei des Launchers,
+			// die nicht in der Allowlist steht, ist kein Fehler des Spielers - sie
+			// gehoert dem Launcher, der sie jederzeit austauschen darf.
 			return new Result(Verdict.VIOLATION, findings, describe(findings));
 		}
 
@@ -237,20 +249,74 @@ public final class ServerReportAudit {
 		return mods == null ? List.of() : mods;
 	}
 
+	/**
+	 * The text that says what the audit found.
+	 *
+	 * <p>Only the findings that are a fault of the player are named one by one. The
+	 * others are counted: a client with a big mod pack has hundreds of files, and a
+	 * list of all of them would fill the log of the server with a wall of text that
+	 * says nothing.</p>
+	 *
+	 * @param findings the findings of the audit
+	 * @return the text
+	 */
 	private static String describe(List<Finding> findings) {
 		StringBuilder builder = new StringBuilder();
 
+		int others = 0;
+
 		for (Finding finding : findings) {
+			if (!finding.fatal()) {
+				others++;
+				continue;
+			}
+
 			if (builder.length() > 0) {
 				builder.append("; ");
 			}
 
 			builder.append(finding.modName() == null || finding.modName().isBlank()
 					? finding.modId() : finding.modName())
-				.append(": ").append(finding.reason());
+					.append(": ").append(finding.reason());
+		}
+
+		if (others > 0) {
+			if (builder.length() > 0) {
+				builder.append("; ");
+			}
+
+			builder.append("dazu ").append(others)
+					.append(others == 1 ? " Datei" : " Dateien")
+					.append(" des Launchers, die nicht in der Allowlist stehen");
 		}
 
 		return builder.toString();
+	}
+
+	/**
+	 * Whether the mod belongs to the game, to the loader or to the java runtime.
+	 *
+	 * <p>Those are never named in the allow list of the mod pack: they are not mods of
+	 * the player. A file of the same name inside the mods folder of the player belongs
+	 * to the player and is checked like every other mod.</p>
+	 *
+	 * @param mod the mod of the report
+	 * @return whether it belongs to the installation
+	 */
+	public static boolean belongsToTheInstallation(ModReportPayload.ModInfo mod) {
+		if (mod == null) {
+			return false;
+		}
+
+		String id = mod.id();
+
+		if (id == null || id.isBlank()) {
+			return false;
+		}
+
+		id = id.toLowerCase(Locale.ROOT);
+
+		return ArtefactRules.isPartOfTheInstallation(id) && !isPlayerFile(mod);
 	}
 
 	/**

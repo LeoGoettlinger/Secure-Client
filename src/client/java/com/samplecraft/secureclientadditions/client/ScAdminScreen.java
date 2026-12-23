@@ -5,7 +5,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.samplecraft.secureclientadditions.AllowlistWriter;
 import com.samplecraft.secureclientadditions.FileBlocking;
@@ -15,14 +17,9 @@ import com.samplecraft.secureclientadditions.config.AdminSettings;
 
 import com.mojang.blaze3d.Blaze3D;
 
-import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.FocusableTextWidget;
-import net.minecraft.client.gui.components.MultiLineTextWidget;
-import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
-import net.minecraft.client.gui.layouts.LinearLayout;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -40,8 +37,14 @@ import net.minecraft.network.chat.Component;
  *
  * <p>The settings of the menu are the settings of the administrator of this client. They
  * live in their own file and do not change the settings of the mod pack.</p>
+ *
+ * <p>The menu draws itself. It does not use the layout of the game: the layout puts the
+ * row of the pages over the text, and it has no room for the hundreds of files that a
+ * client with a big mod pack has. Here the pages have their own row, the text has its
+ * own field, and the whole field can be scrolled with the mouse wheel.</p>
  */
 public class ScAdminScreen extends Screen {
+
 	/** The pages of the menu. */
 	private static final String[] TABS = { "Übersicht", "Daten", "Modpack", "Links", "Aktionen", "Tests" };
 
@@ -63,17 +66,83 @@ public class ScAdminScreen extends Screen {
 	/** The number of the page with the test tools. */
 	private static final int TAB_TESTS = 5;
 
+	/** The colour of an ordinary line. */
+	private static final int COLOR_TEXT = 0xFFE2E2E2;
+
+	/** The colour of a heading. */
+	private static final int COLOR_HEADING = 0xFF7FD4FF;
+
+	/** The colour of a good news. */
+	private static final int COLOR_OK = 0xFF7CE07C;
+
+	/** The colour of bad news. */
+	private static final int COLOR_BAD = 0xFFFF8A80;
+
+	/** The colour of a line that only gives an explanation. */
+	private static final int COLOR_DIM = 0xFF9EA0A6;
+
+	/** The colour of a line that belongs to the name of a file. */
+	private static final int COLOR_FILE = 0xFFC9A0FF;
+
+	/** The colour of the surface of the menu. */
+	private static final int COLOR_PANEL = 0xE00C0E12;
+
+	/** The colour of the frame around the text. */
+	private static final int COLOR_FRAME = 0xFF4A4F58;
+
+	/** The colour of the surface of a button. */
+	private static final int COLOR_BUTTON = 0xFF2A2E35;
+
+	/** The colour of the surface of a button under the mouse. */
+	private static final int COLOR_BUTTON_HOVER = 0xFF454C57;
+
+	/** The colour of the surface of the button of the page that is shown. */
+	private static final int COLOR_TAB_ACTIVE = 0xFF33526E;
+
+	/** The colour of the text on a button. */
+	private static final int COLOR_BUTTON_TEXT = 0xFFF0F0F0;
+
+	/** The distance of the menu to the border of the window. */
+	private static final int MARGIN = 8;
+
+	/** The height of the row with the pages. */
+	private static final int TAB_HEIGHT = 22;
+
+	/** The height of a line of text. */
+	private static final int LINE_HEIGHT = 12;
+
+	/** The height of a button in the text. */
+	private static final int BUTTON_HEIGHT = 18;
+
 	/** How many lines of the draft of the allow list are shown at once. */
 	private static final int DRAFT_LINES = 14;
+
+	/**
+	 * One line of the menu.
+	 *
+	 * @param text the text of the line
+	 * @param color the colour of the text
+	 * @param indent how far the line is indented
+	 * @param action what the line does when it is clicked, {@code null} for a plain text
+	 */
+	private record Row(String text, int color, int indent, Runnable action) {
+
+		/** Whether the line is a button. */
+		boolean isButton() {
+			return this.action != null;
+		}
+	}
 
 	private int tab;
 	private String selectedPlayer;
 	private List<String> players = List.of();
 	private String serverMessage = "";
 	private ScAdminData data;
-	private HeaderAndFooterLayout layout;
 
-	/** The lines of the draft of the allow list. */
+	/** The lines of the page that is shown. */
+	private List<Row> rows = List.of();
+
+	/** The text of the draft of the allow list. */
 	private List<String> draft = List.of();
 
 	/** The first line of the draft that is shown. */
@@ -81,6 +150,21 @@ public class ScAdminScreen extends Screen {
 
 	/** The text of the draft that was copied into the clipboard. */
 	private String copied = "";
+
+	/** How far the text is scrolled down. */
+	private int scroll;
+
+	/** The upper edge of the text. */
+	private int contentTop;
+
+	/** The lower edge of the text. */
+	private int contentBottom;
+
+	/** The left edge of the text. */
+	private int contentLeft;
+
+	/** The width of the text. */
+	private int contentWidth;
 
 	public ScAdminScreen() {
 		super(Component.literal("Secure Client - Administration"));
@@ -94,83 +178,57 @@ public class ScAdminScreen extends Screen {
 
 	@Override
 	protected void init() {
-		this.layout = new HeaderAndFooterLayout(this);
-		this.addTitle();
-		this.addTabs();
-		this.addContents();
-		this.addFooter();
-		this.layout.visitWidgets(this::addRenderableWidget);
-		this.repositionElements();
+		this.rebuild();
 	}
 
-	protected void addTitle() {
-		this.layout.addTitleHeader(this.title, this.font);
+	@Override
+	protected void rebuildWidgets() {
+		this.rebuild();
 	}
 
-	/** The row with the buttons of the pages. */
-	protected void addTabs() {
-		LinearLayout tabs = LinearLayout.horizontal().spacing(2);
-
-		for (int index = 0; index < TABS.length; index++) {
-			int page = index;
-
-			tabs.addChild(Button.builder(Component.literal(TABS[page]),
-					button -> {
-						this.tab = page;
-						this.selectedPlayer = null;
-						this.rebuildWidgets();
-					})
-					.width(90)
-					.build());
-		}
-
-		tabs.arrangeElements();
-		this.layout.addToContents(tabs);
-	}
-
-	/** The page that is shown. */
-	protected void addContents() {
+	/** Builds the lines of the page that is shown. */
+	private void rebuild() {
 		if (this.data == null) {
 			this.data = ScAdminData.collect();
 		}
 
-		LinearLayout body = LinearLayout.vertical().spacing(2);
+		List<Row> rows = new ArrayList<>();
 
 		switch (this.tab) {
-			case TAB_DATA -> addData(body);
-			case TAB_MODPACK -> addModPack(body);
-			case TAB_LINKS -> addLinks(body);
-			case TAB_ACTIONS -> addActions(body);
-			case TAB_TESTS -> addTests(body);
-			default -> addOverview(body);
+			case TAB_DATA -> rows = pageData();
+			case TAB_MODPACK -> rows = pageModPack();
+			case TAB_LINKS -> rows = pageLinks();
+			case TAB_ACTIONS -> rows = pageActions();
+			case TAB_TESTS -> rows = pageTests();
+			default -> rows = pageOverview();
 		}
 
-		body.arrangeElements();
-		this.layout.addToContents(body);
+		this.rows = List.copyOf(rows);
+		this.scroll = Math.max(0, Math.min(this.scroll, this.maxScroll()));
 	}
 
+	// ------------------------------------------------------------------ the pages
+
 	/** The page with the state of the client. */
-	private void addOverview(LinearLayout body) {
+	private List<Row> pageOverview() {
+		List<Row> rows = new ArrayList<>();
+
 		for (String line : this.data.overview()) {
-			body.addChild(text(line, false));
+			rows.add(new Row(line, colourOfOverview(line), 0, null));
 		}
+
+		return rows;
 	}
 
 	/** The page with the files and the mods. */
-	private void addData(LinearLayout body) {
-		for (String line : this.data.data()) {
-			body.addChild(text(line, false));
-		}
-	}
+	private List<Row> pageData() {
+		List<Row> rows = new ArrayList<>();
 
-	/** The page with the links. */
-	private void addLinks(LinearLayout body) {
-		for (ScAdminData.Link link : this.data.links()) {
-			body.addChild(Button.builder(Component.literal(link.name() + "  ->  " + link.url()),
-					button -> open(link.url()))
-				.width(this.width - 40)
-				.build());
+		for (String line : this.data.data()) {
+			rows.add(new Row(line, COLOR_TEXT, 0, null));
 		}
+
+		return rows;
 	}
 
 	/**
@@ -180,41 +238,49 @@ public class ScAdminScreen extends Screen {
 	 * mod pack, and it writes the entries of an allow list for them. The administrator
 	 * copies them into the allow list of the mod pack repository.</p>
 	 */
-	private void addModPack(LinearLayout body) {
+	private List<Row> pageModPack() {
+		List<Row> rows = new ArrayList<>();
+
 		ModPackCompare.Report report = this.data.modPackReport();
 
-		body.addChild(text("Modpack und Allowlist", true));
+		rows.add(new Row("Modpack und Allowlist", COLOR_HEADING, 0, null));
 
 		if (report.matches()) {
-			body.addChild(text(Component.literal("Das geladene Modpack passt zur Allowlist ("
-					+ report.covered() + " von " + report.loaded() + " Mods).")
-					.withStyle(ChatFormatting.GREEN), false));
+			rows.add(new Row("Das geladene Modpack passt zur Allowlist ("
+					+ report.covered() + " von " + report.loaded() + " Mods).", COLOR_OK, 1, null));
 		} else {
-			body.addChild(text(Component.literal(report.deviations().size()
-					+ " Abweichungen - das geladene Modpack passt nicht zur Allowlist.")
-					.withStyle(ChatFormatting.RED), false));
+			rows.add(new Row(report.deviations().size()
+					+ " Abweichungen - das geladene Modpack passt nicht zur Allowlist.",
+					COLOR_BAD, 1, null));
 		}
 
-		body.addChild(text("Geladene Mods", true));
+		rows.add(new Row("Geladene Mods", COLOR_HEADING, 0, null));
+
+		rows.add(new Row(report.loaded() + " Mods geladen  -  " + report.covered()
+				+ " davon in der Allowlist  -  " + this.data.allowlistDraftNewCount()
+				+ " kommen neu in den Entwurf  -  " + this.data.allowlistDraftSkipped().size()
+				+ " werden nicht eingetragen", COLOR_DIM, 1, null));
 
 		for (ModPackCompare.Finding finding : report.findings()) {
 			String name = finding.mod().name();
 			String version = finding.mod().version();
 
-			body.addChild(text("- " + name + (version.isEmpty() ? "" : " " + version)
+			rows.add(new Row("- " + name + (version.isEmpty() ? "" : " " + version)
 					+ "  [" + finding.label() + "]"
-					+ (finding.reason().isEmpty() ? "" : "  " + finding.reason()), false));
+					+ (finding.reason().isEmpty() ? "" : "  " + finding.reason()),
+					colourOfFinding(finding), 1, null));
 		}
 
 		if (!report.notLoaded().isEmpty()) {
-			body.addChild(text("In der Allowlist, aber nicht geladen: "
+			rows.add(new Row("In der Allowlist, aber nicht geladen: "
 					+ String.join(", ", report.notLoaded())
 					+ "  (das ist normal - die beiden Nightly-Packs sind Alternativen "
-					+ "zum Produktionspack)", false));
+					+ "zum Produktionspack)", COLOR_DIM, 1, null));
 		}
 
-		body.addChild(text("Allowlist aus den geladenen Mods erzeugen", true));
-		body.addChild(text("Der Entwurf ist die Allowlist, wie sie ist, plus die Mods, die "
+		rows.add(new Row("Allowlist aus den geladenen Mods erzeugen", COLOR_HEADING, 0, null));
+
+		rows.add(new Row("Der Entwurf ist die Allowlist, wie sie ist, plus die Mods, die "
 				+ "gerade laufen und die Allowlist noch nicht nennt. Die Eintraege, die "
 				+ "nicht geladen sind, bleiben stehen - nrc-mini und nrc-standalone sind "
 				+ "Alternativen zum Produktionspack. Eine eigene Mod des Administrators "
@@ -226,68 +292,513 @@ public class ScAdminScreen extends Screen {
 				+ "keine Mod des ModPacks - der Spieler hat sie ueber den eingebauten "
 				+ "Mod-Downloader installiert. Sie wird nicht eingetragen: die Allowlist "
 				+ "ist die Erlaubnisliste, und ein Eintrag wuerde sie allen Spielern "
-				+ "erlauben. Sie bleibt eine Meldung.",
-				false));
+				+ "erlauben. Sie bleibt eine Meldung.", COLOR_DIM, 0, null));
 
-		body.addChild(Button.builder(Component.literal("Allowlist erzeugen"),
-				button -> createDraft())
-				.width(280)
-				.build());
+		rows.add(new Row("Allowlist erzeugen", COLOR_BUTTON_TEXT, 0, () -> createDraft()));
 
 		if (!this.draft.isEmpty()) {
-			body.addChild(text("Entwurf: " + ScAdminData.allowlistDraftFile(), false));
+			rows.add(new Row("Entwurf: " + ScAdminData.allowlistDraftFile(), COLOR_FILE, 0, null));
 
 			for (String hint : this.data.allowlistDraftHints()) {
-				body.addChild(text(hint, false));
+				rows.add(new Row(hint, COLOR_TEXT, 1, null));
 			}
 
-			for (AllowlistWriter.Skipped skipped : this.data.allowlistDraftSkipped()) {
-				body.addChild(text("Nicht eingetragen: " + skipped.name() + " - " + skipped.reason(),
-						false));
-			}
+			rows.addAll(skippedByReason());
 
 			if (!this.copied.isEmpty()) {
-				body.addChild(text("In die Zwischenablage kopiert: ja", false));
+				rows.add(new Row("In die Zwischenablage kopiert: ja", COLOR_OK, 1, null));
 			}
 
-			body.addChild(Button.builder(Component.literal("In die Zwischenablage kopieren"),
-					button -> copyDraft())
-				.width(280)
-				.build());
+			rows.add(new Row("In die Zwischenablage kopieren", COLOR_BUTTON_TEXT, 0, () -> copyDraft()));
 
 			int from = Math.min(this.draftOffset, Math.max(0, this.draft.size() - DRAFT_LINES));
 			int to = Math.min(this.draft.size(), from + DRAFT_LINES);
 
 			for (String line : this.draft.subList(from, to)) {
-				body.addChild(text(line.isEmpty() ? " " : line, false));
+				rows.add(new Row(line.isEmpty() ? " " : line, COLOR_FILE, 1, null));
 			}
 
 			if (this.draft.size() > DRAFT_LINES) {
-				LinearLayout scroll = LinearLayout.horizontal().spacing(2);
-
-				scroll.addChild(Button.builder(Component.literal("▲"), button -> {
+				rows.add(new Row("▲  Entwurf nach oben", COLOR_BUTTON_TEXT, 0, () -> {
 					this.draftOffset = Math.max(0, this.draftOffset - DRAFT_LINES);
-					this.rebuildWidgets();
-				})
-					.width(40)
-					.build());
+					this.rebuild();
+				}));
 
-				scroll.addChild(text("Zeile " + (from + 1) + " bis " + to + " von "
-						+ this.draft.size(), false));
-
-				scroll.addChild(Button.builder(Component.literal("▼"), button -> {
+				rows.add(new Row("▼  Entwurf nach unten", COLOR_BUTTON_TEXT, 0, () -> {
 					this.draftOffset = Math.min(Math.max(0, this.draft.size() - DRAFT_LINES),
 							this.draftOffset + DRAFT_LINES);
-					this.rebuildWidgets();
-				})
-					.width(40)
-					.build());
+					this.rebuild();
+				}));
+			}
+		}
 
-				scroll.arrangeElements();
-				body.addChild(scroll);
+		return rows;
+	}
+
+	/** The page with the links. */
+	private List<Row> pageLinks() {
+		List<Row> rows = new ArrayList<>();
+
+		for (ScAdminData.Link link : this.data.links()) {
+			rows.add(new Row(link.name(), COLOR_HEADING, 0, null));
+			rows.add(new Row(link.url(), COLOR_FILE, 1, () -> open(link.url())));
+		}
+
+		return rows;
+	}
+
+	/** The page with the actions of the administrator. */
+	private List<Row> pageActions() {
+		List<Row> rows = new ArrayList<>();
+
+		rows.add(new Row("Pruefung", COLOR_HEADING, 0, null));
+		rows.add(new Row("Pruefung erneut starten", COLOR_BUTTON_TEXT, 0,
+				() -> SecureClientAdditionsClient.requestRecheck()));
+		rows.add(new Row("Konfiguration neu laden", COLOR_BUTTON_TEXT, 0,
+				() -> SecureClientAdditionsClient.requestRefresh()));
+		rows.add(new Row("Spiel neu starten", COLOR_BUTTON_TEXT, 0,
+				() -> ScResetter.restart(this.minecraft)));
+
+		rows.add(new Row("Gesperrte Dateien", COLOR_HEADING, 0, null));
+
+		List<Path> blocked = this.data.blockedFiles();
+
+		if (blocked.isEmpty()) {
+			rows.add(new Row("Es ist keine Datei gesperrt.", COLOR_TEXT, 1, null));
+		}
+
+		for (Path file : blocked) {
+			rows.add(new Row(file.getFileName() + "  ->  zurueckholen", COLOR_BUTTON_TEXT, 1, () -> {
+				Path restored = FileBlocking.restore(file);
+
+				if (restored != null) {
+					SecureClientAdditions.LOGGER.info("The blocked file {} was restored", restored);
+				}
+
+				this.data = null;
+				this.rebuildWidgets();
+			}));
+		}
+
+		rows.add(new Row("Server", COLOR_HEADING, 0, null));
+
+		if (!this.serverMessage.isBlank()) {
+			for (String line : this.serverMessage.split("\n")) {
+				rows.add(new Row(line, COLOR_TEXT, 1, null));
+			}
+		}
+
+		if (this.selectedPlayer == null) {
+			rows.add(new Row("Online-Spieler des Servers anzeigen", COLOR_BUTTON_TEXT, 0, () -> {
+				SecureClientAdditionsClient.requestOnlinePlayers();
+				this.rebuild();
+			}));
+
+			for (String player : this.players) {
+				rows.add(new Row(player + "  ->  auswaehlen", COLOR_BUTTON_TEXT, 1, () -> {
+					this.selectedPlayer = player;
+					this.rebuild();
+				}));
+			}
+		} else {
+			rows.add(new Row("Ausgewaehlt: " + this.selectedPlayer, COLOR_HEADING, 1, null));
+			rows.add(new Row("Spiel schliessen", COLOR_BUTTON_TEXT, 0, () -> {
+				SecureClientAdditionsClient.requestAdminAction("close", this.selectedPlayer);
+				this.selectedPlayer = null;
+				this.rebuild();
+			}));
+			rows.add(new Row("ModPack deaktivieren", COLOR_BUTTON_TEXT, 0, () -> {
+				SecureClientAdditionsClient.requestAdminAction("deactivate", this.selectedPlayer);
+				this.selectedPlayer = null;
+				this.rebuild();
+			}));
+			rows.add(new Row("Informationen anzeigen", COLOR_BUTTON_TEXT, 0, () -> {
+				SecureClientAdditionsClient.requestAdminAction("info", this.selectedPlayer);
+				this.selectedPlayer = null;
+				this.rebuild();
+			}));
+			rows.add(new Row("Auswahl aufheben", COLOR_BUTTON_TEXT, 0, () -> {
+				this.selectedPlayer = null;
+				this.rebuild();
+			}));
+		}
+
+		return rows;
+	}
+
+	/** The page with the test tools of the administrator. */
+	private List<Row> pageTests() {
+		List<Row> rows = new ArrayList<>();
+
+		AdminSettings settings = this.data.settings();
+
+		rows.add(new Row("Die Tests des Administrators", COLOR_HEADING, 0, null));
+		rows.add(new Row("Diese Schalter gelten nur fuer diesen Client. "
+				+ "Sie aendern nichts am ModPack.", COLOR_DIM, 0, null));
+
+		rows.add(new Row("Pruefungen auch fuer mich ausfuehren: "
+				+ (settings.checksForMe() ? "ja" : "nein"), COLOR_BUTTON_TEXT, 0, () -> {
+			settings.setChecksForMe(!settings.checksForMe());
+			settings.save();
+			this.data = null;
+			this.rebuildWidgets();
+		}));
+
+		rows.add(new Row("Nur melden, nichts sperren: "
+				+ (settings.dryRun() ? "ja" : "nein"), COLOR_BUTTON_TEXT, 0, () -> {
+			settings.setDryRun(!settings.dryRun());
+			settings.save();
+			this.data = null;
+			this.rebuildWidgets();
+		}));
+
+		rows.add(new Row("Blockliste anwenden: "
+				+ (settings.applyBlocklist() ? "ja" : "nein"), COLOR_BUTTON_TEXT, 0, () -> {
+			settings.setApplyBlocklist(!settings.applyBlocklist());
+			settings.save();
+			this.data = null;
+			this.rebuildWidgets();
+		}));
+
+		rows.add(new Row("Meldungen an den Server: "
+				+ (settings.reportToServer() ? "ja" : "nein"), COLOR_BUTTON_TEXT, 0, () -> {
+			settings.setReportToServer(!settings.reportToServer());
+			settings.save();
+			this.data = null;
+			this.rebuildWidgets();
+		}));
+
+		rows.add(new Row("Mods", COLOR_HEADING, 0, null));
+		rows.add(new Row("Ein Klick erlaubt die Mod, ein weiterer sperrt sie, ein dritter "
+				+ "nimmt die Handregel wieder zurueck.", COLOR_DIM, 0, null));
+
+		for (InstalledArtefacts.Artefact mod : this.data.mods()) {
+			String id = mod.id() == null ? mod.name() : mod.id();
+			boolean allowed = settings.isAllowedByHand(id);
+			boolean blocked = settings.isBlockedByHand(id);
+
+			String state = allowed ? "erlaubt" : blocked ? "gesperrt" : "normal";
+
+			rows.add(new Row(mod.name() + "  [" + state + "]", COLOR_BUTTON_TEXT, 1, () -> {
+				if (settings.isAllowedByHand(id)) {
+					settings.setAllowedIds(without(settings.allowedIds(), id));
+					settings.setBlockedIds(with(settings.blockedIds(), id));
+				} else if (settings.isBlockedByHand(id)) {
+					settings.setBlockedIds(without(settings.blockedIds(), id));
+				} else {
+					settings.setAllowedIds(with(settings.allowedIds(), id));
+				}
+
+				settings.save();
+				this.data = null;
+				this.rebuildWidgets();
+			}));
+		}
+
+		return rows;
+	}
+
+	/**
+	 * The mods that the draft does not write into the allow list, grouped by the reason.
+	 *
+	 * <p>A client with a big mod pack has dozens of files that the launcher only
+	 * fetched. One line per file would fill the whole page; grouped by the reason the
+	 * administrator sees how many there are and which ones they are.</p>
+	 *
+	 * @return the lines
+	 */
+	private List<Row> skippedByReason() {
+		List<Row> rows = new ArrayList<>();
+
+		Map<String, List<String>> groups = new LinkedHashMap<>();
+
+		for (AllowlistWriter.Skipped skipped : this.data.allowlistDraftSkipped()) {
+			groups.computeIfAbsent(skipped.reason(), key -> new ArrayList<>()).add(skipped.name());
+		}
+
+		if (groups.isEmpty()) {
+			return rows;
+		}
+
+		rows.add(new Row("Nicht eingetragen", COLOR_HEADING, 0, null));
+
+		for (Map.Entry<String, List<String>> group : groups.entrySet()) {
+			rows.add(new Row(group.getValue().size() + " Mods - " + group.getKey(),
+					COLOR_DIM, 1, null));
+
+			StringBuilder names = new StringBuilder();
+
+			for (String name : group.getValue()) {
+				if (names.length() > 0) {
+					names.append(", ");
+				}
+
+				names.append(name);
+			}
+
+			rows.add(new Row(names.toString(), COLOR_FILE, 1, null));
+		}
+
+		return rows;
+	}
+
+	/** The colour of a line of the overview. */
+	private static int colourOfOverview(String line) {
+		if (line.startsWith("Gesperrte Dateien:")) {
+			return COLOR_TEXT;
+		}
+
+		if (line.contains("nicht erlaubt") || line.contains("Abweichung")) {
+			return COLOR_BAD;
+		}
+
+		if (line.contains("ja")) {
+			return COLOR_OK;
+		}
+
+		if (line.contains("nein")) {
+			return COLOR_TEXT;
+		}
+
+		return COLOR_TEXT;
+	}
+
+	/** The colour of a finding of the comparison. */
+	private static int colourOfFinding(ModPackCompare.Finding finding) {
+		return switch (finding.state()) {
+			case ALLOWED, ALWAYS_ALLOWED -> COLOR_OK;
+			case BLOCKED, NOT_ALLOWED -> COLOR_BAD;
+			case HASH_MISMATCH, VERSION_MISMATCH -> COLOR_FILE;
+		};
+	}
+
+	// ------------------------------------------------------------------ the drawing
+
+	@Override
+	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+		int left = MARGIN;
+		int right = this.width - MARGIN;
+		int top = MARGIN;
+		int bottom = this.height - MARGIN;
+
+		// The surface of the menu. Without it the text stands on the game world and
+		// is hardly readable.
+		graphics.fill(left, top, right, bottom, COLOR_PANEL);
+
+		graphics.fill(left, top, right, top + 1, COLOR_FRAME);
+		graphics.fill(left, bottom - 1, right, bottom, COLOR_FRAME);
+		graphics.fill(left, top, left + 1, bottom, COLOR_FRAME);
+		graphics.fill(right - 1, top, right, bottom, COLOR_FRAME);
+
+		graphics.centeredText(this.font, this.title, this.width / 2, top + 6, COLOR_TEXT);
+
+		int tabTop = top + 22;
+		int tabWidth = (right - left - (TABS.length - 1) * 2) / TABS.length;
+
+		for (int index = 0; index < TABS.length; index++) {
+			int x = left + index * (tabWidth + 2);
+			boolean active = index == this.tab;
+			boolean hovered = inside(mouseX, mouseY, x, tabTop, x + tabWidth, tabTop + TAB_HEIGHT);
+
+			int colour = active ? COLOR_TAB_ACTIVE : hovered ? COLOR_BUTTON_HOVER : COLOR_BUTTON;
+
+			graphics.fill(x, tabTop, x + tabWidth, tabTop + TAB_HEIGHT, colour);
+
+			graphics.centeredText(this.font, Component.literal(TABS[index]),
+					x + tabWidth / 2, tabTop + 7, COLOR_BUTTON_TEXT);
+		}
+
+		this.contentLeft = left + 8;
+		this.contentWidth = right - left - 16 - 6;
+		this.contentTop = tabTop + TAB_HEIGHT + 6;
+		this.contentBottom = bottom - 26;
+
+		graphics.fill(this.contentLeft - 4, this.contentTop - 4,
+				this.contentLeft + this.contentWidth + 10, this.contentBottom + 4, 0x80000000);
+
+		this.drawRows(graphics, mouseX, mouseY);
+
+		int footerTop = bottom - 22;
+		boolean back = inside(mouseX, mouseY, this.contentLeft, footerTop,
+				this.contentLeft + 100, footerTop + 20);
+
+		graphics.fill(this.contentLeft, footerTop, this.contentLeft + 100, footerTop + 20,
+				back ? COLOR_BUTTON_HOVER : COLOR_BUTTON);
+
+		graphics.text(this.font, Component.literal("Zurück"), this.contentLeft + 10, footerTop + 6,
+				COLOR_BUTTON_TEXT);
+
+		if (this.maxScroll() > 0) {
+			int barHeight = this.contentBottom - this.contentTop;
+			int thumb = Math.max(20, barHeight * barHeight / (barHeight + this.maxScroll()));
+			int thumbTop = this.contentTop + (barHeight - thumb) * this.scroll / this.maxScroll();
+
+			graphics.fill(this.contentLeft + this.contentWidth + 4, this.contentTop,
+					this.contentLeft + this.contentWidth + 8, this.contentBottom, 0x60000000);
+			graphics.fill(this.contentLeft + this.contentWidth + 4, thumbTop,
+					this.contentLeft + this.contentWidth + 8, thumbTop + thumb, 0xFF8A9099);
+		}
+	}
+
+	/** Draws the lines of the page, cut off at the edges of the field. */
+	private void drawRows(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		int y = this.contentTop - this.scroll;
+
+		for (Row row : this.rows) {
+			int indent = this.contentLeft + row.indent() * 8;
+
+			if (row.isButton()) {
+				boolean hovered = inside(mouseX, mouseY, indent, y,
+						this.contentLeft + this.contentWidth, y + BUTTON_HEIGHT);
+
+				graphics.fill(indent, y, this.contentLeft + this.contentWidth, y + BUTTON_HEIGHT,
+						hovered ? COLOR_BUTTON_HOVER : COLOR_BUTTON);
+
+				graphics.text(this.font, Component.literal(trim(row.text(), this.contentWidth - 8)),
+						indent + 6, y + 5, row.color());
+
+				y += BUTTON_HEIGHT;
+
+				continue;
+			}
+
+			for (String line : wrap(row.text(), this.contentWidth - row.indent() * 8)) {
+				if (y + LINE_HEIGHT >= this.contentTop && y <= this.contentBottom) {
+					graphics.text(this.font, Component.literal(line), indent, y, row.color());
+				}
+
+				y += LINE_HEIGHT;
 			}
 		}
 	}
+
+	// ------------------------------------------------------------------ the mouse
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		int mouseX = (int) event.x();
+		int mouseY = (int) event.y();
+
+		int left = MARGIN;
+		int right = this.width - MARGIN;
+		int tabTop = MARGIN + 22;
+		int tabWidth = (right - left - (TABS.length - 1) * 2) / TABS.length;
+
+		for (int index = 0; index < TABS.length; index++) {
+			int x = left + index * (tabWidth + 2);
+
+			if (inside(mouseX, mouseY, x, tabTop, x + tabWidth, tabTop + TAB_HEIGHT)) {
+				this.tab = index;
+				this.selectedPlayer = null;
+				this.scroll = 0;
+				this.rebuild();
+				return true;
+			}
+		}
+
+		int footerTop = this.height - MARGIN - 22;
+
+		if (inside(mouseX, mouseY, this.contentLeft, footerTop, this.contentLeft + 100, footerTop + 20)) {
+			this.onClose();
+			return true;
+		}
+
+		int y = this.contentTop - this.scroll;
+
+		for (Row row : this.rows) {
+			int height = row.isButton() ? BUTTON_HEIGHT : LINE_HEIGHT;
+
+			if (row.isButton() && inside(mouseX, mouseY, this.contentLeft + row.indent() * 8, y,
+					this.contentLeft + this.contentWidth, y + height)) {
+				row.action().run();
+				return true;
+			}
+
+			y += row.isButton() ? height : LINE_HEIGHT * wrap(row.text(),
+					this.contentWidth - row.indent() * 8).size();
+		}
+
+		return super.mouseClicked(event, doubleClick);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+		if (scrollY == 0) {
+			return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+		}
+
+		int before = this.scroll;
+
+		this.scroll -= (int) (scrollY * LINE_HEIGHT * 2);
+		this.scroll = Math.max(0, Math.min(this.maxScroll(), this.scroll));
+
+		return before != this.scroll;
+	}
+
+	/** The greatest value the scroll may have. */
+	private int maxScroll() {
+		int height = 0;
+
+		for (Row row : this.rows) {
+			height += row.isButton() ? BUTTON_HEIGHT : LINE_HEIGHT * wrap(row.text(),
+					this.contentWidth - row.indent() * 8).size();
+		}
+
+		return Math.max(0, height - (this.contentBottom - this.contentTop));
+	}
+
+	/** Whether a point lies in a rectangle. */
+	private static boolean inside(int mouseX, int mouseY, int x0, int y0, int x1, int y1) {
+		return mouseX >= x0 && mouseX < x1 && mouseY >= y0 && mouseY < y1;
+	}
+
+	/** Cuts a text so that it fits into a width. */
+	private String trim(String text, int width) {
+		if (width <= 0) {
+			return "";
+		}
+
+		if (this.font.width(text) <= width) {
+			return text;
+		}
+
+		return this.font.plainSubstrByWidth(text, Math.max(0, width - this.font.width("..."))) + "...";
+	}
+
+	/** Breaks a text into lines that fit into a width. */
+	private List<String> wrap(String text, int width) {
+		List<String> lines = new ArrayList<>();
+
+		if (text == null || text.isEmpty()) {
+			return lines;
+		}
+
+		if (width <= 0) {
+			lines.add(text);
+			return lines;
+		}
+
+		StringBuilder line = new StringBuilder();
+
+		for (String word : text.split(" ")) {
+			String candidate = line.isEmpty() ? word : line + " " + word;
+
+			if (!line.isEmpty() && this.font.width(candidate) > width) {
+				lines.add(line.toString());
+				line = new StringBuilder(word);
+			} else {
+				line = new StringBuilder(candidate);
+			}
+		}
+
+		if (!line.isEmpty()) {
+			lines.add(line.toString());
+		}
+
+		return lines;
+	}
+
+	// ------------------------------------------------------------------ the actions
 
 	/**
 	 * Writes the draft of the allow list and puts it into the clipboard.
@@ -318,7 +829,7 @@ public class ScAdminScreen extends Screen {
 		this.copied = "";
 
 		copyDraft();
-		this.rebuildWidgets();
+		this.rebuild();
 	}
 
 	/** Puts the draft of the allow list into the clipboard of the player. */
@@ -339,190 +850,37 @@ public class ScAdminScreen extends Screen {
 		}
 	}
 
-	/** The page with the actions of the administrator. */
-	private void addActions(LinearLayout body) {
-		body.addChild(text("Pruefung", true));
-		body.addChild(Button.builder(Component.literal("Pruefung erneut starten"),
-				button -> SecureClientAdditionsClient.requestRecheck())
-				.width(220)
-				.build());
-		body.addChild(Button.builder(Component.literal("Konfiguration neu laden"),
-				button -> SecureClientAdditionsClient.requestRefresh())
-				.width(220)
-				.build());
-		body.addChild(Button.builder(Component.literal("Spiel neu starten"),
-				button -> ScResetter.restart(this.minecraft))
-				.width(220)
-				.build());
-
-		body.addChild(text("Gesperrte Dateien", true));
-		List<Path> blocked = this.data.blockedFiles();
-
-		if (blocked.isEmpty()) {
-			body.addChild(text("Es ist keine Datei gesperrt.", false));
+	/** Opens a link in the browser of the player. */
+	private void open(String url) {
+		try {
+			Blaze3D.openUri(URI.create(url));
+		} catch (Exception e) {
+			SecureClientAdditions.LOGGER.warn("The link could not be opened: {}", e.toString());
 		}
+	}
 
-		for (Path file : blocked) {
-			body.addChild(Button.builder(Component.literal(file.getFileName() + "  ->  zurueckholen"),
-					button -> {
-						Path restored = FileBlocking.restore(file);
+	/** Removes an id from a list. */
+	private static List<String> without(List<String> ids, String id) {
+		List<String> result = new ArrayList<>();
 
-						if (restored != null) {
-							SecureClientAdditions.LOGGER.info("The blocked file {} was restored", restored);
-						}
-
-						this.data = null;
-						this.rebuildWidgets();
-					})
-					.width(220)
-					.build());
-		}
-
-		body.addChild(text("Server", true));
-
-		if (!this.serverMessage.isBlank()) {
-			for (String line : this.serverMessage.split("\n")) {
-				body.addChild(text(line, false));
+		for (String entry : ids) {
+			if (!entry.equals(id)) {
+				result.add(entry);
 			}
 		}
 
-		if (this.selectedPlayer == null) {
-			body.addChild(Button.builder(Component.literal("Online-Spieler des Servers anzeigen"),
-					button -> {
-						SecureClientAdditionsClient.requestOnlinePlayers();
-						this.tab = TAB_ACTIONS;
-						this.rebuildWidgets();
-					})
-					.width(260)
-					.build());
+		return result;
+	}
 
-			for (String player : this.players) {
-				body.addChild(Button.builder(Component.literal(player + "  ->  auswaehlen"), button -> {
-					this.selectedPlayer = player;
-					this.tab = TAB_ACTIONS;
-					this.rebuildWidgets();
-				})
-						.width(220)
-						.build());
-			}
-		} else {
-			body.addChild(text("Ausgewaehlt: " + this.selectedPlayer, true));
-			body.addChild(Button.builder(Component.literal("Spiel schliessen"), button -> {
-				SecureClientAdditionsClient.requestAdminAction("close", this.selectedPlayer);
-				this.selectedPlayer = null;
-				this.rebuildWidgets();
-			})
-					.width(220)
-					.build());
-			body.addChild(Button.builder(Component.literal("ModPack deaktivieren"), button -> {
-				SecureClientAdditionsClient.requestAdminAction("deactivate", this.selectedPlayer);
-				this.selectedPlayer = null;
-				this.rebuildWidgets();
-			})
-					.width(220)
-					.build());
-			body.addChild(Button.builder(Component.literal("Informationen anzeigen"), button -> {
-				SecureClientAdditionsClient.requestAdminAction("info", this.selectedPlayer);
-				this.selectedPlayer = null;
-				this.rebuildWidgets();
-			})
-					.width(220)
-					.build());
-			body.addChild(Button.builder(CommonComponents.GUI_BACK, button -> {
-				this.selectedPlayer = null;
-				this.rebuildWidgets();
-			})
-					.width(220)
-					.build());
+	/** Adds an id to a list. */
+	private static List<String> with(List<String> ids, String id) {
+		List<String> result = new ArrayList<>(ids);
+
+		if (!result.contains(id)) {
+			result.add(id);
 		}
-	}
 
-	/** The page with the test tools of the administrator. */
-	private void addTests(LinearLayout body) {
-		AdminSettings settings = this.data.settings();
-
-		body.addChild(text("Die Tests des Administrators", true));
-		body.addChild(text("Diese Schalter gelten nur fuer diesen Client. Sie aendern nichts am ModPack.", false));
-
-		body.addChild(Button.builder(Component.literal("Pruefungen auch fuer mich ausfuehren: "
-				+ (settings.checksForMe() ? "ja" : "nein")), button -> {
-			settings.setChecksForMe(!settings.checksForMe());
-			settings.save();
-			this.data = null;
-			this.rebuildWidgets();
-		})
-				.width(280)
-				.build());
-
-		body.addChild(Button.builder(Component.literal("Nur melden, nichts sperren: "
-				+ (settings.dryRun() ? "ja" : "nein")), button -> {
-			settings.setDryRun(!settings.dryRun());
-			settings.save();
-			this.data = null;
-			this.rebuildWidgets();
-		})
-				.width(280)
-				.build());
-
-		body.addChild(Button.builder(Component.literal("Blockliste anwenden: "
-				+ (settings.applyBlocklist() ? "ja" : "nein")), button -> {
-			settings.setApplyBlocklist(!settings.applyBlocklist());
-			settings.save();
-			this.data = null;
-			this.rebuildWidgets();
-		})
-				.width(280)
-				.build());
-
-		body.addChild(Button.builder(Component.literal("Meldungen an den Server: "
-				+ (settings.reportToServer() ? "ja" : "nein")), button -> {
-			settings.setReportToServer(!settings.reportToServer());
-			settings.save();
-			this.data = null;
-			this.rebuildWidgets();
-		})
-				.width(280)
-				.build());
-
-		body.addChild(text("Mods", true));
-		body.addChild(text("Ein Klick erlaubt die Mod, ein weiterer sperrt sie, ein dritter nimmt die "
-				+ "Handregel wieder zurueck.", false));
-
-		for (InstalledArtefacts.Artefact mod : this.data.mods()) {
-			String id = mod.id() == null ? mod.name() : mod.id();
-			boolean allowed = settings.isAllowedByHand(id);
-			boolean blocked = settings.isBlockedByHand(id);
-
-			String state = allowed ? "erlaubt" : blocked ? "gesperrt" : "normal";
-
-			body.addChild(Button.builder(Component.literal(mod.name() + "  [" + state + "]"), button -> {
-				if (settings.isAllowedByHand(id)) {
-					settings.setAllowedIds(without(settings.allowedIds(), id));
-					settings.setBlockedIds(with(settings.blockedIds(), id));
-				} else if (settings.isBlockedByHand(id)) {
-					settings.setBlockedIds(without(settings.blockedIds(), id));
-				} else {
-					settings.setAllowedIds(with(settings.allowedIds(), id));
-				}
-
-				settings.save();
-				this.data = null;
-				this.rebuildWidgets();
-			})
-					.width(280)
-					.build());
-		}
-	}
-
-	/** The footer with the button that closes the menu. */
-	protected void addFooter() {
-		this.layout.addToFooter(Button.builder(CommonComponents.GUI_BACK, button -> this.onClose())
-				.width(200)
-				.build());
-	}
-
-	protected void repositionElements() {
-		this.layout.arrangeElements();
+		return result;
 	}
 
 	@Override
@@ -530,46 +888,6 @@ public class ScAdminScreen extends Screen {
 		if (this.minecraft != null) {
 			this.minecraft.gui.setScreen(null);
 		}
-	}
-
-	/** A line of text. */
-	private MultiLineTextWidget text(String line, boolean centered) {
-		return text(Component.literal(line), centered);
-	}
-
-	/** A line of text. */
-	private MultiLineTextWidget text(Component line, boolean centered) {
-		return FocusableTextWidget.builder(line, font, 2)
-				.maxWidth(this.width - 40)
-				.alwaysShowBorder(false)
-				.backgroundFill(FocusableTextWidget.BackgroundFill.NEVER)
-				.build()
-				.setCentered(centered);
-	}
-
-	/** Opens a link in the browser of the player. */
-	private void open(String url) {
-		try {
-			Blaze3D.openUri(URI.create(url));
-		} catch (Throwable t) {
-			SecureClientAdditions.LOGGER.warn("The link {} could not be opened: {}", url, t.toString());
-		}
-	}
-
-	/** A list without the given value. */
-	private static List<String> without(List<String> values, String value) {
-		return values.stream().filter(entry -> !entry.equalsIgnoreCase(value)).toList();
-	}
-
-	/** A list with the given value. */
-	private static List<String> with(List<String> values, String value) {
-		List<String> result = new java.util.ArrayList<>(values);
-
-		if (!result.contains(value)) {
-			result.add(value);
-		}
-
-		return result;
 	}
 
 	/**

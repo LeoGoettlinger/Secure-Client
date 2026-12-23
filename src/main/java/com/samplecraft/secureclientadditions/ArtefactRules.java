@@ -35,6 +35,32 @@ public final class ArtefactRules {
 	}
 
 	/**
+	 * Whether the mod belongs to the game, to the loader or to the java runtime.
+	 *
+	 * <p>Those are never named in the allow list of the mod pack: they are not mods of
+	 * the player. In contrast to {@link #isAlwaysAllowed(String)} this list is short
+	 * and exact - it does not let a name pass just because it begins with "fabric-".
+	 * The server uses this list: there a name must not be enough to get a mod past the
+	 * check.</p>
+	 *
+	 * @param id the id of the mod
+	 * @return whether the mod belongs to the installation
+	 */
+	public static boolean isPartOfTheInstallation(String id) {
+		if (id == null) {
+			return false;
+		}
+
+		String lower = id.toLowerCase(Locale.ROOT);
+
+		if (lower.equals("secureclientadditions") || lower.equals("fabricloader")) {
+			return true;
+		}
+
+		return OWNED_BY_THE_INSTALLATION.contains(lower);
+	}
+
+	/**
 	 * Whether the mods are checked against the allow list.
 	 *
 	 * <p>The list of the mods is a positive list as well, but an empty list means
