@@ -1,7 +1,22 @@
 diff --git a/Prompt.md b/Prompt.md
-index 56aad02..8d9d253 100644
+index 56aad02..2dd05ea 100644
 --- a/Prompt.md
 +++ b/Prompt.md
+@@ -338,10 +338,10 @@ Adresse aus der Allowlist:
+ {
+   "id": "secureclientadditions",
+   "name": "Secure Client Additions",
+-  "version": "1.1.8",
+-  "sha256": "01dd67e4c4779bed82f81f765a32e9589d9495a8b97f3bfd221417e9949e1aad",
+-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.8/secure-client-additions-1.1.8.jar",
+-  "target": "secure-client-additions-1.1.8.jar",
++  "version": "1.1.9",
++  "sha256": "53c918adeda3d2e77be8ccad8d86bc78f889fabbeecbe44f440aa69269dbe731",
++  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.9/secure-client-additions-1.1.9.jar",
++  "target": "secure-client-additions-1.1.9.jar",
+   "owner": "modpack"
+ }
+ ```
 @@ -432,6 +432,78 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
    Log. Das gilt fuer die erzwungenen Konfigurationsdateien (`forcedConfigFiles[].target`) genauso:
    dort darf der Pfad in einen Unterordner des Spielverzeichnisses zeigen, aber nicht aus dem
@@ -1290,3 +1305,23 @@ index 291dbcc..a590dd8 100755
      parser.add_argument("--blocked", type=str, default=None,
                          help="zusaetzliche Keywords fuer die Blockliste, kommagetrennt")
      parser.add_argument("--message", type=str, default=None,
+diff --git a/secure-client/allowlist.json b/secure-client/allowlist.json
+index bfa712b..e9eb7fa 100644
+--- a/secure-client/allowlist.json
++++ b/secure-client/allowlist.json
+@@ -40,11 +40,11 @@
+     {
+       "id": "secureclientadditions",
+       "name": "Secure Client Additions",
+-      "version": "1.1.8",
++      "version": "1.1.9",
+       "versionFromJar": true,
+-      "sha256": "01dd67e4c4779bed82f81f765a32e9589d9495a8b97f3bfd221417e9949e1aad",
+-      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.8/secure-client-additions-1.1.8.jar",
+-      "target": "secure-client-additions-1.1.8.jar",
++      "sha256": "53c918adeda3d2e77be8ccad8d86bc78f889fabbeecbe44f440aa69269dbe731",
++      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.9/secure-client-additions-1.1.9.jar",
++      "target": "secure-client-additions-1.1.9.jar",
+       "owner": "modpack"
+     },
+     {

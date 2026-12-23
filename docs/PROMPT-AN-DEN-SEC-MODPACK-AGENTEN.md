@@ -85,18 +85,18 @@ die ganze Mod erlauben soll.
 
 ## 2. Der Stand der Allowlist
 
-Der Client hat das Release **v1.1.8**, und die Allowlist in
+Der Client hat das Release **v1.1.9**, und die Allowlist in
 `secure-client/allowlist.json` steht **bereits** auf diesem Stand:
 
 ```json
 {
   "id": "secureclientadditions",
   "name": "Secure Client Additions",
-  "version": "1.1.8",
+  "version": "1.1.9",
   "versionFromJar": true,
-  "sha256": "01dd67e4c4779bed82f81f765a32e9589d9495a8b97f3bfd221417e9949e1aad",
-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.8/secure-client-additions-1.1.8.jar",
-  "target": "secure-client-additions-1.1.8.jar",
+  "sha256": "53c918adeda3d2e77be8ccad8d86bc78f889fabbeecbe44f440aa69269dbe731",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.9/secure-client-additions-1.1.9.jar",
+  "target": "secure-client-additions-1.1.9.jar",
   "owner": "modpack"
 }
 ```
@@ -105,11 +105,11 @@ Der Client hat das Release **v1.1.8**, und die Allowlist in
 abweichen, sonst verwirft der Client die Datei:
 
 * aus dem Text des Releases
-  <https://github.com/LeoGoettlinger/Secure-Client/releases/tag/v1.1.8>
+  <https://github.com/LeoGoettlinger/Secure-Client/releases/tag/v1.1.9>
 * oder aus der API, das ist ohne Download:
 
   ```bash
-  gh api repos/LeoGoettlinger/Secure-Client/releases/tags/v1.1.8 \
+  gh api repos/LeoGoettlinger/Secure-Client/releases/tags/v1.1.9 \
     --jq '.assets[] | .name + " " + .digest + " " + (.size|tostring)'
   ```
 
@@ -217,7 +217,7 @@ Alternativen zum Produktionspack, sie werden bei `norisk-prod` nie geladen.
 * `python3 scripts/test_check_launcher.py` meldet `Fehler: 0`
 * `python3 scripts/test_generate_allowlist.py` meldet `Fehler: 0`
 * der Eintrag `secureclientadditions` in `secure-client/allowlist.json` nennt
-  `1.1.8`, den SHA-256 aus dem Release und die URL des Releases `v1.1.8`
+  `1.1.9`, den SHA-256 aus dem Release und die URL des Releases `v1.1.9`
 * `Prompt.md` und `README.md` nennen **dieselben** Werte im Beispiel
 * die Allowlist noch **26 Eintraege** hat: die Mod selbst, die 23 Mods des
   Packs `norisk-prod` und die beiden Nightly-Mods `nrc-mini` / `nrc-standalone`

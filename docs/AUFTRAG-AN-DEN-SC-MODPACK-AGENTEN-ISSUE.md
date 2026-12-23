@@ -87,9 +87,9 @@ die ganze Mod erlauben soll.
 
 ---
 
-## 2. Deine Aufgabe: die Allowlist auf v1.1.8 stellen
+## 2. Deine Aufgabe: die Allowlist auf v1.1.9 stellen
 
-Der Client hat das Release **v1.1.8**. In `secure-client/allowlist.json` steht der
+Der Client hat das Release **v1.1.9**. In `secure-client/allowlist.json` steht der
 Eintrag von `secureclientadditions` noch auf der alten Version. Er muss auf den
 neuen Stand:
 
@@ -97,11 +97,11 @@ neuen Stand:
 {
   "id": "secureclientadditions",
   "name": "Secure Client Additions",
-  "version": "1.1.8",
+  "version": "1.1.9",
   "versionFromJar": true,
-  "sha256": "01dd67e4c4779bed82f81f765a32e9589d9495a8b97f3bfd221417e9949e1aad",
-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.8/secure-client-additions-1.1.8.jar",
-  "target": "secure-client-additions-1.1.8.jar",
+  "sha256": "53c918adeda3d2e77be8ccad8d86bc78f889fabbeecbe44f440aa69269dbe731",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.9/secure-client-additions-1.1.9.jar",
+  "target": "secure-client-additions-1.1.9.jar",
   "owner": "modpack"
 }
 ```
@@ -110,11 +110,11 @@ Den **SHA-256** holst du dir aus dem Release (der hier eingetragene Wert ist der
 richtige - pruefe ihn trotzdem nach, wie unten beschrieben):
 
 * aus dem Text des Releases
-  <https://github.com/LeoGoettlinger/Secure-Client/releases/tag/v1.1.8>
+  <https://github.com/LeoGoettlinger/Secure-Client/releases/tag/v1.1.9>
 * oder aus der API, das ist ohne Download:
 
   ```bash
-  gh api repos/LeoGoettlinger/Secure-Client/releases/tags/v1.1.8 \
+  gh api repos/LeoGoettlinger/Secure-Client/releases/tags/v1.1.9 \
     --jq '.assets[] | .name + " " + .digest + " " + (.size|tostring)'
   ```
 
@@ -145,7 +145,7 @@ git apply sc-modpack.patch
 
 git checkout -b arena/allowlist-v118   # ein Branch, nicht main
 git add -A
-git commit -m "Stellt die Allowlist auf v1.1.8 um und bringt die Pruefung fuer 26.3"
+git commit -m "Stellt die Allowlist auf v1.1.9 um und bringt die Pruefung fuer 26.3"
 git push origin arena/allowlist-v118
 ```
 
@@ -238,7 +238,7 @@ Alternativen zum Produktionspack, sie werden bei `norisk-prod` nie geladen.
 * `python3 scripts/test_check_launcher.py` meldet `Fehler: 0`
 * `python3 scripts/test_generate_allowlist.py` meldet `Fehler: 0`
 * der Eintrag `secureclientadditions` in `secure-client/allowlist.json` nennt
-  `1.1.8`, den SHA-256 aus dem Release und die URL des Releases `v1.1.8`
+  `1.1.9`, den SHA-256 aus dem Release und die URL des Releases `v1.1.9`
 * `Prompt.md` und `README.md` nennen **dieselben** Werte im Beispiel
 * die Allowlist hat weiterhin **26 Eintraege**: 23 Mods des Produktionspacks,
   `nrc-mini`, `nrc-standalone` und der Client selbst
