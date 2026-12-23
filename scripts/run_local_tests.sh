@@ -45,8 +45,8 @@ compile() {
 			-nowarn -proc:none -d "$target" -source 21 -target 21 "$@" 2>&1 || true)
 	fi
 
-	if echo "$output" | grep -q "ERROR"; then
-		echo "$output" | grep -A3 ERROR
+	if echo "$output" | grep -qE "ERROR|is specified more than once|cannot be resolved|Compilation failed"; then
+		echo "$output" | head -40
 		return 1
 	fi
 
@@ -92,6 +92,8 @@ if ! compile "$OUT" "$STUBS/out" \
 	src/main/java/com/samplecraft/secureclientadditions/ModInfo.java \
 	src/main/java/com/samplecraft/secureclientadditions/ModsFolder.java \
 	src/main/java/com/samplecraft/secureclientadditions/JvmInjection.java \
+	$(find src/main/java/com/samplecraft/secureclientadditions/server -name '*.java') \
+	src/main/java/com/samplecraft/secureclientadditions/SecureClientAdditions.java \
 	$CLIENT_SRC; then
 	echo "Uebersetzen fehlgeschlagen."
 	exit 1
@@ -129,6 +131,7 @@ echo "Fuehre die Tests aus ..."
 	com.samplecraft.secureclientadditions.config.NoRiskModulesTest \
 	com.samplecraft.secureclientadditions.config.ScModPackTest \
 	com.samplecraft.secureclientadditions.net.ModReportProofTest \
+	com.samplecraft.secureclientadditions.net.ClientReportTest \
 	com.samplecraft.secureclientadditions.net.ChallengeLedgerTest \
 	com.samplecraft.secureclientadditions.net.ServerReportAuditTest \
 	com.samplecraft.secureclientadditions.config.ServerAdminsTest \

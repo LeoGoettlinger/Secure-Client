@@ -6,10 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 
 import com.samplecraft.secureclientadditions.ArtefactOwner;
 import com.samplecraft.secureclientadditions.ArtefactRules;
@@ -22,6 +19,7 @@ import com.samplecraft.secureclientadditions.net.AdminReplyPayload;
 import com.samplecraft.secureclientadditions.net.BanPayload;
 import com.samplecraft.secureclientadditions.net.ChallengeLedger;
 import com.samplecraft.secureclientadditions.net.ChallengePayload;
+import com.samplecraft.secureclientadditions.net.ClientReport;
 import com.samplecraft.secureclientadditions.net.CloseGamePayload;
 import com.samplecraft.secureclientadditions.net.HelloPayload;
 import com.samplecraft.secureclientadditions.net.InfoPayload;
@@ -845,64 +843,17 @@ public final class ScServer {
 
 	/** Reads the report of the client. */
 	private static JsonObject parse(String json) {
-		try {
-			JsonElement element = JsonParser.parseString(json);
-
-			return element instanceof JsonObject object ? object : null;
-		} catch (Exception e) {
-			return null;
-		}
+		return ClientReport.parse(json);
 	}
 
 	/** Reads a text out of the report. */
 	private static String string(JsonObject object, String key) {
-		JsonElement element = object.get(key);
-
-		if (element == null) {
-			return "";
-		}
-
-		try {
-			String value = element.getAsString();
-			return value == null ? "" : value;
-		} catch (Exception e) {
-			return "";
-		}
+		return ClientReport.string(object, key);
 	}
 
 	/** Reads the list of the mods out of the report. */
 	private static List<ModReportPayload.ModInfo> mods(JsonObject report) {
-		List<ModReportPayload.ModInfo> mods = new java.util.ArrayList<>();
-		JsonElement element = report.get("mods");
-
-		if (element == null) {
-			return mods;
-		}
-
-		JsonArray array;
-
-		try {
-			array = element.getAsJsonArray();
-		} catch (Exception e) {
-			return mods;
-		}
-
-		if (array == null) {
-			return mods;
-		}
-
-		for (int i = 0; i < array.size(); i++) {
-			JsonElement entry = array.get(i);
-
-			if (!(entry instanceof JsonObject object)) {
-				continue;
-			}
-
-			mods.add(new ModReportPayload.ModInfo(string(object, "id"), string(object, "name"),
-					string(object, "version"), string(object, "sha256"), string(object, "owner")));
-		}
-
-		return mods;
+		return ClientReport.mods(report);
 	}
 
 	/**
@@ -917,39 +868,7 @@ public final class ScServer {
 	 * @return the findings of the check
 	 */
 	private static List<ModReportPayload.Finding> findings(JsonObject report) {
-		List<ModReportPayload.Finding> findings = new java.util.ArrayList<>();
-		JsonElement element = report.get("findings");
-
-		if (element == null) {
-			return findings;
-		}
-
-		JsonArray array;
-
-		try {
-			array = element.getAsJsonArray();
-		} catch (Exception e) {
-			return findings;
-		}
-
-		if (array == null) {
-			return findings;
-		}
-
-		for (int i = 0; i < array.size(); i++) {
-			JsonElement entry = array.get(i);
-
-			if (!(entry instanceof JsonObject object)) {
-				continue;
-			}
-
-			findings.add(new ModReportPayload.Finding(string(object, "kind"), string(object, "id"),
-					string(object, "name"), string(object, "version"), string(object, "sha256"),
-					string(object, "owner"), string(object, "action"), string(object, "reason"),
-					string(object, "path")));
-		}
-
-		return findings;
+		return ClientReport.findings(report);
 	}
 
 	/**
