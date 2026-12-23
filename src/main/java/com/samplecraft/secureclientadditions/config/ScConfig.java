@@ -98,6 +98,22 @@ public final class ScConfig {
 		}
 
 		/**
+		 * Whether the entry names the file of the artefact.
+		 *
+		 * <p>An entry that names a file allows exactly that file. An entry that names
+		 * only the mod allows every file of that mod - the name of the file is then not
+		 * part of the permission.</p>
+		 *
+		 * <p>The name of the file is the one that the client uses: a name with a path
+		 * in it is not a file name and is not used at all.</p>
+		 *
+		 * @return whether the entry names a file
+		 */
+		public boolean hasTarget() {
+			return !targetName().isEmpty();
+		}
+
+		/**
 		 * Whether the launcher of the player is in charge of the file.
 		 *
 		 * <p>The official NoRisk launcher manages the mods of the official packs itself and

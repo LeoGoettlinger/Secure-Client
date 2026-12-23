@@ -19,8 +19,10 @@ import org.junit.jupiter.api.Test;
 class ModReportProofTest {
 	/** The mods of a report. */
 	private static final List<ModReportPayload.ModInfo> MODS = List.of(
-			new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "aaa", "LAUNCHER"),
-			new ModReportPayload.ModInfo("hackclient", "Hack Client", "1.0.0", "bbb", "PLAYER"));
+			new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "aaa", "LAUNCHER",
+					"sodium-WpLMZKBh.jar"),
+			new ModReportPayload.ModInfo("hackclient", "Hack Client", "1.0.0", "bbb", "PLAYER",
+					"hackclient.jar"));
 
 	@Test
 	void theProofIsTheSameForTheSameList() {
@@ -42,10 +44,30 @@ class ModReportProofTest {
 	@Test
 	void anotherListGivesAnotherProof() {
 		List<ModReportPayload.ModInfo> changed = List.of(
-				new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "ccc", "LAUNCHER"),
+				new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "ccc", "LAUNCHER",
+						"sodium-WpLMZKBh.jar"),
 				MODS.get(1));
 
 		assertNotEquals(ModReportProof.compute("nonce", MODS), ModReportProof.compute("nonce", changed));
+	}
+
+	/**
+	 * The name of the file belongs to the proof.
+	 *
+	 * <p>The allow list may name a file and not only a mod. The server decides with the
+	 * name of the file whether the file on the disk is the file that the allow list
+	 * allows. A name that is not covered by the proof could be changed on the way - the
+	 * server would then check a file that the client never reported.</p>
+	 */
+	@Test
+	void anotherFileNameGivesAnotherProof() {
+		List<ModReportPayload.ModInfo> changed = List.of(
+				new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "aaa", "LAUNCHER",
+						"evil.jar"),
+				MODS.get(1));
+
+		assertNotEquals(ModReportProof.compute("nonce", MODS), ModReportProof.compute("nonce", changed),
+				"der Name der Datei gehoert in den Beweis");
 	}
 
 	@Test

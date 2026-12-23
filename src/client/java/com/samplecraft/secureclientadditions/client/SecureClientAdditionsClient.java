@@ -504,10 +504,14 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 
 		for (InstalledArtefacts.Artefact artefact : InstalledArtefacts.mods()) {
 			ScConfig.AllowedEntry entry = ArtefactChecker.findEntry(config.allowedMods(), artefact);
-			ArtefactOwner owner = ArtefactRules.ownerOf(entry, ownership.ownerOf(artefact.file()), false);
+			ArtefactOwner owner = ArtefactRules.ownerOf(entry, ownership.ownerOf(artefact.file()),
+					false, artefact.fileName());
 
+			// Der Name der Datei gehoert in den Report: die Allowlist kann eine Datei
+			// benennen und nicht nur eine Mod. Nur mit dem Namen weiss der Server,
+			// ob die Datei auf der Platte die erlaubte ist.
 			mods.add(new ModReportPayload.ModInfo(artefact.id(), artefact.name(), artefact.version(),
-					artefact.sha256(), owner.name()));
+					artefact.sha256(), owner.name(), artefact.fileName()));
 		}
 
 		return mods;

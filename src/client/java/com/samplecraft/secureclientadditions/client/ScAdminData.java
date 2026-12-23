@@ -314,6 +314,15 @@ public final class ScAdminData {
 	}
 
 	/**
+	 * The number of entries that the draft adds to the allow list.
+	 *
+	 * @return the number of new entries
+	 */
+	public int allowlistDraftNewCount() {
+		return AllowlistWriter.newEntries(loadedMods(), this.config.allowedMods()).size();
+	}
+
+	/**
 	 * The file the draft of the allow list is written to.
 	 *
 	 * <p>The draft stands in the folder of the mod itself - it belongs to the game of the

@@ -110,7 +110,7 @@ def baue_instanz(wurzel: Path) -> Path:
 
 
 def test_instanz_mods(generator, instanz: Path, ausgabe: Path) -> None:
-    """Die Mods der Instanz gehoeren dem Launcher und sind festgenagelt."""
+    """Die Mods der Instanz sind festgenagelt - der Besitz folgt dem Beleg."""
     mods = generator.scan_mods(instanz / "mods")
 
     by_id = {eintrag["id"]: eintrag for eintrag in mods}
@@ -124,8 +124,36 @@ def test_instanz_mods(generator, instanz: Path, ausgabe: Path) -> None:
 
     eintrag = by_id["waypoints"]
 
-    pruefe(eintrag.get("owner") == "launcher",
-           "die Mod der Instanz gehoert dem Launcher")
+    # Ohne die .noriskpack ist der Besitz nicht bewiesen: im Mods-Ordner der
+    # Instanz liegen auch die Mods, die ein Spieler von Hand abgelegt hat.
+    pruefe(eintrag.get("owner") == "player",
+           "ohne .noriskpack gehoert die Mod der Instanz dem Spieler")
+
+    # Mit der .noriskpack ist es bewiesen: der Launcher liefert die Datei.
+    noriskpack = instanz / ".noriskpack"
+
+    with zipfile.ZipFile(noriskpack, "w") as archiv:
+        archiv.writestr("profile.json", "{}")
+        archiv.writestr("overrides/mods/waypoints-1.2.3.jar", "x")
+
+    bewiesen = generator.read_noriskpack(noriskpack)
+
+    pruefe(bewiesen == {"waypoints-1.2.3.jar"},
+           "die .noriskpack nennt die Mods des Administrators")
+
+    with_noriskpack = {eintrag["id"]: eintrag
+                       for eintrag in generator.scan_mods(instanz / "mods", bewiesen)}
+
+    pruefe(with_noriskpack["waypoints"].get("owner") == "launcher",
+           "mit der .noriskpack gehoert die Mod dem Launcher")
+    pruefe(with_noriskpack["createfly"].get("owner") == "player",
+           "eine Mod, die nicht in der .noriskpack steht, gehoert dem Spieler")
+    pruefe(with_noriskpack["waypoints"].get("target") == "waypoints-1.2.3.jar",
+           "der Eintrag nennt die erlaubte Datei")
+    pruefe("file" not in with_noriskpack["waypoints"],
+           "eine Datei des Launchers gehoert nicht ins ModPack-Repository")
+    pruefe("file" not in with_noriskpack["createfly"],
+           "eine Datei des Spielers gehoert nicht ins ModPack-Repository")
     pruefe(eintrag.get("version") == "1.2.3",
            "die Version kommt aus dem fabric.mod.json")
     pruefe(eintrag.get("versionFromJar") is True,
@@ -421,8 +449,10 @@ def test_lauf(generator, instanz: Path, wurzel: Path) -> None:
                "die Mod des offiziellen Packs gehoert dem Launcher")
 
     if "waypoints" in mods:
-        pruefe(mods["waypoints"].get("owner") == "launcher",
-               "die Mod der Instanz steht als Besitz des Launchers drin")
+        # Ohne die .noriskpack ist der Besitz nicht bewiesen: der Pfad kann die
+        # Mods des Administrators und die Mods des Spielers nicht unterscheiden.
+        pruefe(mods["waypoints"].get("owner") == "player",
+               "ohne .noriskpack gehoert die Mod der Instanz dem Spieler")
         pruefe("file" not in mods["waypoints"],
                "die Mod der Instanz nennt keine Datei im ModPack")
         pruefe(len(mods["waypoints"].get("sha256") or "") == 64,
@@ -447,9 +477,9 @@ def test_lauf(generator, instanz: Path, wurzel: Path) -> None:
         abgelegt = []
 
     pruefe("waypoints-1.2.3.jar" not in abgelegt,
-           "die Mod des Launchers wird nicht in das ModPack kopiert")
+           "die Mod des Spielers wird nicht in das ModPack kopiert")
     pruefe("createfly-0.9.jar" not in abgelegt,
-           "die zweite Mod des Launchers wird nicht in das ModPack kopiert")
+           "die zweite Mod des Spielers wird nicht in das ModPack kopiert")
 
     # Die Packs und Shader des ModPacks werden dagegen sehr wohl abgelegt.
     pruefe((ausgabe / "files" / "resourcepacks" / "MyPack.zip").is_file(),

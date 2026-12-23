@@ -38,7 +38,13 @@ public final class ModReportProof {
 	 *
 	 * <p>The mods are sorted by their id, so that the order in which the client found them
 	 * does not matter. The owner is not part of the text: the server checks the list of the
-	 * mods itself.</p>
+	 * mods itself and does not take the claim of the client for it.</p>
+	 *
+	 * <p>The name of the file <em>is</em> part of the text. The allow list may name a
+	 * file and not only a mod - the name of the file decides whether the file on the
+	 * disk is the file that the allow list allows. A name that is not covered by the
+	 * proof could be changed on the way, and the server would then check a file that
+	 * the client never reported.</p>
 	 *
 	 * @param nonce the random number of the server
 	 * @param mods the mods that are loaded
@@ -60,6 +66,7 @@ public final class ModReportProof {
 		for (ModReportPayload.ModInfo mod : sorted) {
 			builder.append('|').append(mod.id() == null ? "" : mod.id());
 			builder.append(':').append(mod.sha256() == null ? "" : mod.sha256());
+			builder.append(':').append(mod.file() == null ? "" : mod.file());
 		}
 
 		return builder.toString();

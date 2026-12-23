@@ -237,8 +237,11 @@ def test_pruefung(checker, instanz: Path, meta: Path) -> None:
 
         pruefe(mods.get("sodium", {}).get("besitzer") == "launcher",
                "die Mod aus dem Mod-Cache gehoert dem Launcher")
-        pruefe(mods.get("nrc-voicechat", {}).get("besitzer") == "player",
-               "die Mod aus dem verwalteten Ordner gehoert dem Spieler")
+        # Die Allowlist entscheidet den Besitz - genau so wie im Client. Der Pfad
+        # entscheidet nur, wenn die Allowlist die Datei nicht nennt.
+        pruefe(mods.get("nrc-voicechat", {}).get("besitzer") == "launcher",
+               "die Mod aus dem verwalteten Ordner gehoert dem Launcher, weil die "
+               "Allowlist sie so nennt")
         pruefe(mods.get("waypoints", {}).get("erlaubt") is False,
                "die eigene Mod ohne Eintrag ist nicht erlaubt")
 
@@ -384,6 +387,115 @@ def test_liste_des_launchers(checker, instanz: Path) -> None:
         pruefe(str(dateien[0]).endswith("x.jar"), "der Pfad wird ohne Leerzeichen gelesen")
 
 
+def test_identitaet(checker) -> None:
+    """Die Identitaet einer Datei - dieselben Regeln wie im Client."""
+
+    print("Die Identitaet der Dateien:")
+
+    # Zwei Namen, die sich nur in der Baustufe unterscheiden, meinen dieselbe
+    # Datei: der offizielle Pack liefert fuer jede Minecraft-Version eine andere.
+    pruefe(checker.gleiche_datei("sodium-WpLMZKBh.jar", "sodium-Q5eO2uNw.jar"),
+           "zwei Baustufen derselben Mod sind dieselbe Datei")
+    pruefe(checker.gleiche_datei("sodium-0.6.0.jar", "sodium-0.7.0.jar"),
+           "zwei Versionen derselben Mod sind dieselbe Datei")
+    pruefe(checker.gleiche_datei("sodium.jar", "sodium.jar.disabled"),
+           "eine gesperrte Datei ist dieselbe Datei")
+    pruefe(not checker.gleiche_datei("sodium-WpLMZKBh.jar", "evil.jar"),
+           "eine andere Datei ist nicht dieselbe Datei")
+    pruefe(not checker.gleiche_datei("sodium.jar", "sodium-WpLMZKBh.jar"),
+           "ein Name ohne Build ist nicht der Name mit einem Build")
+
+    # Ein neuer Build derselben Mod ist dieselbe Datei: die Build-Nummer steht
+    # bei den Mods des offiziellen Packs in der Mitte des Namens.
+    pruefe(checker.gleiche_datei("nrc-client-26.4.6297484-working+fabric.26.3.jar",
+                                 "nrc-client-26.4.6351046-working+fabric.26.3.jar"),
+           "ein neuer Build derselben Mod ist dieselbe Datei")
+    pruefe(not checker.gleiche_datei("nrc-client-26.4.6297484-working+fabric.26.3.jar",
+                                     "sodium-26.4.6297484-working+fabric.26.3.jar"),
+           "eine andere Mod mit derselben Nummer ist eine andere Datei")
+
+    # Ein Wort am Ende ist keine Baustufe - sonst wuerde eine Datei, die sich
+    # nur so nennt, den Schutz des Launchers erben.
+    pruefe(not checker.gleiche_datei("sodium-evil.jar", "sodium-WpLMZKBh.jar"),
+           "ein Wort am Ende ist keine Baustufe")
+    pruefe(not checker.gleiche_datei("nrc-client.jar", "nrc-AbCdEfGh.jar"),
+           "das Wort 'client' in nrc-client ist kein Build")
+    pruefe(not checker.gleiche_datei("nrc-client.jar", "nrc-standalone.jar"),
+           "zwei verschiedene Mods sind zwei Dateien")
+
+    # Die Suche nach dem Eintrag: nach der Pack-ID, nach der Fabric-Mod-ID, nach
+    # dem Anzeigenamen und nach dem Dateinamen.
+    allowlist = [
+        {"id": "wavey-capes", "modId": "waveycapes", "name": "Wavey Capes",
+         "target": "wavey-capes-HzJI5xeL.jar", "owner": "launcher"},
+        {"id": "sodium", "name": "Sodium", "target": "sodium-WpLMZKBh.jar",
+         "owner": "launcher"},
+    ]
+
+    pruefe(checker.finde_eintrag(allowlist, "waveycapes", "Wavey Capes",
+                                 "wavey-capes-HzJI5xeL.jar") is not None,
+           "ein Eintrag wird ueber die Fabric-Mod-ID gefunden")
+    pruefe(checker.finde_eintrag(allowlist, "wavey-capes", "Wavey Capes",
+                                 "wavey-capes-HzJI5xeL.jar") is not None,
+           "ein Eintrag wird ueber die Pack-ID gefunden")
+    pruefe(checker.finde_eintrag(allowlist, "unbekannt", "Unbekannt",
+                                 "unbekannt.jar") is None,
+           "eine fremde Mod hat keinen Eintrag")
+
+    # Ein Eintrag, der eine Datei benennt, erlaubt genau diese Datei.
+    eintrag = allowlist[1]
+
+    pruefe(checker.erlaubt_die_datei(eintrag, "sodium-WpLMZKBh.jar"),
+           "die erlaubte Datei ist erlaubt")
+    pruefe(checker.erlaubt_die_datei(eintrag, "sodium-Q5eO2uNw.jar"),
+           "dieselbe Mod in einer anderen Baustufe ist erlaubt")
+    pruefe(not checker.erlaubt_die_datei(eintrag, "evil.jar"),
+           "eine andere Datei, die sich wie die erlaubte Mod nennt, ist nicht erlaubt")
+    pruefe(checker.erlaubt_die_datei({"id": "x", "name": "X"}, "beliebig.jar"),
+           "ein Eintrag ohne Dateinamen erlaubt jede Datei der Mod")
+
+
+def test_ziel_und_gefahr(checker) -> None:
+    """Ein Eintrag mit Ziel erlaubt genau diese Datei - und nichts, was sich so nennt."""
+
+    print("Das Ziel einer Datei:")
+
+    allowlist = [{
+        "id": "sodium",
+        "name": "Sodium",
+        "version": "",
+        "sha256": "",
+        "target": "sodium-WpLMZKBh.jar",
+        "owner": "launcher",
+    }]
+
+    # Die erlaubte Datei und dieselbe Mod in einer anderen Baustufe.
+    pruefe(checker.erlaubt_die_datei(allowlist[0], "sodium-WpLMZKBh.jar"),
+           "die erlaubte Datei ist erlaubt")
+    pruefe(checker.erlaubt_die_datei(allowlist[0], "sodium-Q5eO2uNw.jar"),
+           "dieselbe Mod in einer anderen Baustufe ist erlaubt")
+
+    # Eine Datei, die sich nur so nennt.
+    pruefe(not checker.erlaubt_die_datei(allowlist[0], "sodium-evil.jar"),
+           "eine Datei mit einem anderen Suffix ist nicht erlaubt")
+    pruefe(not checker.erlaubt_die_datei(allowlist[0], "sodium.jar.disabled"),
+           "eine gesperrte Datei einer anderen Mod ist nicht erlaubt")
+
+    # Der Besitz gehoert zu der Datei, die der Eintrag nennt.
+    pruefe(checker.effektiver_besitzer(
+        Path("/tmp/x/sodium-WpLMZKBh.jar"), Path("/tmp/x"), [], None, allowlist[0],
+        "sodium-WpLMZKBh.jar") == "launcher",
+        "die erlaubte Datei gehoert dem Launcher")
+    pruefe(checker.effektiver_besitzer(
+        Path("/tmp/x/sodium-evil.jar"), Path("/tmp/x"), [], None, allowlist[0],
+        "sodium-evil.jar") == "player",
+        "eine Datei, die sich nur so nennt, gehoert dem Spieler")
+    pruefe(checker.effektiver_besitzer(
+        Path("/tmp/x/sodium-WpLMZKBh.jar"), Path("/tmp/x"), [], None, allowlist[0],
+        "sodium-WpLMZKBh.jar") == "launcher",
+        "die erlaubte Datei gehoert dem Launcher")
+
+
 def main() -> int:
     checker = lade_checker()
 
@@ -409,6 +521,12 @@ def main() -> int:
         print()
         print("Die Listendatei des Launchers:")
         test_liste_des_launchers(checker, instanz)
+
+        print()
+        test_identitaet(checker)
+
+        print()
+        test_ziel_und_gefahr(checker)
 
     print()
     print("Fehler:", len(fehler))

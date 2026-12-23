@@ -35,9 +35,14 @@ import com.samplecraft.secureclientadditions.config.SelfUpdate;
  *       official pack.</li>
  *   <li><strong>An own mod of the administrator is pinned.</strong> It comes out of the
  *       {@code .noriskpack} and the launcher delivers it, so the client must not install
- *       it a second time. The entry therefore names the launcher as the owner, it gets
- *       the hash and the version of the jar - and it must not name a file in the
- *       repository of the mod pack.</li>
+ *       it a second time. The entry gets the hash and the version of the jar - and it
+ *       must not name a file in the repository of the mod pack. <strong>The owner is
+ *       not guessed.</strong> The path cannot tell the own mods of the administrator
+ *       from the mods of the players - and an owner of the launcher is a protection that
+ *       never blocks and never reports. The entry therefore names the player as the
+ *       owner and the hint says what the administrator has to check. The generator
+ *       {@code scripts/generate_allowlist.py --noriskpack} has the
+ *       {@code .noriskpack} and can write the owner that is proven.</li>
  *   <li><strong>A mod that the launcher only fetched is not written down at all.</strong>
  *       The official launcher keeps the mods of the official pack in its mod cache - and
  *       it keeps the mods that the player installs with the built-in mod downloader in the
@@ -99,6 +104,20 @@ public final class AllowlistWriter {
 				return "Diese Datei gehoert dem ModPack: " + file + " - sie muss im Repository "
 						+ "des ModPacks liegen.";
 			}
+
+		if (OWNER_PLAYER.equals(owner) && sha256 != null && !sha256.isBlank()) {
+			// Die Mod liegt im Mods-Ordner der Instanz. Der Pfad kann nicht
+			// unterscheiden, ob das die eigene Mod des Administrators aus der
+			// .noriskpack ist oder eine Mod des Spielers. Der Generator mit
+			// --noriskpack kann das - der Entwurf hier kann es nicht.
+			return "Diese Mod liegt im Mods-Ordner der Instanz. Ist es deine eigene Mod "
+					+ "aus der .noriskpack, setze den Besitzer auf 'launcher' - dann "
+					+ "liefert der Launcher sie und der Client fasst sie nicht an. Der "
+					+ "Pfad kann das nicht unterscheiden; der Generator "
+					+ "(scripts/generate_allowlist.py --noriskpack) kann es. Die JAR "
+					+ "gehoert nicht ins ModPack-Repository - der Client installiert "
+					+ "sie nicht, sonst laeuft die Mod zweimal im Spiel.";
+		}
 
 			return "";
 		}
@@ -241,10 +260,23 @@ public final class AllowlistWriter {
 	/**
 	 * Builds a new entry for a mod that the allow list does not name yet.
 	 *
-	 * <p>The mod is the own mod of the administrator: it lies in the mods folder of the
-	 * instance, it comes out of the {@code .noriskpack} and the launcher delivers it. The
-	 * entry therefore names the launcher as the owner and it is pinned with its hash and
-	 * its version - the administrator wants this one build and no other one.</p>
+	 * <p>The mod lies in the mods folder of the instance. There are two kinds of files
+	 * there: the own mods of the administrator - they come out of the
+	 * {@code .noriskpack} and the launcher delivers them - and the mods that a player
+	 * put there by hand. <strong>The path cannot tell the two apart.</strong> Only the
+	 * {@code .noriskpack} says which is which.</p>
+	 *
+	 * <p>This class does not have the {@code .noriskpack}. It therefore does not name
+	 * the launcher as the owner: that would be a guess, and a guess in this direction is
+	 * the dangerous one. A file that the launcher owns is never touched - it is not
+	 * blocked, not replaced and not restored - and a guess would hand that protection to
+	 * every file that lies in the mods folder of the instance, including the ones of the
+	 * players. The entry therefore names the player as the owner, which is what the path
+	 * says, and the hint says what the administrator has to check.</p>
+	 *
+	 * <p>The generator {@code scripts/generate_allowlist.py} has the
+	 * {@code .noriskpack} and can therefore write the owner that is proven - see its
+	 * option {@code --noriskpack}.</p>
 	 *
 	 * <p><strong>The entry must not name a file in the mod pack repository.</strong> The
 	 * client does not install a file of the launcher - it would end up twice in the game,
@@ -275,7 +307,7 @@ public final class AllowlistWriter {
 
 		return withCompleteness(new Entry(id, mod.name(), version,
 				mod.sha256() == null ? "" : mod.sha256(),
-				target, "", "", OWNER_LAUNCHER, "", !version.isBlank(), true));
+				target, "", "", OWNER_PLAYER, "", !version.isBlank(), true));
 	}
 
 	/**

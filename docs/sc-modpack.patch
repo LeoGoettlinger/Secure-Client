@@ -1,899 +1,1292 @@
 diff --git a/Prompt.md b/Prompt.md
-index 0206b06..56aad02 100644
+index 56aad02..8d9d253 100644
 --- a/Prompt.md
 +++ b/Prompt.md
-@@ -30,11 +30,13 @@ sie neu und startet das Spiel neu, damit die neue Version verwendet wird. Damit
- Repo immer die Quelle der Wahrheit - auch fuer die Dateien selbst.
+@@ -432,6 +432,78 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
+   Log. Das gilt fuer die erzwungenen Konfigurationsdateien (`forcedConfigFiles[].target`) genauso:
+   dort darf der Pfad in einen Unterordner des Spielverzeichnisses zeigen, aber nicht aus dem
+   Spielverzeichnis heraus.
++
++#### Die Identitaet einer Datei - der Name einer Mod ist nicht der Name einer Datei
++
++Das ist die Regel, an der die meisten Fehler passieren, und sie hat zwei Seiten:
++
++* **Ein Eintrag ohne `target` erlaubt die ganze Mod.** Jede Datei dieser Mod ist erlaubt -
++  die Baustufe, die der Launcher liefert, und alles, was sich so nennt.
++* **Ein Eintrag mit `target` erlaubt genau diese Datei.** Der offizielle Pack liefert fuer
++  jede Minecraft-Version eine andere Baustufe: `sodium-WpLMZKBh.jar` fuer 26.3 und
++  `sodium-Q5eO2uNw.jar` fuer 26.4. Das ist **dieselbe** Datei.
++
++**Wann zwei Namen dieselbe Datei meinen.** Der Name einer Datei sagt am Ende, was er
++enthaelt. Der Client vergleicht die Namen nach drei Regeln:
++
++| Was sich unterscheidet | Beispiel | Dieselbe Datei? |
++| --- | --- | --- |
++| nichts | `sodium-WpLMZKBh.jar` | ja |
++| nur die Endung | `sodium.jar` und `sodium.jar.disabled` | ja |
++| nur die **Version** | `sodium-0.6.0.jar` und `sodium-0.7.0.jar` | ja |
++| nur die **Baustufe** | `sodium-WpLMZKBh.jar` und `sodium-Q5eO2uNw.jar` | ja |
++| nur die **Build-Nummer in der Mitte** | `nrc-client-26.4.6297484-working+fabric.26.3.jar` und `nrc-client-26.4.6351046-working+fabric.26.3.jar` | ja |
++| ein **Wort** | `sodium-evil.jar` und `sodium-WpLMZKBh.jar` | **nein** |
++| die **Form** | `sodium.jar` und `sodium-WpLMZKBh.jar` | **nein** |
++
++* Eine **Version** ist ein Teil, der mit einer Ziffer beginnt: `0.6.0`, `26.3`.
++* Eine **Baustufe** ist ein Teil aus **genau acht Zeichen** mit gemischten Gross- und
++  Kleinbuchstaben - so sehen die Build-Ids von Modrinth aus (`WpLMZKBh`, `Q5eO2uNw`,
++  `kyy7dbrZ`). Ein Wort ist **keine** Baustufe: `client` in `nrc-client` ist ein Wort,
++  und `evil` in `sodium-evil` auch.
++* Bei der **Build-Nummer in der Mitte** bleiben die Buchstaben an ihrer Stelle; nur die
++  Ziffern sind frei. Die Mods des offiziellen Packs tragen sie dort, weil sie aus dem
++  Maven-Repo des Launchers kommen.
++
++**Die Form muss auf beiden Seiten gleich sein.** `sodium.jar` ist **nicht**
++`sodium-WpLMZKBh.jar`: der nackte Name sagt nichts ueber den Inhalt. Sonst koennte ein
++Cheat-Client den einfachsten Namen nehmen (`sodium.jar`) und waere die erlaubte Datei.
++
++**Eine Datei, die sich nur so nennt, ist eine andere Datei.** Sie erbt den Schutz des
++Launchers nicht: ein Cheat-Client, der sich `sodium` nennt und im Mods-Ordner des Spielers
++liegt, wird gesperrt wie jeder andere Spieler-Fund - er wird nicht deshalb geschont, weil
++die offizielle Sodium in der Allowlist steht. Das ist der Grund, warum der Besitz eines
++Eintrags an die Datei gebunden ist, die er nennt:
++
++* **Nennt die Allowlist die Datei, entscheidet die Allowlist den Besitz.** Ein Eintrag mit
++  `owner: "launcher"` macht die Datei zu einer Datei des Launchers, ein Eintrag mit
++  `owner: "player"` zu einer Datei des Spielers.
++* **Nennt die Allowlist die Datei nicht, entscheidet der Pfad.** Eine Datei, die die
++  Allowlist nicht kennt, gehoert dem Spieler - auch wenn sie im Mod-Cache des Launchers
++  liegt. Das ist der Fall, in dem der Launcher die Mod des offiziellen Packs und die Mod,
++  die der Spieler ueber den eingebauten Mod-Downloader installiert hat, im selben Cache
++  ablegt.
++
++**Die Regel ist absichtlich streng.** Eine Datei des Launchers, die der Client nicht
++erkennt, wird **gemeldet** - das ist eine Beschwerde, kein Verlust. Andersherum wuerde eine
++Datei durch die Allowlist rutschen und weder gesperrt noch gemeldet. Wenn der Administrator
++nach einem Update des offiziellen Packs eine Meldung ueber alle Mods sieht, ist die
++Allowlist veraltet und muss neu erzeugt werden.
++
++**Was der Server daraus macht:** Der Server arbeitet mit denselben Regeln. Er uebernimmt
++den Besitzer aus der Allowlist und aus dem Dateinamen - nicht aus der Behauptung des
++Clients. Eine Datei, die die Allowlist nicht nennt, wird als Besitz des Spielers
++gefuehrt, wenn der Client das sagt, und als Besitz der Installation, wenn der Client
++gar nichts dazu sagt. Ein gemeldeter Besitz des Launchers fuer eine Datei, die die
++Allowlist nicht nennt, wird **nicht** als Meldung gewertet - der Client koennte damit
++jede Datei als Launcher-Datei ausgeben.
++
++**Was der Client mit dem Fund macht:** Eine Datei des Spielers wird **gesperrt, aber
++nicht geloescht**: sie wird in `<name>.jar.disabled` umbenannt und beim naechsten Start
++nicht mehr geladen. Sie bleibt auf der Festplatte, damit der Spieler sie zurueckholen
++kann. Der Server arbeitet nur mit Audit und Sperren - er loescht keine Datei, weder auf
++dem Server noch bei den Spielern.
++
+ * **`owner`** - wer die Datei verwaltet. Drei Werte:
+   * `modpack` (Vorgabe): das ModPack besitzt die Datei. Der Client laedt sie aus
+     `files/` bzw. von `url`, aktualisiert sie und ersetzt sie, wenn sie fehlt oder nicht mehr
+@@ -591,6 +663,25 @@ Der Launcher laedt die lose JARs aus `<Instanz>/mods` **ohne jede Pruefung** - s
+ sich wie eine Mod verhalten, die der Spieler selbst hinzugefuegt hat. Der Client ist damit
+ das einzige, was einen Cheat-Client in diesem Ordner aufspueren kann.
  
- Die Mods des offiziellen NoRisk-Packs stehen dabei **nicht** als Dateien in diesem Repo,
--sondern mit ihrer **Adresse** in der Allowlist. Der Client laedt sie in seinen Cache
--(`<gameDir>/secure-client-additions/cache/mod_cache/`) und legt sie von dort in den
--`mods`-Ordner - so wie der offizielle NoRisk Launcher es mit seinem `mod_cache` macht.
--Nur Dateien, die es nirgends anders gibt, liegen unter `secure-client/files/`. Siehe
--Abschnitt 8.
-+sondern mit ihrer **Adresse** in der Allowlist - und sie gehoeren dem **Launcher**
-+(`owner: "launcher"`). Der Client laedt sie nicht: der offizielle NoRisk Launcher laedt
-+sie in seinen `mod_cache` und gibt sie von dort an den Loader. Zwei Kopien derselben Mod
-+lassen das Spiel nicht starten, und der Launcher darf seine Dateien jederzeit aktualisieren.
-+Der Client **prueft** sie nur - nach dem Namen, und nach `version` und `sha256`, wenn der
-+Eintrag sie nennt. Nur Dateien, die es nirgends anders gibt, liegen unter
-+`secure-client/files/`. Siehe Abschnitt 8.
++**Die Liste des Launchers enthaelt beides.** Die Meta-Datei, die der Launcher mit
++`fabric.addMods` uebergibt, enthaelt die Mods aus dem Cache des Launchers **und** die
++Mods des Spielers aus `<Instanz>/mods` — in einer einzigen Liste. Die Liste allein kann
++die beiden nicht unterscheiden; das kann nur der **Pfad**:
++
++* Der Mod-Cache des Launchers liegt **ausserhalb** des Spielverzeichnisses
++  (`<Launcher-Daten>/mod_cache` neben `<Launcher-Daten>/profiles`).
++* `<Instanz>/mods` liegt **innerhalb** des Spielverzeichnisses.
++
++Der Client wertet deshalb den Pfad aus und nicht die Liste: eine Datei der Launcher-Liste,
++die im Spielverzeichnis liegt, gehoert dem **Spieler** und wird gesperrt. Eine Datei
++ausserhalb gehoert dem **Launcher** und wird nur gemeldet. Wer diese Regel umkehrt,
++wuerde genau die Mods durchlassen, die man stoppen will.
++
++**Sperren heisst umbenennen, nicht loeschen.** Der Launcher nimmt nur Dateien, deren Name
++auf `.jar` endet (`collect_instance_root_mods`). Eine gesperrte Mod heisst deshalb
++`<name>.jar.disabled` — der Launcher laedt sie beim naechsten Start nicht mehr. Der
++Launcher selbst benutzt dieselbe Konvention, um eine Mod des Spielers zu parken.
++
+ **Der Mod-Installer des Launchers ist dasselbe.** Eine Mod, die der Spieler ueber den
+ Mod-Installer hinzufuegt, landet im flachen `<Instanz>/mods` und wird von dort geladen. Sie
+ gehoert damit dem **Spieler**, nicht dem Launcher: der Client sperrt sie, wenn sie nicht
+@@ -651,6 +742,23 @@ ModPacks. Sie kommen vom Launcher, nicht vom Client - also `"owner": "launcher"`
+ `version` und `sha256`. Sie duerfen **kein** `file` nennen: der Client installiert sie
+ nicht, und die Datei gehoert nicht ins ModPack-Repo.
+ 
++**Der Beleg fuer den Besitz - und warum der Pfad nicht reicht.** Im Mods-Ordner der
++Instanz liegen die Mods des Administrators **und** die Mods, die ein Spieler von Hand
++abgelegt hat. Der Pfad kann die beiden nicht unterscheiden. Und der Besitz des Launchers
++ist ein Schutz, der nie blockiert und nie meldet - ihn zu raten waere der gefaehrliche
++Rat: eine so geratene Datei wuerde nie gesperrt und nie gemeldet.
++
++Deshalb gibt es zwei Wege, und der zweite ist der belegte:
++
++| Weg | Was er tut | Wann |
++| --- | --- | --- |
++| `scripts/generate_allowlist.py --noriskpack <datei>` | liest `overrides/mods/` aus dem Archiv, markiert die Mods **dieser** Namen als `"owner": "launcher"` und alle anderen Mods des Mods-Ordners als `"owner": "player"` | der Administrator hat die `.noriskpack` |
++| die Seite **"Modpack"** im Admin-Menue (Minus-Taste) | schreibt `"owner": "player"` und sagt im Hinweis, dass der Besitzer auf `launcher` zu setzen ist, wenn es die eigene Mod aus der `.noriskpack` ist | der Administrator arbeitet im Spiel |
++
++Ohne den Beleg wird **nicht** geraten: der Entwurf nennt den Spieler als Besitzer und
++weist den Administrator darauf hin, was er zu pruefen hat. Eine Mod des Spielers, die so
++eingetragen wird, wird gesperrt - das ist die sichere Richtung.
++
+ ### Mods ohne `sha256`
+ 
+ Ein Eintrag **ohne** `sha256` erlaubt die Mod, prueft aber nur den Namen. Das ist praktisch,
+@@ -816,9 +924,26 @@ immer die UUID in die Datei.
+ kann, ist ebenfalls eine leere Liste - nicht "alle duerfen".
+ 
+ Die Rechte aus `admins.json` gelten fuer die **Server**-Aktionen. Das lokale
+-Admin-Menue des Clients (Minus-Taste) ist davon getrennt: es zeigt die Daten des
+-Clients und erlaubt die lokale Verwaltung (Pruefungen, Sperren zurueckholen,
+-Handregeln) - diese Rechte braucht niemandem.
++Admin-Menue des Clients (Minus-Taste) zeigt die Daten des Clients und erlaubt die
++lokale Verwaltung (Pruefungen, Sperren zurueckholen, Handregeln).
++
++**Das Admin-Menue oeffnet nicht fuer jeden.** Es zeigt, welche Mods geladen sind und
++was der Server ueber den Spieler bekommen wuerde - das sind Angaben ueber die Maschine
++des Spielers. Duerfen oeffnen es nur:
++
++* die Spieler aus `allowed-usernames.json` - sie sind von den Pruefungen ausgenommen
++  und sehen deshalb den Zustand ihrer eigenen Maschine;
++* die Administratoren aus `admins.json` - sie entscheiden, was der Server mit einer
++  Meldung macht. Erkannt werden sie **ueber die UUID**; der Name reicht nur, wenn die
++  Liste ueberhaupt keine UUID nennt;
++* der Besitzer der Maschine, wenn er die Pruefungen auch fuer sich laufen laesst
++  (`checksForMe` in `admin.json` neben dem Cache der Mod - das ist eine lokale Datei,
++  die nur der Besitzer der Maschine schreiben kann).
++
++Fuer alle anderen bleibt das Menue zu. Sie sehen eine kurze Meldung, **keinen** Inhalt.
++Laesst sich die Konfiguration des ModPacks nicht lesen, bleibt das Menue ebenfalls zu:
++ohne die Listen der ausgenommenen Spieler und der Administratoren laesst sich niemand
++erkennen.
  
  ---
  
-@@ -244,6 +246,70 @@ ausliefert.
- Beide Wege kann man mischen: die Mods des offiziellen Packs behalten ihre Adresse, eigene
- Resource Packs und Shader kommen aus der Instanz dazu.
- 
-+### Die Allowlist im Spiel erzeugen - die Seite "Modpack" im Admin-Menue
-+
-+Der Administrator einer Instanz muss seine eigenen Mods in die Allowlist bekommen, und die
-+Mods des offiziellen Packs sind ueber den Launcher ueberall installiert. Das Admin-Menue des
-+Clients (Minus-Taste) hat dafuer die Seite **"Modpack"**:
-+
-+* Sie vergleicht die **gerade geladenen** Mods mit der Allowlist des ModPacks und sagt,
-+  ob sie zusammenpassen. Zu jeder geladenen Mod steht, ob sie erlaubt ist, ob ihr SHA-256
-+  abweicht und ob ihre Version abweicht. Die Mods des Launchers werden mit verglichen -
-+  der Client sperrt sie zwar nie, aber der Administrator soll sehen, wenn seine Allowlist
-+  eine Mod des offiziellen Packs nicht nennt.
-+* Die Eintraege der Allowlist, die **nicht geladen** sind, werden ebenfalls genannt. Das
-+  ist kein Fehler: `nrc-mini` und `nrc-standalone` sind Alternativen zum Produktionspack.
-+* Ein Knopf **"Allowlist erzeugen"** schreibt die Eintraege der Allowlist als JSON in
-+  `<gameDir>/secure-client-additions/allowlist-entwurf.json` und legt sie in die
-+  Zwischenablage. Der Administrator kopiert sie in die `mods`-Liste der `allowlist.json` des
-+  ModPack-Repos. Unter dem Entwurf stehen die **Hinweise** zu den neuen Eintraegen (was
-+  der Administrator noch tun muss) und die Mods, die **nicht eingetragen** wurden und
-+  warum.
-+
-+**Drei Regeln fuer den Entwurf - sie sind wichtig:**
-+
-+* **Der Entwurf ist die Allowlist, wie sie ist, plus die Mods, die noch nicht drin
-+  stehen.** Die Reihenfolge der Allowlist bleibt erhalten, damit der Unterschied beim
-+  Einfuegen klein bleibt. Die Eintraege, die **nicht geladen** sind, bleiben auch stehen:
-+  `nrc-mini` und `nrc-standalone` sind Alternativen zum Produktionspack und werden bei
-+  `norisk-prod` nie geladen. Sie zu streichen waere ein Fehler - wer den Entwurf einfuegt,
-+  wuerde die beiden Nightly-Packs verlieren.
-+* **Ein Eintrag, der schon in der Allowlist steht, bleibt unveraendert.** Sein SHA-256 ist
-+  der Beweis, dass die Datei nicht ausgetauscht wurde. Ein Eintrag, der neu aus einem
-+  laufenden Spiel gebaut wird, wuerde eine ausgetauschte Datei als "richtig" aufnehmen -
-+  der Beweis waere aus dem Cheat selbst gebaut. Deshalb werden bestehende Eintraege
-+  niemals ueberschrieben; nur unbekannte Mods bekommen einen neuen Eintrag.
-+* **Eine Mod des offiziellen Packs bekommt weder SHA-256 noch Version.** Der offizielle
-+  Launcher liefert die Mods des offiziellen Packs in einer anderen Baustufe fuer jeden
-+  Loader und jede Minecraft-Version. Ein Hash aus einem Build wuerde bei jedem Spieler
-+  eine Meldung erzeugen. Ihre Adresse muss aus dem offiziellen Pack uebernommen und in der
-+  `Prompt.md` dokumentiert werden. **Offiziell ist eine Mod nur, wenn die Allowlist sie
-+  als Launcher-Mod nennt** (`owner: "launcher"`) - der offizielle Launcher laedt die Mods
-+  des offiziellen Packs in seinen Mod-Cache und die Mods, die der Spieler mit dem
-+  eingebauten Mod-Downloader installiert, in denselben Cache.
-+* **Eine eigene Mod des Administrators wird festgenagelt.** Sie liegt in `mods/` der
-+  Instanz, weil der Import der `.noriskpack` sie dorthin entpackt, und der Launcher
-+  liefert sie. Ihr Eintrag bekommt ihren SHA-256 und ihre Version aus dem JAR und nennt
-+  den **Launcher** als Besitzer (`owner: "launcher"`) - der Client darf sie nicht selbst
-+  installieren, sonst laeuft die Mod zweimal im Spiel und das Spiel startet nicht. Sie
-+  darf deshalb **kein** `file` nennen: ihre JAR gehoert in die `.noriskpack`, nicht ins
-+  ModPack-Repository.
-+
-+**Und eine Mod, die der Launcher nur geholt hat, wird gar nicht eingetragen.** Der
-+offizielle Launcher legt die Mods des offiziellen Packs in seinen Mod-Cache - und die
-+Mods, die der Spieler mit dem eingebauten Mod-Downloader installiert, in denselben Cache.
-+Der Pfad allein kann die beiden nicht unterscheiden; nur die Allowlist kann es, weil sie
-+die Mods des offiziellen Packs als `owner: "launcher"` nennt. Eine Mod aus dem Cache,
-+die die Allowlist **nicht** nennt, ist keine Mod des ModPacks: der Spieler wollte sie
-+haben, der Launcher hat sie nur geholt. Sie wird **nicht** in die Allowlist geschrieben -
-+die Allowlist ist die Erlaubnisliste des ModPacks, und ein Eintrag wuerde die Mod allen
-+Spielern erlauben. Sie bleibt, was sie ist: eine Mod des **Spielers**, und damit eine
-+Meldung im Report, aber kein Eintrag.
-+
-+Der Entwurf nennt solche Mods unter der Ueberschrift **"Nicht eingetragen"**, damit der
-+Administrator sieht, dass sie fehlen - und er bleibt bei ihnen, bis der Administrator
-+sie selbst eintragt.
-+
- ### Was der Checker verlangt
- 
- * Jede gesetzte `version` einer Mod muss aus dem `fabric.mod.json` stammen und ist dann mit
-@@ -272,10 +338,10 @@ Adresse aus der Allowlist:
- {
-   "id": "secureclientadditions",
-   "name": "Secure Client Additions",
--  "version": "1.1.6",
--  "sha256": "fdf20cbf548a1bc5a3b67e06dc2ce7e63ed7a5bbeb936907133faa1895e71d04",
--  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.6/secure-client-additions-1.1.6.jar",
--  "target": "secure-client-additions-1.1.6.jar",
-+  "version": "1.1.8",
-+  "sha256": "01dd67e4c4779bed82f81f765a32e9589d9495a8b97f3bfd221417e9949e1aad",
-+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.8/secure-client-additions-1.1.8.jar",
-+  "target": "secure-client-additions-1.1.8.jar",
-   "owner": "modpack"
- }
- ```
-@@ -339,6 +405,11 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
-   abweicht. Das offizielle Pack nennt die Voice-Chat-Mod `simple-voice-chat`, die Mod
-   selbst heisst `voicechat`. Trägt der Generator beide, wird `modId` gesetzt - der Client
-   vergleicht dann beide.
-+* **Der Vergleich ignoriert die Trennzeichen.** `wavey-capes`, `wavey_capes` und
-+  `Wavey Capes` sind für den Client dieselbe Mod. Das ist wichtig, weil das offizielle
-+  Pack eine Mod nach dem **Slug ihres Projekts** nennt, die Mod selbst aber eine andere id
-+  in ihrer `fabric.mod.json` ankündigt. `modId` löst das Problem, wenn die JAR
-+  vorliegt - ohne sie bleibt nur die Regel mit den Trennzeichen.
- * **`version`** - die Version der Mod. Wird nur geprueft, wenn sie angegeben ist.
-   Bei Resource Packs und Shadern ist sie optional.
-   **Wichtig: die Version muss aus dem `fabric.mod.json` der JAR stammen**, denn der Client
-@@ -377,6 +448,15 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
-     stellt sie nicht wieder her - er darf sie nur melden.
- * **Nicht gelistete Mods sind nicht verboten - sie werden nur gesperrt.** Der Client richtet
-   sich nach dem **Besitzer** der Datei, nicht nach dem Listenstatus allein:
-+  * **Die Allowlist entscheidet, ob eine Datei dem Launcher gehoert.** Der offizielle
-+    Launcher laedt die Mods des offiziellen Packs in seinen Mod-Cache - und die Mods, die
-+    der Spieler mit dem eingebauten Mod-Downloader (Modrinth/CurseForge) installiert, in
-+    denselben Cache und in dieselbe Listendatei (`fabric.addMods`). Der Pfad allein kann
-+    die beiden nicht unterscheiden. **Eine Datei, die die Allowlist nicht nennt, gehoert dem
-+    Spieler** - der Launcher hat sie nur geholt. Erst ein Eintrag mit `owner: "launcher"`
-+    macht eine Mod zu einer offiziellen Mod des Launchers. Vor dieser Regel wurde eine
-+    so installierte Mod stillschweigend akzeptiert: sie wurde nie geprueft, nie gemeldet
-+    und stand nie im Report an den Server.
-   * Der Besitz des **Launchers** (`owner: "launcher"`, der Mod-Cache des offiziellen
-     Launchers, dessen eigener Mod-Ordner) schuetzt die Datei vor jeder Aenderung durch
-     den Client. Der Launcher darf diese Dateien jederzeit aktualisieren - der Client
-@@ -385,14 +465,22 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
-     Report, ohne die Datei zu aendern. Fehlt eine so festgenagelte Datei des Launchers,
-     schreibt der Client das ins Log - installieren kann er sie nicht, das kann nur der
-     Launcher.
-+  * **Der Mod-Cache des Launchers wird nie umbenannt.** Eine Datei, die der Launcher
-+    verwaltet, kann der Client nicht sperren: der Launcher schreibt seine Listendatei bei
-+    jedem Start neu und laedt die Datei bei Bedarf erneut herunter - ein umbenanntes JAR
-+    waere im naechsten Start wieder da, und die Listendatei zeigte auf eine Datei, die
-+    es nicht gibt. Eine nicht erlaubte Mod aus dem Cache wird deshalb **gemeldet** - im
-+    Log, im Report an den Server und ueber den Server in der Sperre - aber die Datei
-+    bleibt liegen.
-   * Der Besitz des **ModPacks** (`owner: "modpack"`) darf repariert werden: eine fehlende
-     oder falsche Datei wird aus `files/` bzw. von `url` neu geholt.
-   * Der Besitz des **Spielers** (`owner: "player"` und alles, was der Allowlist unbekannt
--    ist und im Mods-Ordner des Spiels liegt) wird **gesperrt, aber nie geloescht**. Die Datei
--    wird in `<name>.jar.disabled` umbenannt und damit beim naechsten Start nicht mehr
--    geladen. Sie bleibt auf der Festplatte: der Spieler kann sie zurueckholen, verschieben
--    oder selbst in die Allowlist aufnehmen. Das Zurueckholen geht auch ueber das
--    Admin-Menue (Minus-Taste).
-+    ist) wird **gesperrt, aber nie geloescht** - sofern der Spieler die Datei ueberhaupt
-+    ablegen konnte, also wenn sie im Mods-Ordner des Spiels liegt. Die Datei wird in
-+    `<name>.jar.disabled` umbenannt und damit beim naechsten Start nicht mehr geladen. Sie
-+    bleibt auf der Festplatte: der Spieler kann sie zurueckholen, verschieben oder selbst
-+    in die Allowlist aufnehmen. Das Zurueckholen geht auch ueber das Admin-Menue
-+    (Minus-Taste).
-   * Der Besitz der **Installation** (Java-Runtime, Bibliotheken des Loaders, Agenten des
-     Systems) wird nur gemeldet. Der Client fasst diese Dateien nicht an.
-   * Ausgenommen sind nur `secureclientadditions` (die Mod selbst) und `fabric-api` /
-@@ -404,6 +492,13 @@ bisherigen Allowlist und holt die fehlenden Angaben ueber die GitHub-API.
-   Praktisch fuer bekannte Cheat-Clients. Sie wird gesperrt, nicht geloescht.
- * **`restoreMissingFiles`** - wenn `true`, laedt die Mod erlaubte Dateien aus `files/` nach,
-   falls sie fehlen oder einen anderen Hash haben. Das gilt nur fuer Dateien des ModPacks.
-+* **`kickOnNotAllowedMod`** - wenn `true` (Vorgabe), entfernt der **Server** einen Spieler,
-+  dessen Report eine Mod des Spielers nennt, die nicht erlaubt ist. Das ist der Hebel,
-+  mit dem der Server die Allowlist durchsetzt - der Client selbst sperrt nur Dateien, die
-+  der Spieler ablegen konnte. **`false` setzen, wenn das offizielle NoRisk-Pack ein Mod
-+  bekommen hat, das die Allowlist noch nicht kennt:** dann werden die Spieler nur gemeldet
-+  und nicht entfernt, bis die Allowlist neu erzeugt wurde. Der Wert steht in der
-+  Allowlist-Datei, nicht in `main.json`.
- 
- ### Agenten und Injektionen
- 
-@@ -849,14 +944,18 @@ Es gibt zwei moegliche Wege. **Welcher benutzt wird, steht im Eintrag selbst.**
- Der Zielordner ergibt sich aus der Liste, in der der Eintrag steht:
- `mods` -> `mods/`, `resourcePacks` -> `resourcepacks/`, `shaders` -> `shaderpacks/`.
- 
--### Die Mods des NoRisk Clients kommen ueber `url`
-+### Die Mods des NoRisk Clients kommen ueber `url` - und der Client laedt sie nicht
- 
- Die Mods des offiziellen NoRisk-Packs liegen **nicht** als Dateien in diesem Repo. Sie werden
- von den offiziellen NoRisk-Repositories geladen, genau so wie es der offizielle NoRisk Launcher
- macht: der Launcher laedt jede Mod einmal in einen Cache
--(`<Launcher-Daten>/mod_cache/`) und kopiert sie von dort in die Instanz. Das Secure Client
--Additions macht es genauso - es laedt die Mod beim ersten Start in
--`<Spielverzeichnis>/secure-client-additions/cache/mod_cache/` und legt sie dann in `mods/`.
-+(`<Launcher-Daten>/mod_cache/`) und gibt sie von dort an den Loader.
-+
-+**Der Client installiert sie nicht.** Eine Datei mit `owner: "launcher"` wird vom Client
-+weder heruntergeladen noch ersetzt noch wiederhergestellt - der Launcher liefert sie, und
-+zwei Kopien derselben Mod lassen das Spiel nicht starten. Der Client **prueft** sie nur:
-+nach dem Namen, und nach `version` und `sha256`, wenn der Eintrag sie nennt. Eine
-+abweichende Datei wird gemeldet, nicht ersetzt.
- 
- Deshalb steht in der Allowlist der offiziellen Mods die Adresse und nicht der Dateipfad:
- 
-@@ -869,7 +968,8 @@ Deshalb steht in der Allowlist der offiziellen Mods die Adresse und nicht der Da
-       "version": "0.6.0",
-       "sha256": "...",
-       "url": "https://api.modrinth.com/maven/maven/modrinth/sodium/bAZQdGpg/sodium-bAZQdGpg.jar",
--      "target": "sodium-bAZQdGpg.jar"
-+      "target": "sodium-bAZQdGpg.jar",
-+      "owner": "launcher"
-     }
-   ]
- }
-@@ -878,9 +978,10 @@ Deshalb steht in der Allowlist der offiziellen Mods die Adresse und nicht der Da
- Der Dateiname entspricht der Regel des offiziellen Launchers:
- `<artifactId oder Projekt-Slug>-<Build>.jar`, zum Beispiel `sodium-bAZQdGpg.jar`.
- 
--**Ein Eintrag mit `url` wird beim Herunterladen gegen `sha256` geprueft.** Passt der Hash
--nicht, wird die Datei **nicht** installiert. Deshalb gehoert bei einer offiziellen Mod immer
--ein Hash in den Eintrag.
-+**Ein Eintrag, den der Client installiert, wird beim Herunterladen gegen `sha256`
-+geprueft.** Passt der Hash nicht, wird die Datei **nicht** installiert. Das betrifft die
-+Dateien mit `owner: "modpack"`. Bei einer offiziellen Mod (`owner: "launcher"`) prueft
-+der Client nur, ob die installierte Datei zum Eintrag passt - er laedt sie nie.
- 
- ### `files/` wird nur von einer installierten Instanz befuellt
- 
-@@ -1036,10 +1137,10 @@ Die Datei `main.json` muss immer unter dem Basis-URL-Pfad liegen und heisst imme
-   ```
- * **`Sample_Craft` bleibt in `allowed-usernames.json`.** Das ist der Administrator.
- * **Die Mods des NoRisk Clients kommen ueber ihre Adresse, nicht ueber `files/`.** Sie
--  werden vom Client in `<Spielverzeichnis>/secure-client-additions/cache/mod_cache/`
--  zwischengespeichert und von dort in den `mods`-Ordner gelegt - so wie der offizielle
--  NoRisk Launcher es mit seinem `mod_cache` macht. `files/` braucht nur die Dateien, die es
--  nirgends anders gibt: Resource Packs und Shader aus einer installierten Instanz.
-+  gehoeren dem Launcher (`owner: "launcher"`): der offizielle NoRisk Launcher laedt sie in
-+  seinen `mod_cache` und gibt sie von dort an den Loader. Der Client installiert sie
-+  nicht - er prueft sie nur. `files/` braucht nur die Dateien, die es nirgends anders gibt:
-+  Resource Packs und Shader aus einer installierten Instanz.
- * **Keine Geheimnisse.** Alles in diesem Repo ist oeffentlich lesbar - Passwoerter oder Tokens
-   gehoeren hier nicht hinein.
- * **Der Server bleibt konfigurationsfrei.** Es gibt keine Server-Config-Datei und keine
-diff --git a/README.md b/README.md
-index 40327f7..a37f933 100644
---- a/README.md
-+++ b/README.md
-@@ -28,7 +28,7 @@ secure-client/
- | Datei | Stand |
- |---|---|
- | `main.json` | `server.address = play.samplecraft.net`, Port `25565` (SRV-Eintrag loest den Port auf) |
--| `allowlist.json` | 26 Eintraege: die Mod **selbst** (`secureclientadditions` 1.1.6, mit `url` + `sha256`), die 23 Mods des Packs `norisk-prod` und die beiden Nightly-Mods `nrc-mini` / `nrc-standalone` (MC 26.3 / Fabric), alle mit `url`. Jeder Eintrag nennt seinen **Besitzer** (`owner`) |
-+| `allowlist.json` | 26 Eintraege: die Mod **selbst** (`secureclientadditions` 1.1.6, mit `url` + `sha256`), die 23 Mods des Packs `norisk-prod` und die beiden Nightly-Mods `nrc-mini` / `nrc-standalone` (MC 26.3 / Fabric), alle mit `url`. Jeder Eintrag nennt seinen **Besitzer** (`owner`). Zusaetzlich `kickOnNotAllowedMod: true` - der Hebel, mit dem der Server die Allowlist durchsetzt |
- | `allowed-usernames.json` | `Sample_Craft` (Administrator, bleibt drin) |
- | `admins.json` | `Sample_Craft` mit seiner UUID - die Spieler, die auf dem Server handeln duerfen |
- | `disabled-norisk-functions.json` | leer - es wird aktuell **kein** NoRisk-Modul abgeschaltet |
-@@ -41,8 +41,34 @@ Umgebung des letzten Laufs nicht erreichbar waren (`maven.norisk.gg` und `api.mo
- gesperrt). Seit Mod-Version 1.1.3 hat das eine Folge: **ein Eintrag ohne Hash wird nicht
- heruntergeladen** - die Datei waere sonst ungeprueft im Spiel. Die 25 Eintraege sind damit
- derzeit wirkungslos (sie zeigen nur, was geholt werden *soll*), aber nicht schaedlich.
--Sobald die echten JARs unter `secure-client/files/mods/` liegen, traegt der Generator die
--Hashes ein und die Eintraege werden wieder wirksam.
-+Sobald der Generator wieder an die echten JARs kommt, traegt er ihre Hashes ein und die
-+Eintraege werden wieder wirksam. Er findet sie im **Cache** (`.cache/norisk-pack`) beim
-+Lauf ohne Instanzpfad und in `<Instanz>/mods/` beim Lauf mit Instanzpfad - nicht unter
-+`secure-client/files/mods/`: dort landen nur Resource Packs und Shader, also die Dateien,
-+die es nirgends anders gibt. Die Mods des Launchers gehoeren ihm, und der Client
-+installiert sie nicht.
-+
-+### Die Allowlist entscheidet, nicht der Pfad
-+
-+Der offizielle NoRisk-Launcher laedt die Mods des offiziellen Packs in seinen **Mod-Cache**
-+und uebergibt sie dem Loader mit einer Listendatei (`fabric.addMods`). Die Mods, die ein
-+Spieler selbst mit dem **eingebauten Mod-Downloader** installiert, landen in **denselben**
-+Cache und in **dieselbe** Listendatei. Der Pfad kann die beiden nicht unterscheiden.
-+
-+Deshalb ist der `owner` in der Allowlist das entscheidende Feld: **nur** ein Eintrag mit
-+`owner: "launcher"` ist eine offizielle Mod des Launchers. Alles andere gehoert dem Spieler
-+und wird gemeldet - der Server entfernt den Spieler dann. Die Datei im Cache wird dabei
-+**nicht** umbenannt: der Launcher wuerde sie beim naechsten Start ohnehin wieder
-+herunterladen.
-+
-+**Fuer den Betrieb wichtig:** bekommt das offizielle Pack eine neue Mod, die diese
-+Allowlist noch nicht kennt, werden die Spieler entfernt, bis die Allowlist neu erzeugt
-+wurde. Abhilfe: `kickOnNotAllowedMod` auf `false` setzen - dann wird nur gemeldet.
-+
-+Der Stand passt: `norisk-prod` aus `NoRiskClient/nrc-configs` fuehrt fuer **MC 26.3 /
-+Fabric** genau die **23** Mods, die diese Allowlist nennt. `nrc-mixin-bootstrap` und
-+`optifine` stehen zwar im Pack, haben aber **keine** Kompatibilitaet fuer 26.3 - sie
-+werden bei `norisk-prod` gar nicht installiert.
- 
- > **Warum das dringend war:** Auf `main` stand hier noch `1.1.1`. Ein Client auf 1.1.3 haette
- > sich damit auf die alte JAR **zurueckgestuft** - und genau die konnte sich beim
-@@ -73,11 +99,11 @@ die Mod als **erster** Eintrag in `secure-client/allowlist.json`:
- {
-   "id": "secureclientadditions",
-   "name": "Secure Client Additions",
--  "version": "1.1.6",
-+  "version": "1.1.8",
-   "versionFromJar": true,
--  "sha256": "fdf20cbf548a1bc5a3b67e06dc2ce7e63ed7a5bbeb936907133faa1895e71d04",
--  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.6/secure-client-additions-1.1.6.jar",
--  "target": "secure-client-additions-1.1.6.jar",
-+  "sha256": "01dd67e4c4779bed82f81f765a32e9589d9495a8b97f3bfd221417e9949e1aad",
-+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.8/secure-client-additions-1.1.8.jar",
-+  "target": "secure-client-additions-1.1.8.jar",
-   "owner": "modpack"
- }
- ```
-@@ -132,10 +158,13 @@ python3 scripts/generate_allowlist.py --no-download
- ## Warum die Mods nicht im Repo liegen
- 
- Die Mods des offiziellen Packs stehen **mit ihrer Adresse** in der Allowlist, nicht als JAR.
--Der Client laedt sie - wie der offizielle Launcher mit seinem `mod_cache` - in
--`<gameDir>/secure-client-additions/cache/mod_cache/` und legt sie von dort in den
--`mods`-Ordner. Vorteile: das Repo bleibt klein, und die Mods sind immer die des offiziellen
--Packs.
-+Sie gehoeren dem **Launcher** (`owner: "launcher"`): der offizielle Launcher laedt sie in
-+seinen `mod_cache` und gibt sie von dort an den Loader. Der Client installiert sie nicht -
-+zwei Kopien derselben Mod lassen das Spiel nicht starten, und der Launcher darf seine
-+Dateien jederzeit aktualisieren. Er **prueft** sie nur: nach dem Namen, und nach `version`
-+und `sha256`, wenn der Eintrag sie nennt.
-+
-+Vorteile: das Repo bleibt klein, und die Mods sind immer die des offiziellen Packs.
- 
- Unter `secure-client/files/` landet nur, was es nirgends anders gibt. Das offizielle Pack
- `norisk-prod` besteht **ausschliesslich aus Mods** - es enthaelt **keine** Resource Packs und
 diff --git a/scripts/check_launcher.py b/scripts/check_launcher.py
-index 53b5382..8e5f86e 100644
+index 8e5f86e..f4fc511 100644
 --- a/scripts/check_launcher.py
 +++ b/scripts/check_launcher.py
-@@ -20,6 +20,15 @@ Spielers wird gesperrt, wenn sie nicht auf der Allowlist steht — und der Spiel
- wird vom Server hinausgeworfen. Genau deshalb muss die Allowlist **jede** Mod
- enthalten, die im Mods-Ordner der Instanz liegt.
- 
-+**Wichtig:** Der offizielle Launcher laedt die Mods des offiziellen Packs in seinen
-+Mod-Cache — und die Mods, die der Spieler mit dem eingebauten Mod-Downloader
-+(Modrinth/CurseForge) installiert, in **denselben** Cache und in dieselbe
-+Listendatei. Der Pfad allein kann die beiden nicht unterscheiden: **die Allowlist
-+entscheidet**. Ein Eintrag mit ``owner: "launcher"`` macht eine Mod zu einer
-+offiziellen Mod des Launchers; alles andere ist eine Mod des Spielers. Deshalb
-+meldet dieses Skript eine Mod im Mod-Cache, die nicht in der Allowlist steht, als
-+Fehler.
-+
- Aufruf:
- 
-     python3 scripts/check_launcher.py <INSTANZ> [OPTIONEN]
-@@ -149,6 +158,19 @@ def lies_allowlist(pfad: Path) -> list[dict]:
+@@ -158,44 +158,317 @@ def lies_allowlist(pfad: Path) -> list[dict]:
      return list(daten.get("mods") or [])
  
  
-+def normalisiere(wert: str | None) -> str:
-+    """Entfernt alles, was kein Buchstabe und keine Ziffer ist.
+-def normalisiere(wert: str | None) -> str:
+-    """Entfernt alles, was kein Buchstabe und keine Ziffer ist.
++def finde_eintrag(allowlist: list[dict], mod_id: str, name: str,
++                  dateiname: str = "") -> dict | None:
++    """Findet den Eintrag einer Mod in der Allowlist.
 +
-+    Das Paket nennt eine Mod nach dem Slug ihres Projekts ("wavey-capes"), die Mod
-+    selbst kuendigt in ihrer fabric.mod.json eine andere id an ("waveycapes" oder
-+    "wavey_capes"). Ohne diese Regel waere eine Mod des offiziellen Packs unbekannt.
++    Gesucht wird nach denselben Regeln wie im Client: nach der Pack-ID, nach der
++    Fabric-Mod-ID, nach dem Anzeigenamen und nach dem Dateinamen. Der Vergleich
++    ist genauso tolerant wie dort - ein Bindestrich, ein Unterstrich und ein
++    Leerzeichen sind kein Unterschied, und eine Datei darf eine andere Baustufe
++    tragen (``sodium-WpLMZKBh.jar`` und ``sodium-Q5eO2uNw.jar`` sind dieselbe Mod).
 +    """
-+    if not wert:
-+        return ""
 +
-+    return "".join(c for c in wert.lower() if c.isalnum())
++    for eintrag in allowlist:
++        if passt_zu_eintrag(eintrag, mod_id, name, dateiname):
++            return eintrag
++
++    return None
 +
 +
- def finde_eintrag(allowlist: list[dict], mod_id: str, name: str) -> dict | None:
-     """Findet den Eintrag einer Mod in der Allowlist."""
-     for eintrag in allowlist:
-@@ -158,6 +180,21 @@ def finde_eintrag(allowlist: list[dict], mod_id: str, name: str) -> dict | None:
-         if name and eintrag.get("name") == name:
-             return eintrag
++def passt_zu_eintrag(eintrag: dict, mod_id: str, name: str, dateiname: str) -> bool:
++    """Ob der Eintrag zu der Mod gehoert."""
++
++    kandidaten = [mod_id, name]
++
++    if dateiname:
++        kandidaten.append(dateiname)
++        kandidaten.append(ohne_endung(dateiname))
++        kandidaten.append(ohne_version(ohne_endung(dateiname)))
++
++    for kandidat in kandidaten:
++        if not kandidat:
++            continue
++
++        for feld in ("id", "modId", "name"):
++            wert = eintrag.get(feld)
++
++            if wert and wert.lower() == kandidat.lower():
++                return True
++
++            if wert and normalisiere(str(wert)) == normalisiere(kandidat):
++                return True
  
-+    # Der Unterschied zwischen einem Bindestrich, einem Unterstrich und einem
-+    # Leerzeichen ist kein Unterschied.
-+    gesucht = {normalisiere(mod_id), normalisiere(name)} - {""}
+-    Das Paket nennt eine Mod nach dem Slug ihres Projekts ("wavey-capes"), die Mod
+-    selbst kuendigt in ihrer fabric.mod.json eine andere id an ("waveycapes" oder
+-    "wavey_capes"). Ohne diese Regel waere eine Mod des offiziellen Packs unbekannt.
++    return False
 +
-+    if gesucht:
-+        for eintrag in allowlist:
-+            vorhanden = {
-+                normalisiere(eintrag.get("id")),
-+                normalisiere(eintrag.get("name")),
-+                normalisiere(eintrag.get("modId")),
-+            } - {""}
 +
-+            if gesucht & vorhanden:
-+                return eintrag
++def normalisiere(wert: str) -> str:
++    """Vergleicht wie der Client: kein Fall und kein Trennzeichen sind Unterschiede."""
 +
-     return None
++    return "".join(z for z in wert.lower() if z.isalnum())
++
++
++def ohne_endung(name: str) -> str:
++    """Der Name der Datei ohne ihre Endung.
++
++    Mehrere Endungen werden entfernt: eine gesperrte Datei heisst
++    ``sodium.jar.disabled`` und ist dieselbe Datei wie ``sodium.jar``.
+     """
+-    if not wert:
+-        return ""
+ 
+-    return "".join(c for c in wert.lower() if c.isalnum())
++    ergebnis = name
+ 
++    while True:
++        for endung in (".jar", ".zip", ".disabled"):
++            if ergebnis.lower().endswith(endung) and len(ergebnis) > len(endung):
++                ergebnis = ergebnis[: -len(endung)]
++                break
++        else:
++            return ergebnis
+ 
+-def finde_eintrag(allowlist: list[dict], mod_id: str, name: str) -> dict | None:
+-    """Findet den Eintrag einer Mod in der Allowlist."""
+-    for eintrag in allowlist:
+-        if eintrag.get("id") == mod_id:
+-            return eintrag
+ 
+-        if name and eintrag.get("name") == name:
+-            return eintrag
++def ohne_version(name: str) -> str:
++    """Der Name ohne seine Versionsangabe am Ende."""
+ 
+-    # Der Unterschied zwischen einem Bindestrich, einem Unterstrich und einem
+-    # Leerzeichen ist kein Unterschied.
+-    gesucht = {normalisiere(mod_id), normalisiere(name)} - {""}
++    if "-" not in name:
++        return name
+ 
+-    if gesucht:
+-        for eintrag in allowlist:
+-            vorhanden = {
+-                normalisiere(eintrag.get("id")),
+-                normalisiere(eintrag.get("name")),
+-                normalisiere(eintrag.get("modId")),
+-            } - {""}
++    teil = name.rsplit("-", 1)[1]
+ 
+-            if gesucht & vorhanden:
+-                return eintrag
++    if not teil or not teil[0].isdigit():
++        return name
+ 
+-    return None
++    if all(z.isdigit() or z in ".-+_" for z in teil):
++        return name.rsplit("-", 1)[0]
++
++    return name
++
++
++def ohne_letzten_teil(name: str) -> str:
++    """Der Name ohne seinen letzten Teil - die Baustufe der Datei."""
++
++    if "-" not in name:
++        return name
++
++    teil = name.rsplit("-", 1)[0]
++
++    return teil if teil else name
++
++
++def ist_build_teil(teil: str) -> bool:
++    """Ob ein Teil des Namens eine Baustufe ist.
++
++    Die Baustufen des offiziellen Packs sind die Build-Ids von Modrinth: genau
++    acht Zeichen aus Buchstaben und Ziffern, mit gemischten Gross- und
++    Kleinbuchstaben (``WpLMZKBh``, ``kyy7dbrZ``). Ein Wort ist keine Baustufe -
++    ``client`` in ``nrc-client`` ist ein Wort, und ``evil`` in ``sodium-evil``
++    auch.
++
++    Die Regel ist bewusst streng. Eine nicht erkannte Baustufe bedeutet, dass
++    der Client eine Datei des Launchers meldet, die er nicht kennt - eine
++    Beschwerde, kein Verlust. Andersherum wuerde eine Datei durch die Pruefung
++    der Allowlist rutschen und weder gesperrt noch gemeldet.
++    """
++
++    if not teil or len(teil) != 8:
++        return False
++
++    if not all(z.isalnum() and z.isascii() for z in teil):
++        return False
++
++    return any(z.isupper() for z in teil)
++
++
++def ist_versionsteil(teil: str) -> bool:
++    """Ob ein Teil des Namens eine Version ist.
++
++    Eine Version beginnt mit einer Ziffer und besteht aus Ziffern, Punkten,
++    Bindestrichen, Pluszeichen und Unterstrichen: ``0.6.0``, ``26.3``.
++    """
++
++    if not teil or not teil[0].isdigit():
++        return False
++
++    return all(z.isdigit() or z in ".-+_" for z in teil)
++
++
++def form(name: str) -> str:
++    """Die Form eines Namens ohne Endung.
++
++    * ``VERSION`` - der Name endet in einer Version,
++    * ``BUILD`` - der Name endet in einer Baustufe,
++    * ``PLAIN`` - der Name sagt am Ende nichts ueber den Build.
++
++    Zwei Namen muessen dieselbe Form haben, sonst waere ``sodium.jar`` auch
++    ``sodium-WpLMZKBh.jar`` - und ein Cheat koennte sich mit dem einfachsten
++    Namen tarnen.
++    """
++
++    if "-" not in name:
++        return "PLAIN"
++
++    teil = name.rsplit("-", 1)[1]
++
++    if not teil:
++        return "PLAIN"
++
++    if ist_versionsteil(teil):
++        return "VERSION"
++
++    if ist_build_teil(teil):
++        return "BUILD"
++
++    return "PLAIN"
++
++
++def reduziere(name: str, die_form: str) -> str:
++    """Der Name ohne den Teil, der den Build nennt."""
++
++    if die_form == "VERSION":
++        return ohne_version(name)
++
++    if die_form == "BUILD":
++        return ohne_letzten_teil(name)
++
++    return name
++
++
++def maskiere_ziffern(name: str) -> str:
++    """Der Name, in dem jede Folge von Ziffern ersetzt ist.
++
++    Die Mods des offiziellen Packs tragen ihre Build-Nummer in der Mitte des
++    Namens: ``nrc-client-26.4.6297484-working+fabric.26.3.jar``. Ein neuer Build
++    hat an derselben Stelle eine andere Nummer - und die Nummer der
++    Spielversion dahinter haengt von der Version ab, auf der der Spieler spielt.
++    Beides ist dieselbe Datei.
++    """
++
++    ergebnis = []
++    letzte_was_ziffer = False
++
++    for zeichen in name:
++        if zeichen.isdigit():
++            if not letzte_was_ziffer:
++                ergebnis.append("#")
++
++            letzte_was_ziffer = True
++            continue
++
++        letzte_was_ziffer = False
++        ergebnis.append(zeichen)
++
++    return "".join(ergebnis)
++
++
++def gleiche_datei(erste: str, zweite: str) -> bool:
++    """Ob zwei Namen dieselbe Datei meinen.
++
++    Der offizielle Pack liefert fuer jede Minecraft-Version eine andere Baustufe
++    - die Baustufe steht am Ende des Dateinamens. Zwei Namen, die sich nur darin
++    unterscheiden, meinen dieselbe Datei. Zwei ganz verschiedene Namen nicht.
++
++    Die Regel kennt drei Arten von Unterschieden:
++
++    * die **Version** - ein Teil, der mit einer Ziffer beginnt,
++    * die **Baustufe am Ende** - acht Zeichen, gemischte Gross- und
++      Kleinbuchstaben, und zwar in *beiden* Namen,
++    * die **Build-Nummer in der Mitte** - die Ziffern stehen an denselben
++      Stellen.
++
++    **Die beiden Namen muessen dieselbe Form haben.** Ein Name ohne Build ist
++    nicht der Name mit einem Build - sonst koennte sich ein Cheat mit dem
++    einfachsten Namen tarnen.
++    """
++
++    if not erste or not zweite:
++        return False
++
++    if erste.lower() == zweite.lower():
++        return True
++
++    basis_eins = ohne_endung(erste)
++    basis_zwei = ohne_endung(zweite)
++
++    if basis_eins.lower() == basis_zwei.lower():
++        return True
++
++    form_eins = form(basis_eins)
++    form_zwei = form(basis_zwei)
++
++    if (form_eins == form_zwei
++            and normalisiere(reduziere(basis_eins, form_eins))
++            == normalisiere(reduziere(basis_zwei, form_zwei))):
++        return True
++
++    # Die Build-Nummer in der Mitte des Namens. Der Vergleich ist direkt: das
++    # Zeichen der Maske darf nicht wegfallen, sonst waere "sodium" auch
++    # "sodium-0.6.0".
++    if maskiere_ziffern(basis_eins).lower() == maskiere_ziffern(basis_zwei).lower():
++        return True
++
++    return False
++
++
++def erlaubt_die_datei(eintrag: dict | None, dateiname: str) -> bool:
++    """Ob der Eintrag zu dieser Datei gehoert.
++
++    Ein Eintrag, der eine Datei benennt, erlaubt genau diese Datei. Ein Eintrag,
++    der nur die Mod benennt, erlaubt jede Datei dieser Mod. Ohne diese Regel
++    wuerde eine Datei, die sich nur wie eine erlaubte Mod nennt, mit durchgehen.
++    """
++
++    if eintrag is None:
++        return False
++
++    target = str(eintrag.get("target") or "").strip()
++
++    if not target:
++        return True
++
++    if not dateiname:
++        return True
++
++    return gleiche_datei(Path(target).name, dateiname)
++
++
++def effektiver_besitzer(pfad: Path, instanz: Path, dateien_des_launchers: list[Path],
++                         loader_ordner: Path | None, eintrag: dict | None,
++                         dateiname: str = "") -> str:
++    """Wer die Datei besitzt - nach derselben Regel wie der Client.
++
++    **Die Allowlist entscheidet.** Steht die Datei dort, gilt der Besitzer des
++    Eintrags - der Client richtet sich auch danach. Nur wenn die Allowlist die
++    Datei nicht nennt, entscheidet der Pfad.
++
++    Der Besitz des Eintrags gehoert aber zu der Datei, die er nennt: eine Datei,
++    die sich nur wie die erlaubte Mod nennt, erbt ihn nicht. Sonst wuerde ein
++    Cheat, der sich "sodium" nennt, den Schutz des Launchers erben - und der
++    Schutz des Launchers bedeutet, dass eine Datei nie gesperrt und nie gemeldet
++    wird.
++
++    Eine Datei aus dem Mod-Cache des Launchers, die die Allowlist nicht nennt,
++    gehoert dem Spieler: der offizielle Launcher laedt die Mods des offiziellen
++    Packs in denselben Cache und die Mods, die der Spieler mit seinem
++    Mod-Downloader installiert, auch. Nur die Allowlist kann die beiden
++    unterscheiden.
++    """
++
++    if eintrag is not None and erlaubt_die_datei(eintrag, dateiname):
++        besitzer_eintrag = str(eintrag.get("owner") or "").strip().lower()
++
++        if besitzer_eintrag == "launcher":
++            return "launcher"
++
++        if besitzer_eintrag == "player":
++            return "player"
++
++        return "modpack"
++
++    wer = besitzer(pfad, instanz, dateien_des_launchers, loader_ordner)
++
++    if wer == "launcher":
++        return "player"
++
++    return wer
  
  
-@@ -415,14 +452,35 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
-                         "sperren und der Server wuerde den Spieler hinauswerfen.",
-             })
-         elif wer == "launcher" and not erlaubt:
+ def besitzer(pfad: Path, instanz: Path, dateien_des_launchers: list[Path],
+@@ -409,13 +682,21 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
+         name = str(metadata.get("name") or mod_id)
+         version = str(metadata.get("version") or "")
+         hash_ = sha256_of(pfad)
+-        wer = besitzer(pfad, instanz, dateien, loader_ordner)
+ 
+-        eintrag = finde_eintrag(allowlist, mod_id, name)
+-        erlaubt = eintrag is not None
++        eintrag = finde_eintrag(allowlist, mod_id, name, pfad.name)
++
++        # Der Besitz folgt der Allowlist, wenn sie die Datei nennt - genau so
++        # entscheidet der Client. Nur sonst entscheidet der Pfad.
++        wer = effektiver_besitzer(pfad, instanz, dateien, loader_ordner, eintrag, pfad.name)
++
++        # Die Allowlist kann eine Datei benennen und nicht nur eine Mod. Dann ist
++        # genau diese Datei erlaubt - eine andere Datei derselben Mod nicht.
++        erlaubt = erlaubt_die_datei(eintrag, pfad.name)
+         geprueft = False
+ 
+-        if eintrag is not None:
++        if eintrag is not None and erlaubt:
++            # Nur wenn dies die erlaubte Datei ist: der Hash einer anderen Datei
++            # zu vergleichen waere ein Befund ohne Aussage.
+             erwartet = eintrag.get("sha256")
+             erwartete_version = eintrag.get("version") or ""
+ 
+@@ -442,17 +723,22 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
+             elif erwartete_version:
+                 geprueft = True
+ 
+-        if wer == "player" and not erlaubt:
 -            befunde.append({
--                "art": "launcher",
+-                "art": "fehlt_in_allowlist",
 -                "datei": str(pfad),
 -                "mod": mod_id,
--                "text": "Diese Mod gehoert dem Launcher. Sie wird nie gesperrt - "
--                        "wenn sie aber auch im Spielverzeichnis liegt, muss sie in "
--                        "die Allowlist.",
+-                "text": "Diese Mod gehoert dem Spieler (liegt im Spielverzeichnis) "
+-                        "steht aber nicht in der Allowlist. Der Client wuerde sie "
+-                        "sperren und der Server wuerde den Spieler hinauswerfen.",
 -            })
-+            if quelle(pfad, instanz, dateien, loader_ordner) == "Mod-Cache":
-+                # Der offizielle Launcher laedt die Mods des offiziellen Packs in
-+                # seinen Mod-Cache - und die Mods, die der Spieler mit dem
-+                # eingebauten Mod-Downloader installiert, in denselben Cache. Der
-+                # Pfad allein kann die beiden nicht unterscheiden: die Allowlist
-+                # entscheidet. Steht die Mod dort nicht, ist sie eine Mod des
-+                # Spielers - der Client meldet sie und der Server wuerde den
-+                # Spieler hinauswerfen.
+-        elif wer == "launcher" and not erlaubt:
+-            if quelle(pfad, instanz, dateien, loader_ordner) == "Mod-Cache":
++        if not erlaubt:
++            if eintrag is not None:
++                # Die Allowlist nennt die Mod, aber nicht diese Datei. Der Client
++                # erkennt die Datei an ihrem Namen, aber er darf sie nicht
++                # freigeben: der Besitz des Eintrags gehoert zu der Datei, die er
++                # nennt.
 +                befunde.append({
++                    "art": "nicht_die_erlaubte_datei",
++                    "datei": str(pfad),
++                    "mod": mod_id,
++                    "text": f"Die Allowlist erlaubt diese Mod, aber nicht diese Datei. "
++                            f"Erlaubt ist '{eintrag.get('target')}'. Eine Datei, die sich "
++                            f"nur so nennt, ist eine andere Datei - der Client wuerde sie "
++                            f"behandeln wie eine Mod des Spielers.",
++                })
++            elif quelle(pfad, instanz, dateien, loader_ordner) == "Mod-Cache":
+                 # Der offizielle Launcher laedt die Mods des offiziellen Packs in
+                 # seinen Mod-Cache - und die Mods, die der Spieler mit dem
+                 # eingebauten Mod-Downloader installiert, in denselben Cache. Der
+@@ -474,12 +760,12 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
+                 })
+             else:
+                 befunde.append({
+-                    "art": "launcher",
 +                    "art": "fehlt_in_allowlist",
-+                    "datei": str(pfad),
-+                    "mod": mod_id,
-+                    "text": "Diese Mod liegt im Mod-Cache des Launchers, steht aber "
-+                            "nicht in der Allowlist. Der Launcher laedt die Mods des "
-+                            "offiziellen Packs in denselben Cache - die Allowlist "
-+                            "entscheidet also, ob es eine offizielle Mod ist. Steht "
-+                            "sie nicht drin, hat der Spieler sie installiert: der "
-+                            "Client meldet sie und der Server wuerde den Spieler "
-+                            "hinauswerfen.",
-+                })
-+            else:
-+                befunde.append({
-+                    "art": "launcher",
-+                    "datei": str(pfad),
-+                    "mod": mod_id,
-+                    "text": "Diese Mod gehoert dem Launcher. Sie wird nie gesperrt - "
-+                            "wenn sie aber auch im Spielverzeichnis liegt, muss sie in "
-+                            "die Allowlist.",
-+                })
+                     "datei": str(pfad),
+                     "mod": mod_id,
+-                    "text": "Diese Mod gehoert dem Launcher. Sie wird nie gesperrt - "
+-                            "wenn sie aber auch im Spielverzeichnis liegt, muss sie in "
+-                            "die Allowlist.",
++                    "text": "Diese Mod gehoert dem Spieler (liegt im Spielverzeichnis) "
++                            "steht aber nicht in der Allowlist. Der Client wuerde sie "
++                            "sperren und der Server wuerde den Spieler hinauswerfen.",
+                 })
  
          eintraege.append({
-             "datei": str(pfad),
-@@ -440,8 +498,12 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
+@@ -498,12 +784,8 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
      # offizielle Launcher installiert je nach Pack nicht alle Mods (die beiden
      # Nightly-Packs sind eigene Packete mit je einer Mod).
      laufend = {eintrag["id"] for eintrag in eintraege}
-+    laufend_normalisiert = {normalisiere(eintrag["id"]) for eintrag in eintraege}
-+    laufend_normalisiert |= {normalisiere(eintrag["name"]) for eintrag in eintraege}
-+
+-    laufend_normalisiert = {normalisiere(eintrag["id"]) for eintrag in eintraege}
+-    laufend_normalisiert |= {normalisiere(eintrag["name"]) for eintrag in eintraege}
+-
      fehlend = [eintrag.get("id") for eintrag in allowlist
--               if eintrag.get("id") not in laufend]
-+               if normalisiere(eintrag.get("id")) not in laufend_normalisiert
-+               and normalisiere(eintrag.get("name")) not in laufend_normalisiert]
+-               if normalisiere(eintrag.get("id")) not in laufend_normalisiert
+-               and normalisiere(eintrag.get("name")) not in laufend_normalisiert]
++               if eintrag.get("id") not in laufend]
  
      return {
          "instanz": str(instanz),
-diff --git a/scripts/generate_allowlist.py b/scripts/generate_allowlist.py
-index 4ed4867..9c4bda3 100755
---- a/scripts/generate_allowlist.py
-+++ b/scripts/generate_allowlist.py
-@@ -26,11 +26,15 @@ Anzeigenamen, die Version und den SHA-256 des JARs und schreibt die Allowlist
- ``secure-client/allowlist.json``.
+diff --git a/scripts/check_prompt.py b/scripts/check_prompt.py
+index cfc8b23..13f3f84 100755
+--- a/scripts/check_prompt.py
++++ b/scripts/check_prompt.py
+@@ -82,6 +82,41 @@ def check(condition: bool, message: str) -> None:
+         errors.append(message)
  
- Beim offiziellen Pack steht in der Allowlist die **Adresse** der JAR, nicht die
--JAR selbst. Die Mods liegen also nicht als Dateien im Repo - der Client laedt
--sie bei Bedarf von den offiziellen NoRisk-Repositories, so wie der offizielle
--Launcher es mit seinem Mod-Cache macht. Nur bei einer installierten Instanz
--werden die JARs nach ``secure-client/files/mods`` kopiert und ueber ``file``
--eingetragen.
-+JAR selbst. Die Mods liegen also nicht als Dateien im Repo - der offizielle
-+Launcher liefert sie aus seinem Mod-Cache, und der Client installiert sie nicht:
-+eine Datei mit ``owner: "launcher"`` laedt der Client nie, denn zwei Kopien
-+derselben Mod lassen das Spiel nicht starten.
+ 
++def hashes_beim_eintrag(inhalt: str, eintrags_id: str) -> tuple[list[str], list[str]]:
++    """Die SHA-256-Werte, die der Patch bei einem Eintrag der Allowlist aendert.
 +
-+Die JARs der eigenen Mods des Administrators gehoeren in die ``.noriskpack``,
-+nicht in dieses Repo. Unter ``secure-client/files`` landen nur die Dateien, die
-+es nirgends anders gibt: Resource Packs und Shader aus einer installierten
-+Instanz.
- 
- Damit ist der ModPack die einzige Quelle der Wahrheit: der Client laedt die
- erlaubten Dateien bei jedem Start neu herunter und prueft sie anhand der
-@@ -541,8 +545,14 @@ def entry_for(jar: Path, filename: str, fallback_id: str, url: str | None = None
- 
-     if url:
-         entry["url"] = url
--    else:
-+    elif owner != OWNER_LAUNCHER:
-         entry["file"] = f"files/mods/{filename}"
-+    else:
-+        # Der Client installiert eine Datei des Launchers nicht. Ein Eintrag, der
-+        # trotzdem eine Datei im ModPack nennt, waere ein Fehler - der Checker
-+        # meldet ihn. Ohne Adresse bleibt der Eintrag unvollstaendig.
-+        print(f"Warnung: {fallback_id} hat keine Adresse - der Eintrag bleibt "
-+              f"unvollstaendig", file=sys.stderr)
- 
-     return entry
- 
-@@ -707,8 +717,55 @@ def fetch_latest_release() -> dict | None:
-     return None
- 
- 
--def scan_mods(folder: Path) -> list[dict]:
--    """Liest alle Mods aus einem Ordner."""
-+def mods_of_noriskpack(pack: Path | None) -> set[str]:
-+    """Liest die Namen der Mods aus einer ``.noriskpack``-Datei.
++    Der Patch ist ein Unified Diff: eine Zeile mit ``+`` ist neu, eine mit ``-`` ist
++    weg. Gesucht sind die Hashes, die zu dem Eintrag mit der given ID gehoeren. In
++    der JSON-Datei steht der Hash ein paar Zeilen neben der ID - deshalb wird das
++    Fenster klein gehalten, damit der Hash des naechsten Eintrags nicht mitgefasst
++    wird.
 +
-+    Die Datei ist ein ZIP. Die Mods des Administrators liegen unter
-+    ``overrides/mods/`` - dorthin exportiert der offizielle Launcher die
-+    ausgewahlten Dateien des Profils.
-+
-+    Der Pfad ist der einzige Weg, die eigene Mod des Administrators von einer
-+    Mod des Spielers zu unterscheiden: beide liegen in ``<Instanz>/mods``. Ohne
-+    diese Liste wuerde der Generator **jede** Mod der Instanz eintragen - und
-+    damit auch eine fremde Mod, die der Spieler von Hand gelegt hat. Eine
-+    eingetragene Mod ist fuer alle Spieler erlaubt.
++    :param inhalt: der Text des Patches
++    :param eintrags_id: die ID des Eintrags
++    :return: die neuen Hashes und die entfernten Hashes
 +    """
++    hinzugefuegt: list[str] = []
++    entfernt: list[str] = []
++    zeilen = inhalt.splitlines()
 +
-+    if pack is None:
-+        return set()
-+
-+    if not pack.is_file():
-+        print(f"Warnung: {pack} existiert nicht", file=sys.stderr)
-+        return set()
-+
-+    names: set[str] = set()
-+
-+    try:
-+        with zipfile.ZipFile(pack) as archive:
-+            for name in archive.namelist():
-+                if not name.startswith("overrides/mods/"):
-+                    continue
-+
-+                file_name = Path(name).name
-+
-+                if file_name.endswith(".jar") and not file_name.endswith(".jar.disabled"):
-+                    names.add(file_name)
-+    except (zipfile.BadZipFile, OSError) as error:
-+        print(f"Warnung: {pack} konnte nicht gelesen werden: {error}", file=sys.stderr)
-+        return set()
-+
-+    return names
-+
-+
-+def scan_mods(folder: Path, erlaubt: set[str] | None = None) -> list[dict]:
-+    """Liest die Mods aus einem Ordner.
-+
-+    ``erlaubt`` sind die Namen der Mods aus der ``.noriskpack`` des
-+    Administrators. Ist die Liste nicht leer, werden **nur** diese Mods
-+    uebernommen: die anderen liegen zwar auch in ``<Instanz>/mods``, gehoeren
-+    aber dem Spieler. Sie werden gemeldet und nicht eingetragen - eine
-+    eingetragene Mod gilt fuer alle Spieler.
-+    """
- 
-     entries: list[dict] = []
- 
-@@ -734,6 +791,14 @@ def scan_mods(folder: Path) -> list[dict]:
-             print(f"  uebersprungen (keine ID): {jar.name}")
-             continue
- 
-+        if erlaubt is not None and jar.name not in erlaubt:
-+            # Die Mod gehoert nicht zur .noriskpack des Administrators. Sie liegt
-+            # zwar auch in <Instanz>/mods, aber sie ist eine Mod des Spielers. Sie
-+            # wird NICHT eingetragen - eine eingetragene Mod ist fuer alle Spieler
-+            # erlaubt.
-+            print(f"  nicht eingetragen (nicht in der .noriskpack): {jar.name}")
++    for i, zeile in enumerate(zeilen):
++        if f'"{eintrags_id}"' not in zeile:
 +            continue
 +
-         entries.append(
-             {
-                 "id": mod_id,
-@@ -909,6 +974,12 @@ def main() -> int:
-                         help="Ordner fuer die geladenen JARs (Standard: .cache/norisk-pack)")
-     parser.add_argument("--no-download", action="store_true",
-                         help="nur die Download-URLs aufloesen, nichts laden")
-+    parser.add_argument("--noriskpack", type=Path, default=None,
-+                        help="die .noriskpack des Administrators: nur die Mods aus dieser "
-+                             "Datei werden aus der Instanz uebernommen. Ohne diese Angabe "
-+                             "wird jede Mod aus <Instanz>/mods eingetragen - auch eine, die "
-+                             "der Spieler von Hand gelegt hat. Eine eingetragene Mod gilt "
-+                             "fuer alle Spieler.")
-     args = parser.parse_args()
- 
-     resource_packs: list[dict] = []
-@@ -940,7 +1011,8 @@ def main() -> int:
-         shaders_folder = args.shaders or (instance / "shaderpacks")
- 
-         print(f"Mods aus {mods_folder}:")
--        instanz_mods = scan_mods(mods_folder)
-+        erlaubte_mods = mods_of_noriskpack(args.noriskpack)
-+        instanz_mods = scan_mods(mods_folder, erlaubte_mods if args.noriskpack else None)
- 
-         for entry in instanz_mods:
-             sources[entry["target"]] = mods_folder / entry["target"]
-@@ -1048,9 +1120,9 @@ def main() -> int:
-               "Die Allowlist enthaelt deshalb keine Hashes.")
- 
-     if args.instance and not args.no_copy:
--        # Nur bei einer installierten Instanz liegen die JARs im ModPack - die
--        # Allowlist verweist dann auf die Datei. Aus dem offiziellen Pack
--        # kommt stattdessen die Adresse der JAR, dort wird nichts abgelegt.
-+        # Die JARs der Mods des Launchers werden nicht abgelegt - der Client
-+        # installiert sie nicht. Abgelegt werden nur die Dateien, die es
-+        # nirgends anders gibt: Resource Packs und Shader.
-         copy_files(mods, sources, files_root, "mods")
-         copy_files(resource_packs, pack_sources, files_root, "resourcepacks")
-         copy_files(shaders, shader_sources, files_root, "shaderpacks")
-diff --git a/scripts/test_check_launcher.py b/scripts/test_check_launcher.py
-index d0403e6..567cbd7 100644
---- a/scripts/test_check_launcher.py
-+++ b/scripts/test_check_launcher.py
-@@ -126,7 +126,8 @@ def baue_launcher(wurzel: Path) -> tuple[Path, Path, Path, Path]:
- 
- def baue_allowlist(wurzel: Path, instanz: Path, mit_waypoints: bool = True,
-                    mit_mod_vom_installer: bool = True,
--                   falscher_hash: bool = False) -> Path:
-+                   falscher_hash: bool = False,
-+                   ohne: list[str] | None = None) -> Path:
-     """Baut eine Allowlist mit den Mods des offiziellen Packs."""
-     eintraege = [
-         {"id": "sodium", "name": "Sodium", "version": "", "owner": "launcher",
-@@ -137,6 +138,9 @@ def baue_allowlist(wurzel: Path, instanz: Path, mit_waypoints: bool = True,
-          "url": "https://example.invalid/nrc-voicechat.jar"},
-     ]
- 
-+    for id in ohne or []:
-+        eintraege = [eintrag for eintrag in eintraege if eintrag["id"] != id]
++        for nachbar in zeilen[i:i + 6]:
++            wert = re.search(r'"sha256":\s*"([0-9a-f]{64})"', nachbar)
 +
-     if mit_waypoints:
-         eintraege.append({
-             "id": "waypoints",
-@@ -239,6 +243,45 @@ def test_pruefung(checker, instanz: Path, meta: Path) -> None:
-                "die eigene Mod ohne Eintrag ist nicht erlaubt")
- 
- 
-+def test_mod_aus_dem_cache(checker, instanz: Path, meta: Path) -> None:
-+    """Eine Mod im Mod-Cache, die nicht in der Allowlist steht, ist ein Fehler.
++            if wert is None:
++                continue
 +
-+    Der offizielle Launcher laedt die Mods des offiziellen Packs in seinen
-+    Mod-Cache - und die Mods, die der Spieler mit dem eingebauten
-+    Mod-Downloader installiert, in denselben Cache. Der Pfad allein kann die
-+    beiden nicht unterscheiden: die Allowlist entscheidet. Steht die Mod dort
-+    nicht, ist sie eine Mod des Spielers - der Client meldet sie und der
-+    Server wuerde den Spieler hinauswerfen.
-+    """
-+    with tempfile.TemporaryDirectory(prefix="sc-launcher-test-") as temp:
-+        wurzel = Path(temp)
++            if nachbar.startswith("+"):
++                hinzugefuegt.append(wert.group(1))
++            elif nachbar.startswith("-"):
++                entfernt.append(wert.group(1))
 +
-+        # Alles passt: der Cache enthaelt nur Mods, die in der Allowlist stehen.
-+        ergebnis = checker.pruefe(instanz, meta, baue_allowlist(wurzel, instanz))
-+
-+        pruefe(not checker.fehler_vorhanden(ergebnis),
-+               "eine Allowlist, die auch den Mod-Cache abdeckt, meldet keinen Fehler")
-+
-+        # Ohne den Eintrag fuer nrc-client: die Mod liegt zwar im Cache des
-+        # Launchers, ist aber keine offizielle Mod des Packs.
-+        ergebnis = checker.pruefe(instanz, meta,
-+                                  baue_allowlist(wurzel, instanz, ohne=["nrc-client"]))
-+        arten = [befund["art"] for befund in ergebnis["befunde"]]
-+
-+        pruefe("fehlt_in_allowlist" in arten,
-+               "eine Mod im Mod-Cache ohne Eintrag in der Allowlist wird gemeldet")
-+
-+        mods = {eintrag["id"]: eintrag for eintrag in ergebnis["mods"]}
-+
-+        pruefe(mods.get("nrc-client", {}).get("erlaubt") is False,
-+               "die Mod im Mod-Cache ohne Eintrag ist nicht erlaubt")
-+
-+        # Der Hinweis "gehoert dem Launcher" darf fuer sie nicht mehr gelten -
-+        # sonst waere der Fehler nicht als Fehler erkannt.
-+        pruefe(checker.fehler_vorhanden(ergebnis),
-+               "die Mod im Mod-Cache ohne Eintrag ist ein Fehler, kein Hinweis")
-+
-+
- def test_mod_installer(checker, instanz: Path, meta: Path,
-                        mod_vom_installer: Path) -> None:
-     """Eine Mod des Mod-Installers wird als Mod des Spielers erkannt.
-@@ -341,6 +384,47 @@ def test_liste_des_launchers(checker, instanz: Path) -> None:
-         pruefe(str(dateien[0]).endswith("x.jar"), "der Pfad wird ohne Leerzeichen gelesen")
- 
- 
-+def test_trennzeichen(checker) -> None:
-+    """Der Unterschied zwischen Bindestrich, Unterstrich und Leerzeichen ist keiner.
-+
-+    Das offizielle Paket nennt eine Mod nach dem Slug ihres Projekts
-+    ("wavey-capes"), die Mod selbst kuendigt in ihrer fabric.mod.json eine andere
-+    id an ("waveycapes" oder "wavey_capes"). Ohne diese Regel waere eine Mod des
-+    offiziellen Packs unbekannt - und der Spieler wuerde gemeldet.
-+    """
-+    allowlist = [{"id": "waveycapes", "name": "WaveyCapes", "owner": "launcher"}]
-+
-+    pruefe(checker.finde_eintrag(allowlist, "waveycapes", "WaveyCapes") is not None,
-+           "die Mod wird ueber ihre id gefunden")
-+    pruefe(checker.finde_eintrag(allowlist, "wavey-capes", "Wavey Capes") is not None,
-+           "eine id mit Bindestrich wird gefunden")
-+    pruefe(checker.finde_eintrag(allowlist, "wavey_capes", "Wavey Capes") is not None,
-+           "eine id mit Unterstrich wird gefunden")
-+    pruefe(checker.finde_eintrag(allowlist, "waveycapes", "Wavey Capes") is not None,
-+           "ein Anzeigename mit Leerzeichen wird gefunden")
-+
-+    # Eine fremde Mod passt weiterhin nicht.
-+    pruefe(checker.finde_eintrag(allowlist, "doomsday", "Doomsday Client") is None,
-+           "eine fremde Mod wird nicht gefunden")
-+    pruefe(checker.finde_eintrag(allowlist, "waveycape", "WaveyCape") is None,
-+           "eine aehnliche Mod wird nicht gefunden")
-+
-+    # Die Liste "in der Allowlist, aber nicht gefunden" darf eine Mod nicht
-+    # melden, die mit anderen Trennzeichen dasteht.
-+    erlaubt = [{"id": "waveycapes", "name": "WaveyCapes", "owner": "launcher"}]
-+    laufend = [{"id": "wavey-capes", "name": "Wavey Capes"}]
-+
-+    laufend_normalisiert = {checker.normalisiere(e["id"]) for e in laufend}
-+    laufend_normalisiert |= {checker.normalisiere(e["name"]) for e in laufend}
-+
-+    fehlend = [e["id"] for e in erlaubt
-+               if checker.normalisiere(e.get("id")) not in laufend_normalisiert
-+               and checker.normalisiere(e.get("name")) not in laufend_normalisiert]
-+
-+    pruefe(not fehlend,
-+           "eine laufende Mod mit anderen Trennzeichen gilt als gefunden")
++    return hinzugefuegt, entfernt
 +
 +
  def main() -> int:
-     checker = lade_checker()
+     parser = argparse.ArgumentParser(description=__doc__,
+                                      formatter_class=argparse.RawDescriptionHelpFormatter)
+@@ -186,6 +221,10 @@ def main() -> int:
+     # ModPack auf den Stand der Allowlist. Traegt er einen anderen Hash als die
+     # Allowlist, traegt der naechste Agent den falschen Hash ein - und der
+     # Client verwirft die Datei, weil der Hash nicht passt.
++    #
++    # Der Hash muss aber nicht im Patch stehen: wenn der Patch den Eintrag der Mod
++    # selbst gar nicht anfasst, steht der richtige Hash schon in der Basis. Der
++    # Patch darf ihn aber weder entfernen noch durch einen anderen ersetzen.
+     patch = ROOT / "docs" / "sc-modpack.patch"
  
-@@ -348,6 +432,10 @@ def main() -> int:
-         wurzel = Path(temp)
-         instanz, meta, verwaltet, mod_vom_installer = baue_launcher(wurzel)
+     if patch.is_file():
+@@ -195,13 +234,12 @@ def main() -> int:
  
-+        print("Die Trennzeichen:")
-+        test_trennzeichen(checker)
-+
-+        print()
-         print("Die Besitzverhaeltnisse:")
-         test_besitzer(checker, instanz, meta, verwaltet)
+         if eintrag is not None and eintrag.get("sha256"):
+             hash_ = eintrag["sha256"]
+-            hinzugefuegt = re.findall(r'^\+\s*"sha256":\s*"([0-9a-f]{64})"', inhalt, re.M)
+-            entfernt = re.findall(r'^-\s*"sha256":\s*"([0-9a-f]{64})"', inhalt, re.M)
++            hinzugefuegt, entfernt = hashes_beim_eintrag(inhalt, "secureclientadditions")
  
-@@ -355,6 +443,10 @@ def main() -> int:
-         print("Die Pruefung gegen die Allowlist:")
-         test_pruefung(checker, instanz, meta)
+-            check(hash_ in hinzugefuegt,
+-                  f"der Patch traegt den Hash der Allowlist: {hash_}")
+             check(hash_ not in entfernt,
+                   "der Patch entfernt den Hash der Allowlist nicht")
++            check(not hinzugefuegt or set(hinzugefuegt) == {hash_},
++                  f"der Patch traegt den Hash der Allowlist: {hash_}")
  
-+        print()
-+        print("Der Mod-Cache des Launchers:")
-+        test_mod_aus_dem_cache(checker, instanz, meta)
-+
-         print()
-         print("Der Mod-Installer des Launchers:")
-         test_mod_installer(checker, instanz, meta, mod_vom_installer)
-diff --git a/scripts/test_generate_allowlist.py b/scripts/test_generate_allowlist.py
-index 6cebd66..431c23f 100644
---- a/scripts/test_generate_allowlist.py
-+++ b/scripts/test_generate_allowlist.py
-@@ -85,6 +85,19 @@ def schreibe_mod(pfad: Path, mod_id: str, name: str, version: str) -> None:
-         )
+     # 3. every forced config file and every file of the allowlist has to exist
+     for forced in main_json.get("forcedConfigFiles", []):
+diff --git a/scripts/generate_allowlist.py b/scripts/generate_allowlist.py
+index 9c4bda3..09550d1 100755
+--- a/scripts/generate_allowlist.py
++++ b/scripts/generate_allowlist.py
+@@ -46,6 +46,8 @@ Optionen:
+     --no-copy           die JARs nicht kopieren, nur die Allowlist schreiben
+     --resourcepacks D   der Resource-Pack-Ordner der Instanz
+     --shaders D         der Shader-Ordner der Instanz
++    --noriskpack F      die .noriskpack des Administrators - sie belegt, welche Mod
++                        aus dem Mods-Ordner der Instanz der Launcher liefert
+     --blocked K[,K]     zusaetzliche Keywords fuer die Blockliste
+     --print-modules     nur die gefundenen Mods ausgeben, nichts schreiben
+ 
+@@ -545,12 +547,16 @@ def entry_for(jar: Path, filename: str, fallback_id: str, url: str | None = None
+ 
+     if url:
+         entry["url"] = url
+-    elif owner != OWNER_LAUNCHER:
++    elif owner == OWNER_MODPACK:
+         entry["file"] = f"files/mods/{filename}"
+-    else:
+-        # Der Client installiert eine Datei des Launchers nicht. Ein Eintrag, der
+-        # trotzdem eine Datei im ModPack nennt, waere ein Fehler - der Checker
+-        # meldet ihn. Ohne Adresse bleibt der Eintrag unvollstaendig.
++    elif owner == OWNER_LAUNCHER:
++        # Der Client installiert eine Datei des Launchers nicht - und eine Datei
++        # des Spielers auch nicht. Ein Eintrag, der trotzdem eine Datei im
++        # ModPack nennt, waere ein Fehler - der Checker meldet ihn.
++        #
++        # Eine offizielle Mod ohne Adresse ist unvollstaendig: die Adresse kommt
++        # aus dem offiziellen Pack. Eine Mod des Spielers braucht keine Adresse -
++        # der Client laedt sie nie.
+         print(f"Warnung: {fallback_id} hat keine Adresse - der Eintrag bleibt "
+               f"unvollstaendig", file=sys.stderr)
+ 
+@@ -717,54 +723,44 @@ def fetch_latest_release() -> dict | None:
+     return None
  
  
-+def baue_noriskpack(wurzel: Path, instanz: Path, dateinamen: list[str]) -> Path:
-+    """Baut eine .noriskpack mit den genannten Mods der Instanz."""
-+    pack = wurzel / "admin.noriskpack"
-+
-+    with zipfile.ZipFile(pack, "w") as archiv:
-+        archiv.writestr("profile.json", json.dumps({"name": "Admin", "path": "noriskclient/admin"}))
-+
-+        for dateiname in dateinamen:
-+            archiv.write(instanz / "mods" / dateiname, f"overrides/mods/{dateiname}")
-+
-+    return pack
-+
-+
- def baue_instanz(wurzel: Path) -> Path:
-     """Baut eine synthetische Spielinstanz mit Mods, Packs und Shadern."""
-     instanz = wurzel / "instance"
-@@ -138,6 +151,38 @@ def test_instanz_mods(generator, instanz: Path, ausgabe: Path) -> None:
-            "die Mod der Instanz nennt auch keine Adresse")
+-def mods_of_noriskpack(pack: Path | None) -> set[str]:
+-    """Liest die Namen der Mods aus einer ``.noriskpack``-Datei.
++def read_noriskpack(pfad: Path) -> set[str]:
++    """Liest die Mod-Dateinamen aus der ``.noriskpack`` des Administrators.
+ 
+-    Die Datei ist ein ZIP. Die Mods des Administrators liegen unter
+-    ``overrides/mods/`` - dorthin exportiert der offizielle Launcher die
+-    ausgewahlten Dateien des Profils.
++    Die ``.noriskpack`` ist ein ZIP. Sie enthaelt ``profile.json`` und die Dateien
++    unter ``overrides/`` - relativ zum Instanzordner. Die Mods des Administrators
++    landen damit unter ``overrides/mods/``.
+ 
+-    Der Pfad ist der einzige Weg, die eigene Mod des Administrators von einer
+-    Mod des Spielers zu unterscheiden: beide liegen in ``<Instanz>/mods``. Ohne
+-    diese Liste wuerde der Generator **jede** Mod der Instanz eintragen - und
+-    damit auch eine fremde Mod, die der Spieler von Hand gelegt hat. Eine
+-    eingetragene Mod ist fuer alle Spieler erlaubt.
++    **Nur diese Dateien belegen, dass der Launcher eine Mod liefert.** Der Pfad
++    allein kann es nicht: im Mods-Ordner der Instanz liegen auch die Mods, die
++    ein Spieler von Hand abgelegt hat. Der Besitzer ``launcher`` waere fuer sie
++    eine Vermutung - und eine Vermutung in dieser Richtung ist die gefaehrliche:
++    eine Datei des Launchers wird nie angefasst und nie gesperrt.
+     """
+ 
+-    if pack is None:
+-        return set()
+-
+-    if not pack.is_file():
+-        print(f"Warnung: {pack} existiert nicht", file=sys.stderr)
+-        return set()
+-
+-    names: set[str] = set()
++    dateien: set[str] = set()
+ 
+     try:
+-        with zipfile.ZipFile(pack) as archive:
+-            for name in archive.namelist():
++        with zipfile.ZipFile(pfad) as archiv:
++            for name in archiv.namelist():
+                 if not name.startswith("overrides/mods/"):
+                     continue
+ 
+-                file_name = Path(name).name
+-
+-                if file_name.endswith(".jar") and not file_name.endswith(".jar.disabled"):
+-                    names.add(file_name)
+-    except (zipfile.BadZipFile, OSError) as error:
+-        print(f"Warnung: {pack} konnte nicht gelesen werden: {error}", file=sys.stderr)
++                dateien.add(Path(name).name)
++    except (OSError, zipfile.BadZipFile) as error:
++        print(f"Warnung: die .noriskpack {pfad} kann nicht gelesen werden: {error}",
++              file=sys.stderr)
+         return set()
+ 
+-    return names
++    return dateien
  
  
-+def test_mod_ohne_noriskpack(generator, instanz: Path, wurzel: Path) -> None:
-+    """Nur die Mods der .noriskpack werden eingetragen - fremde Mods nicht.
-+
-+    Beide liegen in <Instanz>/mods: die eigene Mod des Administrators und eine
-+    Mod, die der Spieler von Hand gelegt hat. Nur die erste gehoert in die
-+    Allowlist - eine eingetragene Mod ist fuer alle Spieler erlaubt.
-+    """
-+    pack = baue_noriskpack(wurzel, instanz, ["waypoints-1.2.3.jar"])
-+
-+    erlaubt = generator.mods_of_noriskpack(pack)
-+
-+    pruefe("waypoints-1.2.3.jar" in erlaubt,
-+           "die Mod der .noriskpack wird erkannt")
-+    pruefe("createfly-0.9.jar" not in erlaubt,
-+           "eine Mod, die nicht in der .noriskpack steht, wird nicht erkannt")
-+
-+    mods = generator.scan_mods(instanz / "mods", erlaubt)
-+
-+    ids = {eintrag["id"] for eintrag in mods}
-+
-+    pruefe("waypoints" in ids, "die eigene Mod des Administrators wird eingetragen")
-+    pruefe("createfly" not in ids,
-+           "eine Mod des Spielers wird NICHT eingetragen")
-+    pruefe(len(mods) == 1, "es wird nur die eigene Mod uebernommen")
-+
-+    # Ohne die .noriskpack bleibt das alte Verhalten: alles wird uebernommen.
-+    alle = generator.scan_mods(instanz / "mods")
-+
-+    pruefe(len(alle) == 2,
-+           "ohne die .noriskpack werden beide Mods uebernommen")
-+
-+
- def test_packs_und_shader(generator, instanz: Path) -> None:
-     """Resource Packs und Shader gehoeren dem ModPack."""
-     packs = generator.scan_folder(instanz / "resourcepacks", "resourcepacks")
-@@ -559,6 +604,7 @@ def main() -> int:
+-def scan_mods(folder: Path, erlaubt: set[str] | None = None) -> list[dict]:
+-    """Liest die Mods aus einem Ordner.
++def scan_mods(folder: Path, launcher_mods: set[str] | None = None) -> list[dict]:
++    """Liest alle Mods aus einem Ordner.
  
-         print("Die Mods der Instanz:")
-         test_instanz_mods(generator, instanz, wurzel)
-+        test_mod_ohne_noriskpack(generator, instanz, wurzel)
+-    ``erlaubt`` sind die Namen der Mods aus der ``.noriskpack`` des
+-    Administrators. Ist die Liste nicht leer, werden **nur** diese Mods
+-    uebernommen: die anderen liegen zwar auch in ``<Instanz>/mods``, gehoeren
+-    aber dem Spieler. Sie werden gemeldet und nicht eingetragen - eine
+-    eingetragene Mod gilt fuer alle Spieler.
++    ``launcher_mods`` sind die Dateinamen, die die ``.noriskpack`` als Dateien des
++    Administrators nennt. Nur fuer diese gilt der Besitzer ``launcher`` - der
++    Launcher liefert sie aus dem Archiv. Alle anderen Mods im Mods-Ordner sind
++    Mods des Spielers: der Pfad kann die beiden nicht unterscheiden.
+     """
  
-         print()
-         print("Die Packs und die Shader:")
-diff --git a/scripts/update_modpack.py b/scripts/update_modpack.py
-index 50d63e8..291dbcc 100755
---- a/scripts/update_modpack.py
-+++ b/scripts/update_modpack.py
-@@ -128,6 +128,9 @@ def generate_allowlist(instance: Path, repo: Path, args: argparse.Namespace) ->
-         str(output),
-     ]
+     entries: list[dict] = []
+@@ -791,14 +787,6 @@ def scan_mods(folder: Path, erlaubt: set[str] | None = None) -> list[dict]:
+             print(f"  uebersprungen (keine ID): {jar.name}")
+             continue
  
-+    if args.noriskpack:
-+        command += ["--noriskpack", str(args.noriskpack)]
-+
-     if args.resourcepacks:
-         command += ["--resourcepacks", str(args.resourcepacks)]
+-        if erlaubt is not None and jar.name not in erlaubt:
+-            # Die Mod gehoert nicht zur .noriskpack des Administrators. Sie liegt
+-            # zwar auch in <Instanz>/mods, aber sie ist eine Mod des Spielers. Sie
+-            # wird NICHT eingetragen - eine eingetragene Mod ist fuer alle Spieler
+-            # erlaubt.
+-            print(f"  nicht eingetragen (nicht in der .noriskpack): {jar.name}")
+-            continue
+-
+         entries.append(
+             {
+                 "id": mod_id,
+@@ -806,16 +794,21 @@ def scan_mods(folder: Path, erlaubt: set[str] | None = None) -> list[dict]:
+                 "version": version,
+                 "sha256": sha256_of(jar),
+                 "target": jar.name,
+-                # Die Mods einer eigenen Instanz gehoeren dem Launcher des
+-                # Spielers: sie kommen aus der .noriskpack des Administrators
+-                # und liegen in <Instanz>/mods. Der Client darf sie nicht
+-                # installieren - zwei Kopien derselben Mod lassen das Spiel
+-                # nicht starten. Deshalb nennt der Eintrag auch keine Datei im
+-                # ModPack: sie wuerde dort liegen, ohne dass der Client sie je
+-                # benutzt. Geprueft wird die Datei trotzdem - nach dem Namen
+-                # und, weil der Eintrag sie festnimmt, nach der Version und dem
+-                # SHA-256. Eine ausgetauschte Datei faellt damit auf.
+-                "owner": OWNER_LAUNCHER,
++                # Der Besitzer folgt dem Beleg. Die `.noriskpack` nennt die Mods
++                # des Administrators - der Launcher liefert sie, und der Client
++                # darf sie nicht ein zweites Mal installieren (zwei Kopien derselben
++                # Mod lassen das Spiel nicht starten). Deshalb nennt ein solcher
++                # Eintrag auch keine Datei im ModPack: sie wuerde dort liegen,
++                # ohne dass der Client sie je benutzt. Geprueft wird die Datei
++                # trotzdem - nach dem Namen und, weil der Eintrag sie festnimmt,
++                # nach der Version und dem SHA-256. Eine ausgetauschte Datei
++                # faellt damit auf.
++                #
++                # Eine Mod, die NICHT in der `.noriskpack` steht, gehoert dem
++                # Spieler: im Mods-Ordner der Instanz liegen auch die Mods, die
++                # ein Spieler von Hand abgelegt hat, und der Pfad kann die beiden
++                # nicht unterscheiden.
++                "owner": OWNER_LAUNCHER if jar.name in (launcher_mods or ()) else OWNER_PLAYER,
+                 # Die Version stammt aus dem fabric.mod.json des JARs. Das wird
+                 # vermerkt, damit der Checker sieht, dass sie nicht aus dem
+                 # offiziellen Pack uebernommen wurde.
+@@ -931,10 +924,11 @@ def copy_files(entries: list[dict], sources: dict[str, Path], files_root: Path,
+     target.mkdir(parents=True, exist_ok=True)
  
-@@ -165,6 +168,9 @@ def generate_allowlist_dry(instance: Path, args: argparse.Namespace) -> None:
-             str(output),
-         ]
+     for entry in entries:
+-        if (entry.get("owner") or OWNER_MODPACK) == OWNER_LAUNCHER:
+-            # Der Client installiert eine Datei des Launchers nicht - sie darf
+-            # deshalb auch nicht im ModPack liegen. Sie kommt aus der
+-            # .noriskpack des Administrators.
++        if (entry.get("owner") or OWNER_MODPACK) != OWNER_MODPACK:
++            # Der Client installiert nur die Datei des ModPacks. Eine Datei des
++            # Launchers kommt aus seinem Mod-Cache, eine Datei des Spielers aus
++            # seinem Mod-Installer - beide duerfen nicht im ModPack liegen,
++            # sonst laeuft die Mod zweimal im Spiel.
+             continue
  
-+        if args.noriskpack:
-+            command += ["--noriskpack", str(args.noriskpack)]
-+
-         if args.resourcepacks:
-             command += ["--resourcepacks", str(args.resourcepacks)]
- 
-@@ -301,6 +307,9 @@ def main() -> int:
+         source = sources.get(entry.get("target", ""))
+@@ -958,6 +952,9 @@ def main() -> int:
                          help="Resource-Pack-Ordner (Standard: <instance>/resourcepacks)")
      parser.add_argument("--shaders", type=Path, default=None,
                          help="Shader-Ordner (Standard: <instance>/shaderpacks)")
 +    parser.add_argument("--noriskpack", type=Path, default=None,
-+                        help="die .noriskpack des Administrators: nur die Mods aus dieser "
-+                             "Datei werden aus der Instanz uebernommen")
++                        help="die .noriskpack des Administrators - sie belegt, welche Mod "
++                             "aus dem Mods-Ordner der Instanz der Launcher liefert")
+     parser.add_argument("--blocked", type=str, default=None,
+                         help="zusaetzliche Keywords fuer die Blockliste, kommagetrennt")
+     parser.add_argument("--print-modules", action="store_true",
+@@ -974,12 +971,6 @@ def main() -> int:
+                         help="Ordner fuer die geladenen JARs (Standard: .cache/norisk-pack)")
+     parser.add_argument("--no-download", action="store_true",
+                         help="nur die Download-URLs aufloesen, nichts laden")
+-    parser.add_argument("--noriskpack", type=Path, default=None,
+-                        help="die .noriskpack des Administrators: nur die Mods aus dieser "
+-                             "Datei werden aus der Instanz uebernommen. Ohne diese Angabe "
+-                             "wird jede Mod aus <Instanz>/mods eingetragen - auch eine, die "
+-                             "der Spieler von Hand gelegt hat. Eine eingetragene Mod gilt "
+-                             "fuer alle Spieler.")
+     args = parser.parse_args()
+ 
+     resource_packs: list[dict] = []
+@@ -1010,9 +1001,23 @@ def main() -> int:
+         resource_packs_folder = args.resourcepacks or (instance / "resourcepacks")
+         shaders_folder = args.shaders or (instance / "shaderpacks")
+ 
++        # Die `.noriskpack` belegt, welche Mod aus dem Mods-Ordner der Instanz der
++        # Launcher liefert. Ohne sie ist der Besitz der Mods nicht bewiesen - der
++        # Pfad kann die Mods des Administrators und die Mods des Spielers nicht
++        # unterscheiden.
++        launcher_mods: set[str] = set()
++
++        if args.noriskpack:
++            launcher_mods = read_noriskpack(args.noriskpack.expanduser())
++
++            print(f".noriskpack gelesen: {len(launcher_mods)} Mods liefert der Launcher")
++        else:
++            print("Keine .noriskpack angegeben - die Mods des Mods-Ordners werden als "
++                  "Spieler-Mods eingetragen. Mit --noriskpack belegt das Archiv, welche "
++                  "Mod der Launcher liefert.", file=sys.stderr)
++
+         print(f"Mods aus {mods_folder}:")
+-        erlaubte_mods = mods_of_noriskpack(args.noriskpack)
+-        instanz_mods = scan_mods(mods_folder, erlaubte_mods if args.noriskpack else None)
++        instanz_mods = scan_mods(mods_folder, launcher_mods)
+ 
+         for entry in instanz_mods:
+             sources[entry["target"]] = mods_folder / entry["target"]
+diff --git a/scripts/test_check_launcher.py b/scripts/test_check_launcher.py
+index 567cbd7..4a1808c 100644
+--- a/scripts/test_check_launcher.py
++++ b/scripts/test_check_launcher.py
+@@ -237,8 +237,11 @@ def test_pruefung(checker, instanz: Path, meta: Path) -> None:
+ 
+         pruefe(mods.get("sodium", {}).get("besitzer") == "launcher",
+                "die Mod aus dem Mod-Cache gehoert dem Launcher")
+-        pruefe(mods.get("nrc-voicechat", {}).get("besitzer") == "player",
+-               "die Mod aus dem verwalteten Ordner gehoert dem Spieler")
++        # Die Allowlist entscheidet den Besitz - genau so wie im Client. Der Pfad
++        # entscheidet nur, wenn die Allowlist die Datei nicht nennt.
++        pruefe(mods.get("nrc-voicechat", {}).get("besitzer") == "launcher",
++               "die Mod aus dem verwalteten Ordner gehoert dem Launcher, weil die "
++               "Allowlist sie so nennt")
+         pruefe(mods.get("waypoints", {}).get("erlaubt") is False,
+                "die eigene Mod ohne Eintrag ist nicht erlaubt")
+ 
+@@ -384,45 +387,113 @@ def test_liste_des_launchers(checker, instanz: Path) -> None:
+         pruefe(str(dateien[0]).endswith("x.jar"), "der Pfad wird ohne Leerzeichen gelesen")
+ 
+ 
+-def test_trennzeichen(checker) -> None:
+-    """Der Unterschied zwischen Bindestrich, Unterstrich und Leerzeichen ist keiner.
+-
+-    Das offizielle Paket nennt eine Mod nach dem Slug ihres Projekts
+-    ("wavey-capes"), die Mod selbst kuendigt in ihrer fabric.mod.json eine andere
+-    id an ("waveycapes" oder "wavey_capes"). Ohne diese Regel waere eine Mod des
+-    offiziellen Packs unbekannt - und der Spieler wuerde gemeldet.
+-    """
+-    allowlist = [{"id": "waveycapes", "name": "WaveyCapes", "owner": "launcher"}]
+-
+-    pruefe(checker.finde_eintrag(allowlist, "waveycapes", "WaveyCapes") is not None,
+-           "die Mod wird ueber ihre id gefunden")
+-    pruefe(checker.finde_eintrag(allowlist, "wavey-capes", "Wavey Capes") is not None,
+-           "eine id mit Bindestrich wird gefunden")
+-    pruefe(checker.finde_eintrag(allowlist, "wavey_capes", "Wavey Capes") is not None,
+-           "eine id mit Unterstrich wird gefunden")
+-    pruefe(checker.finde_eintrag(allowlist, "waveycapes", "Wavey Capes") is not None,
+-           "ein Anzeigename mit Leerzeichen wird gefunden")
+-
+-    # Eine fremde Mod passt weiterhin nicht.
+-    pruefe(checker.finde_eintrag(allowlist, "doomsday", "Doomsday Client") is None,
+-           "eine fremde Mod wird nicht gefunden")
+-    pruefe(checker.finde_eintrag(allowlist, "waveycape", "WaveyCape") is None,
+-           "eine aehnliche Mod wird nicht gefunden")
+-
+-    # Die Liste "in der Allowlist, aber nicht gefunden" darf eine Mod nicht
+-    # melden, die mit anderen Trennzeichen dasteht.
+-    erlaubt = [{"id": "waveycapes", "name": "WaveyCapes", "owner": "launcher"}]
+-    laufend = [{"id": "wavey-capes", "name": "Wavey Capes"}]
+-
+-    laufend_normalisiert = {checker.normalisiere(e["id"]) for e in laufend}
+-    laufend_normalisiert |= {checker.normalisiere(e["name"]) for e in laufend}
+-
+-    fehlend = [e["id"] for e in erlaubt
+-               if checker.normalisiere(e.get("id")) not in laufend_normalisiert
+-               and checker.normalisiere(e.get("name")) not in laufend_normalisiert]
++def test_identitaet(checker) -> None:
++    """Die Identitaet einer Datei - dieselben Regeln wie im Client."""
++
++    print("Die Identitaet der Dateien:")
++
++    # Zwei Namen, die sich nur in der Baustufe unterscheiden, meinen dieselbe
++    # Datei: der offizielle Pack liefert fuer jede Minecraft-Version eine andere.
++    pruefe(checker.gleiche_datei("sodium-WpLMZKBh.jar", "sodium-Q5eO2uNw.jar"),
++           "zwei Baustufen derselben Mod sind dieselbe Datei")
++    pruefe(checker.gleiche_datei("sodium-0.6.0.jar", "sodium-0.7.0.jar"),
++           "zwei Versionen derselben Mod sind dieselbe Datei")
++    pruefe(checker.gleiche_datei("sodium.jar", "sodium.jar.disabled"),
++           "eine gesperrte Datei ist dieselbe Datei")
++    pruefe(not checker.gleiche_datei("sodium-WpLMZKBh.jar", "evil.jar"),
++           "eine andere Datei ist nicht dieselbe Datei")
++    pruefe(not checker.gleiche_datei("sodium.jar", "sodium-WpLMZKBh.jar"),
++           "ein Name ohne Build ist nicht der Name mit einem Build")
++
++    # Ein neuer Build derselben Mod ist dieselbe Datei: die Build-Nummer steht
++    # bei den Mods des offiziellen Packs in der Mitte des Namens.
++    pruefe(checker.gleiche_datei("nrc-client-26.4.6297484-working+fabric.26.3.jar",
++                                 "nrc-client-26.4.6351046-working+fabric.26.3.jar"),
++           "ein neuer Build derselben Mod ist dieselbe Datei")
++    pruefe(not checker.gleiche_datei("nrc-client-26.4.6297484-working+fabric.26.3.jar",
++                                     "sodium-26.4.6297484-working+fabric.26.3.jar"),
++           "eine andere Mod mit derselben Nummer ist eine andere Datei")
++
++    # Ein Wort am Ende ist keine Baustufe - sonst wuerde eine Datei, die sich
++    # nur so nennt, den Schutz des Launchers erben.
++    pruefe(not checker.gleiche_datei("sodium-evil.jar", "sodium-WpLMZKBh.jar"),
++           "ein Wort am Ende ist keine Baustufe")
++    pruefe(not checker.gleiche_datei("nrc-client.jar", "nrc-AbCdEfGh.jar"),
++           "das Wort 'client' in nrc-client ist kein Build")
++    pruefe(not checker.gleiche_datei("nrc-client.jar", "nrc-standalone.jar"),
++           "zwei verschiedene Mods sind zwei Dateien")
++
++    # Die Suche nach dem Eintrag: nach der Pack-ID, nach der Fabric-Mod-ID, nach
++    # dem Anzeigenamen und nach dem Dateinamen.
++    allowlist = [
++        {"id": "wavey-capes", "modId": "waveycapes", "name": "Wavey Capes",
++         "target": "wavey-capes-HzJI5xeL.jar", "owner": "launcher"},
++        {"id": "sodium", "name": "Sodium", "target": "sodium-WpLMZKBh.jar",
++         "owner": "launcher"},
++    ]
+ 
+-    pruefe(not fehlend,
+-           "eine laufende Mod mit anderen Trennzeichen gilt als gefunden")
++    pruefe(checker.finde_eintrag(allowlist, "waveycapes", "Wavey Capes",
++                                 "wavey-capes-HzJI5xeL.jar") is not None,
++           "ein Eintrag wird ueber die Fabric-Mod-ID gefunden")
++    pruefe(checker.finde_eintrag(allowlist, "wavey-capes", "Wavey Capes",
++                                 "wavey-capes-HzJI5xeL.jar") is not None,
++           "ein Eintrag wird ueber die Pack-ID gefunden")
++    pruefe(checker.finde_eintrag(allowlist, "unbekannt", "Unbekannt",
++                                 "unbekannt.jar") is None,
++           "eine fremde Mod hat keinen Eintrag")
++
++    # Ein Eintrag, der eine Datei benennt, erlaubt genau diese Datei.
++    eintrag = allowlist[1]
++
++    pruefe(checker.erlaubt_die_datei(eintrag, "sodium-WpLMZKBh.jar"),
++           "die erlaubte Datei ist erlaubt")
++    pruefe(checker.erlaubt_die_datei(eintrag, "sodium-Q5eO2uNw.jar"),
++           "dieselbe Mod in einer anderen Baustufe ist erlaubt")
++    pruefe(not checker.erlaubt_die_datei(eintrag, "evil.jar"),
++           "eine andere Datei, die sich wie die erlaubte Mod nennt, ist nicht erlaubt")
++    pruefe(checker.erlaubt_die_datei({"id": "x", "name": "X"}, "beliebig.jar"),
++           "ein Eintrag ohne Dateinamen erlaubt jede Datei der Mod")
++
++
++def test_ziel_und_gefahr(checker) -> None:
++    """Ein Eintrag mit Ziel erlaubt genau diese Datei - und nichts, was sich so nennt."""
++
++    print("Das Ziel einer Datei:")
++
++    allowlist = [{
++        "id": "sodium",
++        "name": "Sodium",
++        "version": "",
++        "sha256": "",
++        "target": "sodium-WpLMZKBh.jar",
++        "owner": "launcher",
++    }]
++
++    # Die erlaubte Datei und dieselbe Mod in einer anderen Baustufe.
++    pruefe(checker.erlaubt_die_datei(allowlist[0], "sodium-WpLMZKBh.jar"),
++           "die erlaubte Datei ist erlaubt")
++    pruefe(checker.erlaubt_die_datei(allowlist[0], "sodium-Q5eO2uNw.jar"),
++           "dieselbe Mod in einer anderen Baustufe ist erlaubt")
++
++    # Eine Datei, die sich nur so nennt.
++    pruefe(not checker.erlaubt_die_datei(allowlist[0], "sodium-evil.jar"),
++           "eine Datei mit einem anderen Suffix ist nicht erlaubt")
++    pruefe(not checker.erlaubt_die_datei(allowlist[0], "sodium.jar.disabled"),
++           "eine gesperrte Datei einer anderen Mod ist nicht erlaubt")
++
++    # Der Besitz gehoert zu der Datei, die der Eintrag nennt.
++    pruefe(checker.effektiver_besitzer(
++        Path("/tmp/x/sodium-WpLMZKBh.jar"), Path("/tmp/x"), [], None, allowlist[0],
++        "sodium-WpLMZKBh.jar") == "launcher",
++        "die erlaubte Datei gehoert dem Launcher")
++    pruefe(checker.effektiver_besitzer(
++        Path("/tmp/x/sodium-evil.jar"), Path("/tmp/x"), [], None, allowlist[0],
++        "sodium-evil.jar") == "player",
++        "eine Datei, die sich nur so nennt, gehoert dem Spieler")
++    pruefe(checker.effektiver_besitzer(
++        Path("/tmp/x/sodium-WpLMZKBh.jar"), Path("/tmp/x"), [], None, allowlist[0],
++        "sodium-WpLMZKBh.jar") == "launcher",
++        "die erlaubte Datei gehoert dem Launcher")
+ 
+ 
+ def main() -> int:
+@@ -432,10 +503,6 @@ def main() -> int:
+         wurzel = Path(temp)
+         instanz, meta, verwaltet, mod_vom_installer = baue_launcher(wurzel)
+ 
+-        print("Die Trennzeichen:")
+-        test_trennzeichen(checker)
+-
+-        print()
+         print("Die Besitzverhaeltnisse:")
+         test_besitzer(checker, instanz, meta, verwaltet)
+ 
+@@ -455,6 +522,12 @@ def main() -> int:
+         print("Die Listendatei des Launchers:")
+         test_liste_des_launchers(checker, instanz)
+ 
++        print()
++        test_identitaet(checker)
++
++        print()
++        test_ziel_und_gefahr(checker)
++
+     print()
+     print("Fehler:", len(fehler))
+ 
+diff --git a/scripts/test_generate_allowlist.py b/scripts/test_generate_allowlist.py
+index 431c23f..e4b0853 100644
+--- a/scripts/test_generate_allowlist.py
++++ b/scripts/test_generate_allowlist.py
+@@ -85,19 +85,6 @@ def schreibe_mod(pfad: Path, mod_id: str, name: str, version: str) -> None:
+         )
+ 
+ 
+-def baue_noriskpack(wurzel: Path, instanz: Path, dateinamen: list[str]) -> Path:
+-    """Baut eine .noriskpack mit den genannten Mods der Instanz."""
+-    pack = wurzel / "admin.noriskpack"
+-
+-    with zipfile.ZipFile(pack, "w") as archiv:
+-        archiv.writestr("profile.json", json.dumps({"name": "Admin", "path": "noriskclient/admin"}))
+-
+-        for dateiname in dateinamen:
+-            archiv.write(instanz / "mods" / dateiname, f"overrides/mods/{dateiname}")
+-
+-    return pack
+-
+-
+ def baue_instanz(wurzel: Path) -> Path:
+     """Baut eine synthetische Spielinstanz mit Mods, Packs und Shadern."""
+     instanz = wurzel / "instance"
+@@ -123,7 +110,7 @@ def baue_instanz(wurzel: Path) -> Path:
+ 
+ 
+ def test_instanz_mods(generator, instanz: Path, ausgabe: Path) -> None:
+-    """Die Mods der Instanz gehoeren dem Launcher und sind festgenagelt."""
++    """Die Mods der Instanz sind festgenagelt - der Besitz folgt dem Beleg."""
+     mods = generator.scan_mods(instanz / "mods")
+ 
+     by_id = {eintrag["id"]: eintrag for eintrag in mods}
+@@ -137,8 +124,36 @@ def test_instanz_mods(generator, instanz: Path, ausgabe: Path) -> None:
+ 
+     eintrag = by_id["waypoints"]
+ 
+-    pruefe(eintrag.get("owner") == "launcher",
+-           "die Mod der Instanz gehoert dem Launcher")
++    # Ohne die .noriskpack ist der Besitz nicht bewiesen: im Mods-Ordner der
++    # Instanz liegen auch die Mods, die ein Spieler von Hand abgelegt hat.
++    pruefe(eintrag.get("owner") == "player",
++           "ohne .noriskpack gehoert die Mod der Instanz dem Spieler")
++
++    # Mit der .noriskpack ist es bewiesen: der Launcher liefert die Datei.
++    noriskpack = instanz / ".noriskpack"
++
++    with zipfile.ZipFile(noriskpack, "w") as archiv:
++        archiv.writestr("profile.json", "{}")
++        archiv.writestr("overrides/mods/waypoints-1.2.3.jar", "x")
++
++    bewiesen = generator.read_noriskpack(noriskpack)
++
++    pruefe(bewiesen == {"waypoints-1.2.3.jar"},
++           "die .noriskpack nennt die Mods des Administrators")
++
++    with_noriskpack = {eintrag["id"]: eintrag
++                       for eintrag in generator.scan_mods(instanz / "mods", bewiesen)}
++
++    pruefe(with_noriskpack["waypoints"].get("owner") == "launcher",
++           "mit der .noriskpack gehoert die Mod dem Launcher")
++    pruefe(with_noriskpack["createfly"].get("owner") == "player",
++           "eine Mod, die nicht in der .noriskpack steht, gehoert dem Spieler")
++    pruefe(with_noriskpack["waypoints"].get("target") == "waypoints-1.2.3.jar",
++           "der Eintrag nennt die erlaubte Datei")
++    pruefe("file" not in with_noriskpack["waypoints"],
++           "eine Datei des Launchers gehoert nicht ins ModPack-Repository")
++    pruefe("file" not in with_noriskpack["createfly"],
++           "eine Datei des Spielers gehoert nicht ins ModPack-Repository")
+     pruefe(eintrag.get("version") == "1.2.3",
+            "die Version kommt aus dem fabric.mod.json")
+     pruefe(eintrag.get("versionFromJar") is True,
+@@ -151,38 +166,6 @@ def test_instanz_mods(generator, instanz: Path, ausgabe: Path) -> None:
+            "die Mod der Instanz nennt auch keine Adresse")
+ 
+ 
+-def test_mod_ohne_noriskpack(generator, instanz: Path, wurzel: Path) -> None:
+-    """Nur die Mods der .noriskpack werden eingetragen - fremde Mods nicht.
+-
+-    Beide liegen in <Instanz>/mods: die eigene Mod des Administrators und eine
+-    Mod, die der Spieler von Hand gelegt hat. Nur die erste gehoert in die
+-    Allowlist - eine eingetragene Mod ist fuer alle Spieler erlaubt.
+-    """
+-    pack = baue_noriskpack(wurzel, instanz, ["waypoints-1.2.3.jar"])
+-
+-    erlaubt = generator.mods_of_noriskpack(pack)
+-
+-    pruefe("waypoints-1.2.3.jar" in erlaubt,
+-           "die Mod der .noriskpack wird erkannt")
+-    pruefe("createfly-0.9.jar" not in erlaubt,
+-           "eine Mod, die nicht in der .noriskpack steht, wird nicht erkannt")
+-
+-    mods = generator.scan_mods(instanz / "mods", erlaubt)
+-
+-    ids = {eintrag["id"] for eintrag in mods}
+-
+-    pruefe("waypoints" in ids, "die eigene Mod des Administrators wird eingetragen")
+-    pruefe("createfly" not in ids,
+-           "eine Mod des Spielers wird NICHT eingetragen")
+-    pruefe(len(mods) == 1, "es wird nur die eigene Mod uebernommen")
+-
+-    # Ohne die .noriskpack bleibt das alte Verhalten: alles wird uebernommen.
+-    alle = generator.scan_mods(instanz / "mods")
+-
+-    pruefe(len(alle) == 2,
+-           "ohne die .noriskpack werden beide Mods uebernommen")
+-
+-
+ def test_packs_und_shader(generator, instanz: Path) -> None:
+     """Resource Packs und Shader gehoeren dem ModPack."""
+     packs = generator.scan_folder(instanz / "resourcepacks", "resourcepacks")
+@@ -466,8 +449,10 @@ def test_lauf(generator, instanz: Path, wurzel: Path) -> None:
+                "die Mod des offiziellen Packs gehoert dem Launcher")
+ 
+     if "waypoints" in mods:
+-        pruefe(mods["waypoints"].get("owner") == "launcher",
+-               "die Mod der Instanz steht als Besitz des Launchers drin")
++        # Ohne die .noriskpack ist der Besitz nicht bewiesen: der Pfad kann die
++        # Mods des Administrators und die Mods des Spielers nicht unterscheiden.
++        pruefe(mods["waypoints"].get("owner") == "player",
++               "ohne .noriskpack gehoert die Mod der Instanz dem Spieler")
+         pruefe("file" not in mods["waypoints"],
+                "die Mod der Instanz nennt keine Datei im ModPack")
+         pruefe(len(mods["waypoints"].get("sha256") or "") == 64,
+@@ -492,9 +477,9 @@ def test_lauf(generator, instanz: Path, wurzel: Path) -> None:
+         abgelegt = []
+ 
+     pruefe("waypoints-1.2.3.jar" not in abgelegt,
+-           "die Mod des Launchers wird nicht in das ModPack kopiert")
++           "die Mod des Spielers wird nicht in das ModPack kopiert")
+     pruefe("createfly-0.9.jar" not in abgelegt,
+-           "die zweite Mod des Launchers wird nicht in das ModPack kopiert")
++           "die zweite Mod des Spielers wird nicht in das ModPack kopiert")
+ 
+     # Die Packs und Shader des ModPacks werden dagegen sehr wohl abgelegt.
+     pruefe((ausgabe / "files" / "resourcepacks" / "MyPack.zip").is_file(),
+@@ -604,7 +589,6 @@ def main() -> int:
+ 
+         print("Die Mods der Instanz:")
+         test_instanz_mods(generator, instanz, wurzel)
+-        test_mod_ohne_noriskpack(generator, instanz, wurzel)
+ 
+         print()
+         print("Die Packs und die Shader:")
+diff --git a/scripts/update_modpack.py b/scripts/update_modpack.py
+index 291dbcc..a590dd8 100755
+--- a/scripts/update_modpack.py
++++ b/scripts/update_modpack.py
+@@ -52,11 +52,15 @@ SHARED_FILES = [
+     Path("Prompt.md"),
+     Path("scripts/generate_allowlist.py"),
+     Path("scripts/check_prompt.py"),
++    Path("scripts/test_generate_allowlist.py"),
++    Path("scripts/check_launcher.py"),
++    Path("scripts/test_check_launcher.py"),
+ ]
+ 
+ # Die Dateien des ModPack-Repos, die nicht angefasst werden.
+ UNTOUCHED = [
+     Path("secure-client/allowed-usernames.json"),
++    Path("secure-client/admins.json"),
+     Path("secure-client/bans.json"),
+     Path("secure-client/disabled-norisk-functions.json"),
+     Path("secure-client/forced-configs"),
+@@ -128,9 +132,6 @@ def generate_allowlist(instance: Path, repo: Path, args: argparse.Namespace) ->
+         str(output),
+     ]
+ 
+-    if args.noriskpack:
+-        command += ["--noriskpack", str(args.noriskpack)]
+-
+     if args.resourcepacks:
+         command += ["--resourcepacks", str(args.resourcepacks)]
+ 
+@@ -168,9 +169,6 @@ def generate_allowlist_dry(instance: Path, args: argparse.Namespace) -> None:
+             str(output),
+         ]
+ 
+-        if args.noriskpack:
+-            command += ["--noriskpack", str(args.noriskpack)]
+-
+         if args.resourcepacks:
+             command += ["--resourcepacks", str(args.resourcepacks)]
+ 
+@@ -307,9 +305,6 @@ def main() -> int:
+                         help="Resource-Pack-Ordner (Standard: <instance>/resourcepacks)")
+     parser.add_argument("--shaders", type=Path, default=None,
+                         help="Shader-Ordner (Standard: <instance>/shaderpacks)")
+-    parser.add_argument("--noriskpack", type=Path, default=None,
+-                        help="die .noriskpack des Administrators: nur die Mods aus dieser "
+-                             "Datei werden aus der Instanz uebernommen")
      parser.add_argument("--blocked", type=str, default=None,
                          help="zusaetzliche Keywords fuer die Blockliste, kommagetrennt")
      parser.add_argument("--message", type=str, default=None,
-diff --git a/secure-client/allowlist.json b/secure-client/allowlist.json
-index 53e643f..bfa712b 100644
---- a/secure-client/allowlist.json
-+++ b/secure-client/allowlist.json
-@@ -4,7 +4,11 @@
-     "Jeder Eintrag erlaubt eine Mod, ein Resource Pack, einen Shader oder eine Injection.",
-     "Pflichtfelder: 'id' (Fabric-Mod-ID) und/oder 'name' (Anzeigename).",
-     "Optional: 'version' (wird nur geprueft, wenn es gesetzt ist) und 'sha256' (ebenfalls nur, wenn es gesetzt).",
--    "Nicht gelistete Mods werden entfernt und das Spiel neu gestartet.",
-+    "Nicht gelistete Mods des Spielers werden GESPERRT, nicht geloescht: die JAR wird in",
-+    "'<name>.jar.disabled' umbenannt und beim naechsten Start nicht mehr geladen. Die Datei",
-+    "bleibt auf der Festplatte. Findet der Client eine Injection, die schon in der laufenden",
-+    "JVM haengt, wird das Spiel beendet - eine bereits geladene Datei laesst sich nicht aus",
-+    "dem Prozess nehmen.",
-     "Die SHA-256 Werte mit 'sha256sum <datei>' aus dem NoRisk Profil ermitteln und hier eintragen.",
-     "Ausnahme: 'secureclientadditions', 'fabric-api' und 'fabricloader' sind immer erlaubt.",
-     "Sonderregel fuer 'agents': ist die Liste leer, ist JEDE Injection (java agent) verboten.",
-@@ -18,6 +22,17 @@
-     "  aktualisiert sie. 'launcher' - der offizielle NoRisk-Launcher liefert die Mod aus seinem",
-     "  Mod-Cache oder aus dem Mods-Ordner der Instanz; der Client installiert sie nicht",
-     "  (zwei Kopien derselben Mod verhindern den Start), prueft sie aber weiterhin.",
-+    "Der offizielle NoRisk-Launcher laedt die Mods des offiziellen Packs in seinen Mod-Cache -",
-+    "  und die Mods, die ein Spieler mit dem eingebauten Mod-Downloader installiert, in denselben",
-+    "  Cache und in dieselbe Listendatei. Der Pfad allein kann die beiden nicht unterscheiden:",
-+    "  DIE ALLOWLIST ENTSCHEIDET. Nur ein Eintrag mit 'owner': 'launcher' ist eine offizielle Mod",
-+    "  des Launchers; alles andere gehoert dem Spieler und wird gemeldet. Der Server entfernt",
-+    "  den Spieler dann. Die Datei im Mod-Cache wird dabei NICHT umbenannt - der Launcher",
-+    "  wuerde sie beim naechsten Start ohnehin wieder herunterladen.",
-+    "Feld 'kickOnNotAllowedMod': wenn true (Vorgabe), entfernt der Server einen Spieler, dessen",
-+    "  Report eine nicht erlaubte Mod des Spielers nennt. Auf false setzen, wenn das offizielle",
-+    "  Pack ein Mod bekommen hat, das diese Allowlist noch nicht kennt - dann wird nur",
-+    "  gemeldet, bis die Allowlist neu erzeugt wurde.",
-     "blockedKeywords wirkt als Substring auf id und name einer Mod - nur eindeutige Clientnamen",
-     "  eintragen, sonst treffen kurze Woerter normale Mods."
-   ],
-@@ -25,11 +40,11 @@
-     {
-       "id": "secureclientadditions",
-       "name": "Secure Client Additions",
--      "version": "1.1.6",
-+      "version": "1.1.8",
-       "versionFromJar": true,
--      "sha256": "fdf20cbf548a1bc5a3b67e06dc2ce7e63ed7a5bbeb936907133faa1895e71d04",
--      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.6/secure-client-additions-1.1.6.jar",
--      "target": "secure-client-additions-1.1.6.jar",
-+      "sha256": "01dd67e4c4779bed82f81f765a32e9589d9495a8b97f3bfd221417e9949e1aad",
-+      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.8/secure-client-additions-1.1.8.jar",
-+      "target": "secure-client-additions-1.1.8.jar",
-       "owner": "modpack"
-     },
-     {
-@@ -250,5 +265,6 @@
-     "autoclicker",
-     "kill aura"
-   ],
--  "restoreMissingFiles": true
-+  "restoreMissingFiles": true,
-+  "kickOnNotAllowedMod": true
- }

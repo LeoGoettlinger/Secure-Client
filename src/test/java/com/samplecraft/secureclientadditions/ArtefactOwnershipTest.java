@@ -189,19 +189,19 @@ class ArtefactOwnershipTest {
 				null, "sodium.jar", null, "modpack");
 
 		assertEquals(ArtefactOwner.LAUNCHER,
-				ArtefactRules.ownerOf(launcher, ArtefactOwner.PLAYER, false));
+				ArtefactRules.ownerOf(launcher, ArtefactOwner.PLAYER, false, ""));
 		assertEquals(ArtefactOwner.PLAYER,
-				ArtefactRules.ownerOf(player, ArtefactOwner.LAUNCHER, false));
+				ArtefactRules.ownerOf(player, ArtefactOwner.LAUNCHER, false, ""));
 		assertEquals(ArtefactOwner.SECURE_CLIENT,
-				ArtefactRules.ownerOf(modpack, ArtefactOwner.LAUNCHER, false));
+				ArtefactRules.ownerOf(modpack, ArtefactOwner.LAUNCHER, false, ""));
 
 		// A file that is not named at all is classified by its path.
 		assertEquals(ArtefactOwner.PLAYER,
-				ArtefactRules.ownerOf(null, ArtefactOwner.PLAYER, false));
+				ArtefactRules.ownerOf(null, ArtefactOwner.PLAYER, false, ""));
 
 		// The mod itself always belongs to the mod pack.
 		assertEquals(ArtefactOwner.SECURE_CLIENT,
-				ArtefactRules.ownerOf(null, ArtefactOwner.PLAYER, true));
+				ArtefactRules.ownerOf(null, ArtefactOwner.PLAYER, true, ""));
 	}
 
 	/**
@@ -215,7 +215,7 @@ class ArtefactOwnershipTest {
 	@Test
 	void aModOfTheLauncherThatIsNotNamedBelongsToThePlayer() {
 		assertEquals(ArtefactOwner.PLAYER,
-				ArtefactRules.ownerOf(null, ArtefactOwner.LAUNCHER, false));
+				ArtefactRules.ownerOf(null, ArtefactOwner.LAUNCHER, false, ""));
 
 		// A mod that the allow list names as a mod of the launcher stays with the
 		// launcher - the official pack is never treated as a cheat of the player.
@@ -223,7 +223,7 @@ class ArtefactOwnershipTest {
 				"", null, "sodium.jar", null, "launcher");
 
 		assertEquals(ArtefactOwner.LAUNCHER,
-				ArtefactRules.ownerOf(launcher, ArtefactOwner.LAUNCHER, false));
+				ArtefactRules.ownerOf(launcher, ArtefactOwner.LAUNCHER, false, ""));
 	}
 
 	/**
@@ -240,16 +240,16 @@ class ArtefactOwnershipTest {
 
 		// The official mod of the launcher: nothing happens at all.
 		assertEquals(ArtefactAction.NONE, ArtefactRules.actionFor(launcher,
-				ArtefactRules.Verdict.NOT_ALLOWED, ArtefactOwner.LAUNCHER, true));
+				ArtefactRules.Verdict.NOT_ALLOWED, ArtefactOwner.LAUNCHER, true, ""));
 
 		// A mod that the allow list does not name: it is reported, but the file of the
 		// launcher is not touched.
 		assertEquals(ArtefactAction.REPORT, ArtefactRules.actionFor(null,
-				ArtefactRules.Verdict.NOT_ALLOWED, ArtefactOwner.PLAYER, true));
+				ArtefactRules.Verdict.NOT_ALLOWED, ArtefactOwner.PLAYER, true, ""));
 
 		// A file of the player outside of the cache of the launcher is blocked as before.
 		assertEquals(ArtefactAction.BLOCK, ArtefactRules.actionFor(null,
-				ArtefactRules.Verdict.NOT_ALLOWED, ArtefactOwner.PLAYER, false));
+				ArtefactRules.Verdict.NOT_ALLOWED, ArtefactOwner.PLAYER, false, ""));
 	}
 
 	/**

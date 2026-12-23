@@ -23,6 +23,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.metadata.ModMetadata;
 import net.fabricmc.loader.api.metadata.ModOrigin;
+import net.fabricmc.loader.api.metadata.ModOrigin;
 
 
 /**
@@ -70,11 +71,24 @@ public final class InstalledArtefacts {
 	private InstalledArtefacts() {
 	}
 
-	/** Returns every installed mod of the client. */
+	/**
+	 * Returns every installed mod of the client.
+	 *
+	 * <p>The mods that lie inside another jar - the so called nested mods - are not
+	 * listed. They are part of the jar that holds them: their file is the jar of the
+	 * mod that carries them, and the hash of that jar is the proof that the content
+	 * has not been exchanged. Listing them again would say the same thing twice and
+	 * would fill the report and the allow list with names like "core" or "Fabric API
+	 * Base", which no allow list can ever name.</p>
+	 */
 	public static List<Artefact> mods() {
 		List<Artefact> artefacts = new ArrayList<>();
 
 		for (ModContainer container : FabricLoader.getInstance().getAllMods()) {
+			if (isNested(container)) {
+				continue;
+			}
+
 			ModMetadata metadata = container.getMetadata();
 			Path file = modFile(container);
 			Artefact artefact = new Artefact(
@@ -90,6 +104,26 @@ public final class InstalledArtefacts {
 		}
 
 		return artefacts;
+	}
+
+	/**
+	 * Whether the mod lies inside the jar of another mod.
+	 *
+	 * @param container the mod of the loader
+	 * @return whether it is a nested mod
+	 */
+	public static boolean isNested(ModContainer container) {
+		if (container == null) {
+			return false;
+		}
+
+		try {
+			ModOrigin origin = container.getOrigin();
+
+			return origin != null && origin.getKind() == ModOrigin.Kind.NESTED;
+		} catch (Exception e) {
+			return false;
+		}
 	}
 
 	/**

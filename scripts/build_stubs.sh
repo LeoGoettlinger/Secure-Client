@@ -25,7 +25,17 @@ mkdir -p "$SRC" "$OUT"
 mkdir -p "$SRC"/com/google/gson "$SRC"/org/slf4j/Logger \
     "$SRC"/net/fabricmc/loader/api/metadata "$SRC"/net/fabricmc/api \
     "$SRC"/net/minecraft/client/gui/screens "$SRC"/net/minecraft/client \
+    "$SRC"/net/minecraft/client/input "$SRC"/com/mojang/blaze3d \
     "$SRC"/net/minecraft/network/chat "$SRC"/net/minecraft/resources \
+    "$SRC"/net/minecraft "$SRC"/com/mojang/authlib \
+    "$SRC"/net/minecraft/server "$SRC"/net/minecraft/server/level \
+    "$SRC"/net/minecraft/commands "$SRC"/net/minecraft/commands/arguments \
+    "$SRC"/net/minecraft/server/permissions \
+    "$SRC"/com/mojang/brigadier "$SRC"/com/mojang/brigadier/builder \
+    "$SRC"/com/mojang/brigadier/context "$SRC"/com/mojang/brigadier/exceptions \
+    "$SRC"/com/mojang/brigadier/arguments \
+    "$SRC"/net/fabricmc/fabric/api/event/lifecycle/v1 \
+    "$SRC"/net/fabricmc/fabric/api/command/v2 \
     "$SRC"/net/minecraft/server/packs/repository \
     "$SRC"/com/samplecraft/secureclientadditions/client \
     "$SRC"/org/junit/jupiter/api \
@@ -69,6 +79,10 @@ public class JsonObject extends JsonElement {
 	public JsonElement get(String key) { return values.get(key); }
 	public boolean has(String key) { return values.containsKey(key); }
 	public void add(String key, JsonElement value) { values.put(key, value); }
+	public void addProperty(String key, String value) { values.put(key, new JsonPrimitive(value)); }
+	public void addProperty(String key, boolean value) { values.put(key, new JsonPrimitive(value)); }
+	public void addProperty(String key, int value) { values.put(key, new JsonPrimitive(value)); }
+	public void addProperty(String key, long value) { values.put(key, new JsonPrimitive(value)); }
 	public Set<Map.Entry<String, JsonElement>> entrySet() { return values.entrySet(); }
 	@Override public boolean isJsonObject() { return true; }
 	@Override public JsonObject getAsJsonObject() { return this; }
@@ -81,6 +95,128 @@ public class JsonObject extends JsonElement {
 		return e instanceof JsonArray ? (JsonArray) e : null;
 	}
 	@Override public java.util.Iterator<JsonElement> iterator() { return values.values().iterator(); }
+}
+EOF
+
+cat > "$SRC"/com/google/gson/GsonBuilder.java <<'EOF'
+package com.google.gson;
+
+/**
+ * The builder of the json writer - the stub only knows what the mod uses.
+ */
+public class GsonBuilder {
+	public GsonBuilder setPrettyPrinting() { return this; }
+	public GsonBuilder disableHtmlEscaping() { return this; }
+	public Gson create() { return new Gson(); }
+}
+EOF
+
+cat > "$SRC"/com/google/gson/Gson.java <<'EOF'
+package com.google.gson;
+
+/**
+ * The json writer - the stub writes the elements in the order they were added.
+ *
+ * <p>Die Ausgabe sieht wie die des echten Gson mit {@code setPrettyPrinting()} aus:
+ * eine Zeile pro Eintrag, zwei Leerzeichen pro Ebene und ein Leerzeichen nach dem
+ * Doppelpunkt. Die Tests pruefen an manchen Stellen genau darauf.</p>
+ */
+public class Gson {
+	public String toJson(JsonElement element) {
+		StringBuilder builder = new StringBuilder();
+
+		write(element, builder, 0);
+
+		return builder.toString();
+	}
+
+	private void write(JsonElement element, StringBuilder builder, int depth) {
+		if (element == null) {
+			builder.append("null");
+			return;
+		}
+
+		if (element instanceof JsonObject object) {
+			if (object.entrySet().isEmpty()) {
+				builder.append("{}");
+				return;
+			}
+
+			builder.append("{\n");
+			boolean first = true;
+
+			for (java.util.Map.Entry<String, JsonElement> entry : object.entrySet()) {
+				if (!first) {
+					builder.append(",\n");
+				}
+
+				first = false;
+				indent(builder, depth + 1);
+				builder.append('"').append(escape(entry.getKey())).append("\": ");
+				write(entry.getValue(), builder, depth + 1);
+			}
+
+			builder.append('\n');
+			indent(builder, depth);
+			builder.append('}');
+			return;
+		}
+
+		if (element instanceof JsonArray array) {
+			if (array.size() == 0) {
+				builder.append("[]");
+				return;
+			}
+
+			builder.append("[\n");
+			boolean first = true;
+
+			for (JsonElement item : array) {
+				if (!first) {
+					builder.append(",\n");
+				}
+
+				first = false;
+				indent(builder, depth + 1);
+				write(item, builder, depth + 1);
+			}
+
+			builder.append('\n');
+			indent(builder, depth);
+			builder.append(']');
+			return;
+		}
+
+		if (element instanceof JsonPrimitive primitive) {
+			String value = primitive.getAsString();
+
+			if (value != null && (value.equals("true") || value.equals("false")
+					|| value.equals("null"))) {
+				builder.append(value);
+				return;
+			}
+
+			builder.append('"').append(escape(value)).append('"');
+			return;
+		}
+
+		builder.append("null");
+	}
+
+	private void indent(StringBuilder builder, int depth) {
+		for (int i = 0; i < depth; i++) {
+			builder.append("  ");
+		}
+	}
+
+	private String escape(String value) {
+		if (value == null) {
+			return "";
+		}
+
+		return value.replace("\\", "\\\\").replace("\"", "\\\"")
+				.replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
+	}
 }
 EOF
 
@@ -406,6 +542,10 @@ package net.minecraft.network.chat;
 
 public interface Component {
 	String getString();
+
+	static Component literal(String text) {
+		return () -> text;
+	}
 }
 EOF
 
@@ -449,9 +589,130 @@ EOF
 cat > "$SRC"/net/minecraft/client/gui/screens/Screen.java <<'EOF'
 package net.minecraft.client.gui.screens;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.network.chat.Component;
+
+/** Der Bildschirm des Spiels - nur die Teile, die der Client braucht. */
 public class Screen {
+	public int width;
+	public int height;
+	public Font font;
+	public Component title;
+	protected Minecraft minecraft;
+
+	public Screen(Component title) {
+		this.title = title;
+	}
+
 	public void onClose() {}
 	public void setScreen(Screen s) {}
+	public void resize(int width, int height) {}
+	protected void init() {}
+	protected void rebuildWidgets() {}
+	public void renderBackground() {}
+	public boolean isPauseScreen() { return false; }
+
+	public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor graphics,
+			int mouseX, int mouseY, float partialTick) {}
+
+	public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event,
+			boolean doubleClick) {
+		return false;
+	}
+
+	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+		return false;
+	}
+}
+EOF
+
+cat > "$SRC"/net/minecraft/client/gui/Font.java <<'EOF'
+package net.minecraft.client.gui;
+
+import net.minecraft.network.chat.Component;
+
+/** Die Schrift des Spiels - nur die Breite eines Textes wird gebraucht. */
+public class Font {
+	public int width(String text) { return text.length() * 6; }
+	public int width(Component text) { return width(text.getString()); }
+}
+EOF
+
+cat > "$SRC"/net/minecraft/client/gui/GuiGraphicsExtractor.java <<'EOF'
+package net.minecraft.client.gui;
+
+import net.minecraft.network.chat.Component;
+
+/** Der Zeichner des Spiels - nur die Teile, die der Admin-Bildschirm braucht. */
+public class GuiGraphicsExtractor {
+	public void fill(int x1, int y1, int x2, int y2, int color) {}
+	public void text(Font font, Component text, int x, int y, int color) {}
+	public void centeredText(Font font, Component text, int x, int y, int color) {}
+	public void drawString(Font font, String text, int x, int y, int color) {}
+}
+EOF
+
+cat > "$SRC"/net/minecraft/client/KeyboardHandler.java <<'EOF'
+package net.minecraft.client;
+
+/** Die Tastatur des Spiels - nur die Zwischenablage wird gebraucht. */
+public class KeyboardHandler {
+	public void setClipboard(String text) {}
+}
+EOF
+
+cat > "$SRC"/net/minecraft/client/input/MouseButtonEvent.java <<'EOF'
+package net.minecraft.client.input;
+
+/** Der Klick der Maus - nur die Stelle wird gebraucht. */
+public class MouseButtonEvent {
+	public double x() { return 0; }
+	public double y() { return 0; }
+	public int button() { return 0; }
+}
+EOF
+
+cat > "$SRC"/com/mojang/blaze3d/Blaze3D.java <<'EOF'
+package com.mojang.blaze3d;
+
+import java.util.concurrent.Callable;
+
+/** Der_client des Spiels - nur der Zeitgeber wird gebraucht. */
+public final class Blaze3D {
+	public static long getTickTime() { return 0; }
+
+	public static void openUri(java.net.URI uri) {}
+
+	public static <T> T submit(Callable<T> callable) {
+		try {
+			return callable.call();
+		} catch (Exception e) {
+			throw new RuntimeException(e);
+		}
+	}
+}
+EOF
+
+cat > "$SRC"/net/minecraft/SharedConstants.java <<'EOF'
+package net.minecraft;
+
+/** Die gemeinsamen Konstanten des Spiels - nur die Version wird gebraucht. */
+public final class SharedConstants {
+	public static class Version {
+		public String name() { return ""; }
+	}
+
+	public static Version getCurrentVersion() { return new Version(); }
+}
+EOF
+
+cat > "$SRC"/com/mojang/authlib/GameProfile.java <<'EOF'
+package com.mojang.authlib;
+
+/** Das Spielprofil - nur der Name wird gebraucht. */
+public class GameProfile {
+	public String name() { return ""; }
 }
 EOF
 
@@ -465,7 +726,9 @@ public class Minecraft {
 	public static Minecraft getInstance() { return null; }
 	public void execute(Runnable r) {}
 	public Screen gui = null;
+	public KeyboardHandler keyboardHandler = new KeyboardHandler();
 	public File gameDirectory() { return null; }
+	public com.mojang.authlib.GameProfile getGameProfile() { return null; }
 	public PackRepository getResourcePackRepository() { return null; }
 	public void stop() {}
 }
@@ -490,16 +753,156 @@ import java.util.List;
 import net.minecraft.client.gui.screens.Screen;
 
 public class ScResetScreen extends Screen {
-	public ScResetScreen(List<?> violations) {}
-	public ScResetScreen(List<?> violations, boolean blocked) {}
+	public ScResetScreen(List<?> violations) {
+		super(null);
+	}
+
+	public ScResetScreen(List<?> violations, boolean blocked) {
+		super(null);
+	}
 }
 EOF
 
-cat > "$SRC"/com/samplecraft/secureclientadditions/client/SecureClientAdditionsClient.java <<'EOF'
+# --- Der Server ---------------------------------------------------------------
+cat > "$SRC"/net/minecraft/server/MinecraftServer.java <<'EOF'
+package net.minecraft.server;
+
+import java.util.List;
+
+import net.minecraft.server.level.ServerPlayer;
+
+/** Der Server des Spiels - nur die Spielerliste wird gebraucht. */
+public class MinecraftServer {
+	public PlayerList getPlayerList() { return new PlayerList(); }
+
+	/** Die Liste der Spieler des Servers. */
+	public static class PlayerList {
+		public List<ServerPlayer> getPlayers() { return List.of(); }
+	}
+}
+EOF
+
+cat > "$SRC"/net/minecraft/server/level/ServerPlayer.java <<'EOF'
+package net.minecraft.server.level;
+
+import java.util.UUID;
+
+import com.mojang.authlib.GameProfile;
+
+import net.minecraft.network.chat.Component;
+
+/** Ein Spieler des Servers - nur sein Profil und seine Verbindung werden gebraucht. */
+public class ServerPlayer {
+	public final ServerGamePacketListenerImpl connection = new ServerGamePacketListenerImpl();
+
+	public GameProfile getGameProfile() { return new GameProfile(); }
+	public UUID getUUID() { return UUID.randomUUID(); }
+	public String getName() { return ""; }
+
+	/** Die Verbindung des Spielers zum Server. */
+	public static class ServerGamePacketListenerImpl {
+		public void disconnect(Component reason) {}
+	}
+}
+EOF
+
+cat > "$SRC"/net/minecraft/commands/CommandSourceStack.java <<'EOF'
+package net.minecraft.commands;
+
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permission;
+import net.minecraft.server.permissions.PermissionSource;
+
+/** Die Quelle eines Befehls - nur der Spieler und die Rechte werden gebraucht. */
+public class CommandSourceStack {
+	public String getTextName() { return ""; }
+	public ServerPlayer getPlayer() { return null; }
+	public MinecraftServer getServer() { return null; }
+	public PermissionSource permissions() { return null; }
+	public void sendFailure(net.minecraft.network.chat.Component message) {}
+	public void sendSuccess(java.util.function.Supplier<net.minecraft.network.chat.Component> message,
+			boolean broadcast) {}
+}
+EOF
+
+cat > "$SRC"/net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents.java <<'EOF' 
+package net.fabricmc.fabric.api.event.lifecycle.v1;
+
+import net.minecraft.server.MinecraftServer;
+
+/** Die Ereignisse des Lebenszyklus des Servers. */
+public final class ServerLifecycleEvents {
+	/** Wird gerufen, wenn der Server gestartet ist. */
+	public static final Event<MinecraftServer> SERVER_STARTED = new Event<>();
+
+	private ServerLifecycleEvents() {
+	}
+
+	/** Ein Ereignis, dem man sich anmelden kann. */
+	public static final class Event<T> {
+		public void register(java.util.function.Consumer<T> listener) {}
+	}
+}
+EOF
+
+cat > "$SRC"/net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents.java <<'EOF'
+package net.fabricmc.fabric.api.event.lifecycle.v1;
+
+import net.minecraft.server.MinecraftServer;
+
+/** Die Ereignisse des Ticks des Servers. */
+public final class ServerTickEvents {
+	/** Wird am Ende jedes Ticks gerufen. */
+	public static final Event<MinecraftServer> END_SERVER_TICK = new Event<>();
+
+	private ServerTickEvents() {
+	}
+
+	/** Ein Ereignis, dem man sich anmelden kann. */
+	public static final class Event<T> {
+		public void register(java.util.function.Consumer<T> listener) {}
+	}
+}
+EOF
+
+cat > "$SRC"/net/fabricmc/fabric/api/command/v2/CommandRegistrationCallback.java <<'EOF'
+package net.fabricmc.fabric.api.command.v2;
+
+import net.minecraft.commands.CommandSourceStack;
+
+/** Das Ereignis, mit dem sich die Befehle anmelden lassen. */
+public final class CommandRegistrationCallback {
+	/** Das Ereignis selbst. */
+	public static final Event EVENT = new Event();
+
+	private CommandRegistrationCallback() {
+	}
+
+	/** Ein Ereignis, dem man sich anmelden kann. */
+	public static final class Event {
+		public void register(Registration listener) {}
+	}
+
+	/** Das Anmelden fuer die Befehle. */
+	@FunctionalInterface
+	public interface Registration {
+		void register(com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack> dispatcher,
+				net.minecraft.commands.CommandBuildContext buildContext,
+				net.minecraft.commands.Commands.CommandSelection selection);
+	}
+}
+EOF
+
+cat > "$SRC"/com/samplecraft/secureclientadditions/client/SecureClientAdditionsClient.java <<'EOF' 
 package com.samplecraft.secureclientadditions.client;
 
 public class SecureClientAdditionsClient {
 	public static void requestRestart() {}
+	public static void requestRecheck() {}
+	public static void requestRefresh() {}
+	public static void requestOnlinePlayers() {}
+	public static void requestAdminAction(String action, String player) {}
 }
 EOF
 
@@ -669,8 +1072,273 @@ public class PayloadTypeRegistry {
 }
 EOF
 
+cat > "$SRC"/net/fabricmc/fabric/api/networking/v1/ServerPlayNetworking.java <<'EOF'
+package net.fabricmc.fabric.api.networking.v1;
+
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
+
+/** Das Netzwerk des Servers - nur die Empfang und das Senden werden gebraucht. */
+public final class ServerPlayNetworking {
+	private ServerPlayNetworking() {
+	}
+
+	/** Meldet sich fuer eine Art von Paket an. */
+	public static <T extends CustomPacketPayload> void registerGlobalReceiver(
+			CustomPacketPayload.Type<T> type, PlayPayloadHandler<T> handler) {
+	}
+
+	/** Ob der Server dem Spieler eine Art von Paket schicken kann. */
+	public static boolean canSend(ServerPlayer player, CustomPacketPayload.Type<?> type) {
+		return true;
+	}
+
+	/** Schickt dem Spieler ein Paket. */
+	public static void send(ServerPlayer player, CustomPacketPayload payload) {
+	}
+
+	/** Der Empfang eines Pakets. */
+	@FunctionalInterface
+	public interface PlayPayloadHandler<T extends CustomPacketPayload> {
+		void receive(T payload, Context context);
+	}
+
+	/** Der Zusammenhang, in dem ein Paket ankam. */
+	public interface Context {
+		net.minecraft.server.level.ServerPlayer player();
+	}
+}
+EOF
+
+cat > "$SRC"/net/fabricmc/fabric/api/networking/v1/ServerPlayConnectionEvents.java <<'EOF'
+package net.fabricmc.fabric.api.networking.v1;
+
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+
+/** Die Ereignisse der Verbindung eines Spielers zum Server. */
+public final class ServerPlayConnectionEvents {
+	/** Wird gerufen, wenn ein Spieler den Server betritt. */
+	public static final JoinEvent JOIN = new JoinEvent();
+
+	/** Wird gerufen, wenn ein Spieler den Server verlässt. */
+	public static final DisconnectEvent DISCONNECT = new DisconnectEvent();
+
+	private ServerPlayConnectionEvents() {
+	}
+
+	/** Ein Ereignis, dem man sich anmelden kann. */
+	public static final class Event<T> {
+		public void register(java.util.function.Consumer<T> listener) {}
+	}
+
+	/** Das Ereignis des Eintritts. */
+	@FunctionalInterface
+	public interface Join {
+		void onPlayReady(ServerGamePacketListenerImpl handler, java.util.function.Consumer<Object> sender,
+				MinecraftServer server);
+	}
+
+	/** Das Ereignis des Austritts. */
+	@FunctionalInterface
+	public interface Disconnect {
+		void onPlayDisconnect(ServerGamePacketListenerImpl handler, MinecraftServer server);
+	}
+
+	/** Das Ereignis, dem man sich anmelden kann - fuer die drei Werte des Ereignisses. */
+	public static final class JoinEvent {
+		public void register(Join listener) {}
+	}
+
+	/** Das Ereignis des Austritts, an dem man sich anmelden kann. */
+	public static final class DisconnectEvent {
+		public void register(Disconnect listener) {}
+	}
+
+	/** Die Verbindung eines Spielers zum Server. */
+	public static class ServerGamePacketListenerImpl {
+		public ServerPlayer getPlayer() { return null; }
+	}
+}
+EOF
+
+# --- Die Befehle des Servers -------------------------------------------------
+cat > "$SRC"/com/mojang/brigadier/Command.java <<'EOF'
+package com.mojang.brigadier;
+
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+
+/** Ein Befehl, der ausgefuehrt wird. */
+@FunctionalInterface
+public interface Command<S> {
+	int run(CommandContext<S> context) throws CommandSyntaxException;
+}
+EOF
+
+cat > "$SRC"/com/mojang/brigadier/CommandDispatcher.java <<'EOF'
+package com.mojang.brigadier;
+
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+
+/** Der Verteiler der Befehle. */
+public class CommandDispatcher<S> {
+	public void register(LiteralArgumentBuilder<S> builder) {}
+}
+EOF
+
+cat > "$SRC"/com/mojang/brigadier/builder/LiteralArgumentBuilder.java <<'EOF'
+package com.mojang.brigadier.builder;
+
+import java.util.function.Function;
+
+import com.mojang.brigadier.CommandDispatcher;
+
+/** Ein Teil eines Befehls. */
+public class LiteralArgumentBuilder<S> {
+	public LiteralArgumentBuilder<S> then(LiteralArgumentBuilder<S> child) { return this; }
+
+	public LiteralArgumentBuilder<S> then(RequiredArgumentBuilder<S, ?> child) { return this; }
+
+	public LiteralArgumentBuilder<S> executes(
+			com.mojang.brigadier.Command<S> run) {
+		return this;
+	}
+}
+EOF
+
+cat > "$SRC"/com/mojang/brigadier/builder/RequiredArgumentBuilder.java <<'EOF'
+package com.mojang.brigadier.builder;
+
+import java.util.function.Function;
+
+import com.mojang.brigadier.context.CommandContext;
+
+/** Ein Teil eines Befehls, der ein Argument braucht. */
+public class RequiredArgumentBuilder<S, T> {
+	public RequiredArgumentBuilder<S, T> executes(
+			com.mojang.brigadier.Command<S> run) {
+		return this;
+	}
+
+	/** Der Befehl, der die Ausnahme beim Ausfuehren zulaesst. */
+	public interface Command<S> {
+		int run(CommandContext<S> context) throws com.mojang.brigadier.exceptions.CommandSyntaxException;
+	}
+}
+EOF
+
+cat > "$SRC"/com/mojang/brigadier/arguments/Argument.java <<'EOF'
+package com.mojang.brigadier.arguments;
+
+/** Ein Argument eines Befehls. */
+public abstract class Argument<T> {
+}
+EOF
+
+cat > "$SRC"/com/mojang/brigadier/context/CommandContext.java <<'EOF'
+package com.mojang.brigadier.context;
+
+/** Der Zusammenhang, in dem ein Befehl ausgefuehrt wird. */
+public class CommandContext<S> {
+	public S getSource() { return null; }
+}
+EOF
+
+cat > "$SRC"/com/mojang/brigadier/exceptions/CommandSyntaxException.java <<'EOF'
+package com.mojang.brigadier.exceptions;
+
+/** Ein Fehler in der Schreibweise eines Befehls. */
+public class CommandSyntaxException extends Exception {
+	private static final long serialVersionUID = 1L;
+}
+EOF
+
+cat > "$SRC"/net/minecraft/commands/Commands.java <<'EOF'
+package net.minecraft.commands;
+
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+
+/** Die Befehle des Spiels. */
+public class Commands {
+	/** Wie die Befehle gesammelt werden. */
+	public enum CommandSelection {
+		ALL
+	}
+
+	public static LiteralArgumentBuilder<CommandSourceStack> literal(String name) {
+		return new LiteralArgumentBuilder<>();
+	}
+
+	public static RequiredArgumentBuilder<CommandSourceStack, ?> argument(String name,
+			com.mojang.brigadier.arguments.Argument<?> argument) {
+		return new RequiredArgumentBuilder<>();
+	}
+}
+EOF
+
+cat > "$SRC"/net/minecraft/commands/CommandBuildContext.java <<'EOF'
+package net.minecraft.commands;
+
+/** Der Zusammenhang, in dem die Befehle gebaut werden. */
+public class CommandBuildContext {
+}
+EOF
+
+cat > "$SRC"/net/minecraft/commands/arguments/EntityArgument.java <<'EOF'
+package net.minecraft.commands.arguments;
+
+import com.mojang.brigadier.arguments.Argument;
+import com.mojang.brigadier.context.CommandContext;
+
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.server.level.ServerPlayer;
+
+/** Das Argument, das einen Spieler nennt. */
+public class EntityArgument extends Argument<ServerPlayer> {
+	public static EntityArgument player() { return new EntityArgument(); }
+
+	public static ServerPlayer getPlayer(CommandContext<CommandSourceStack> context, String name) {
+		return null;
+	}
+}
+EOF
+
+cat > "$SRC"/net/minecraft/server/permissions/PermissionSource.java <<'EOF'
+package net.minecraft.server.permissions;
+
+/** Die Rechte einer Quelle im Spiel. */
+public interface PermissionSource {
+	boolean hasPermission(Permission permission);
+}
+EOF
+
+cat > "$SRC"/net/minecraft/server/permissions/Permission.java <<'EOF'
+package net.minecraft.server.permissions;
+
+/** Eine Berechtigung im Spiel. */
+public interface Permission {
+	/** Die Berechtigung einer bestimmten Stufe. */
+	record HasCommandLevel(PermissionLevel level) implements Permission {
+	}
+}
+EOF
+
+cat > "$SRC"/net/minecraft/server/permissions/PermissionLevel.java <<'EOF'
+package net.minecraft.server.permissions;
+
+/** Die Stufen der Berechtigung im Spiel. */
+public enum PermissionLevel {
+	VISITOR,
+	MODERATOR,
+	GAMEMASTERS,
+	OWNERS
+}
+EOF
+
 # --- JUnit ---
-cat > "$SRC"/org/junit/jupiter/api/Test.java <<'EOF'
+cat > "$SRC"/org/junit/jupiter/api/Test.java <<'EOF'  
 package org.junit.jupiter.api;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;

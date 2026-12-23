@@ -31,7 +31,7 @@ drei Prompts — dieses Dokument ersetzt sie nicht, es führt sie zusammen.
 
 * Release **v1.1.8** ist veröffentlicht:
   `secure-client-additions-1.1.8.jar`, SHA-256
-  `01dd67e4c4779bed82f81f765a32e9589d9495a8b97f3bfd221417e9949e1aad`, 228384 Byte.
+  `01dd67e4c4779bed82f81f765a32e9589d9495a8b97f3bfd221417e9949e1aad`, 231676 Byte.
 * Zusammengeführt: **PR #17** (Besitz einer Datei, Sperren, Administratoren, Report),
   **PR #19** (Allowlist auf v1.1.6), **PR #21** (26.3-Audit, Server-Meldung), **PR #20** (Verweise in den Agenten-Prompts).
 * Der Workflow **Runtime** prüft den echten Fabric-26.3-Server mit dem gebauten JAR; er
@@ -794,6 +794,20 @@ Allowlist (die steht im Repo) oder ein vollständiger Allowlist-Abdruck.
 ---
 
 ## 8. Prüfprotokoll dieses Branches
+
+### 8a. Der Stand vom 4. Dezember 2026 (`5cc9df4`, PR #24)
+
+| Prüfung | Ergebnis |
+|---|---|
+| Lokaler Java-Lauf (`scripts/run_local_tests.sh`) | **340 Tests, 0 Fehler**. Der Lauf übersetzt jetzt auch den Server, die Befehle und den Einstiegspunkt des Mods — genau die Lücke, durch die der Fehler beim Bauen gekommen war |
+| Negativprobe | Das Weglassen des Dateinamens bricht den Lauf jetzt mit `exit=1` ab, statt still zu scheitern |
+| **CI: Build** (`51425042822`) | **gruen** — das JAR wird gebaut, **345 Tests, 0 Fehler** |
+| **CI: Runtime test** (`51425042689`) | **gruen** — alle **zehn** Jobs, darunter der Server-Lauf |
+| Admin-Vorschau | 854×480 und 320×240, keine Überläufe; der Selbsttest der Prüfung findet einen eingebauten Überlauf |
+| SC-ModPack | Der Patch (`docs/sc-modpack.patch`, sieben Dateien, 1292 Zeilen) lässt sich sauber auf einen frischen Klon anwenden; `check_prompt.py --strict`, `test_check_launcher.py` und `test_generate_allowlist.py` melden dort je `Fehler: 0` |
+| Schreiben in das SC-ModPack | **blockiert.** `PATCH` und `POST` auf Issue #15 und `git push` auf einen Zweig dort antworten mit HTTP 403 (`Resource not accessible by integration` bzw. `Permission denied`). Die App hat dort nur Leserechte. Der fertige Issue-Text liegt in `docs/AUFTRAG-AN-DEN-SC-MODPACK-AGENTEN-ISSUE.md`, der Patch in `docs/sc-modpack.patch` |
+
+### 8b. Der Stand vom früheren Branch (`a617f04`, PR #21)
 
 | Prüfung | Ergebnis |
 |---|---|
