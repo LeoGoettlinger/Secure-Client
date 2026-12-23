@@ -4,7 +4,11 @@
     "Jeder Eintrag erlaubt eine Mod, ein Resource Pack, einen Shader oder eine Injection.",
     "Pflichtfelder: 'id' (Fabric-Mod-ID) und/oder 'name' (Anzeigename).",
     "Optional: 'version' (wird nur geprueft, wenn es gesetzt ist) und 'sha256' (ebenfalls nur, wenn es gesetzt).",
-    "Nicht gelistete Mods werden entfernt und das Spiel neu gestartet.",
+    "Nicht gelistete Mods des Spielers werden GESPERRT, nicht geloescht: die JAR wird in",
+    "'<name>.jar.disabled' umbenannt und beim naechsten Start nicht mehr geladen. Die Datei",
+    "bleibt auf der Festplatte. Findet der Client eine Injection, die schon in der laufenden",
+    "JVM haengt, wird das Spiel beendet - eine bereits geladene Datei laesst sich nicht aus",
+    "dem Prozess nehmen.",
     "Die SHA-256 Werte mit 'sha256sum <datei>' aus dem NoRisk Profil ermitteln und hier eintragen.",
     "Ausnahme: 'secureclientadditions', 'fabric-api' und 'fabricloader' sind immer erlaubt.",
     "Sonderregel fuer 'agents': ist die Liste leer, ist JEDE Injection (java agent) verboten.",
@@ -18,6 +22,17 @@
     "  aktualisiert sie. 'launcher' - der offizielle NoRisk-Launcher liefert die Mod aus seinem",
     "  Mod-Cache oder aus dem Mods-Ordner der Instanz; der Client installiert sie nicht",
     "  (zwei Kopien derselben Mod verhindern den Start), prueft sie aber weiterhin.",
+    "Der offizielle NoRisk-Launcher laedt die Mods des offiziellen Packs in seinen Mod-Cache -",
+    "  und die Mods, die ein Spieler mit dem eingebauten Mod-Downloader installiert, in denselben",
+    "  Cache und in dieselbe Listendatei. Der Pfad allein kann die beiden nicht unterscheiden:",
+    "  DIE ALLOWLIST ENTSCHEIDET. Nur ein Eintrag mit 'owner': 'launcher' ist eine offizielle Mod",
+    "  des Launchers; alles andere gehoert dem Spieler und wird gemeldet. Der Server entfernt",
+    "  den Spieler dann. Die Datei im Mod-Cache wird dabei NICHT umbenannt - der Launcher",
+    "  wuerde sie beim naechsten Start ohnehin wieder herunterladen.",
+    "Feld 'kickOnNotAllowedMod': wenn true (Vorgabe), entfernt der Server einen Spieler, dessen",
+    "  Report eine nicht erlaubte Mod des Spielers nennt. Auf false setzen, wenn das offizielle",
+    "  Pack ein Mod bekommen hat, das diese Allowlist noch nicht kennt - dann wird nur",
+    "  gemeldet, bis die Allowlist neu erzeugt wurde.",
     "blockedKeywords wirkt als Substring auf id und name einer Mod - nur eindeutige Clientnamen",
     "  eintragen, sonst treffen kurze Woerter normale Mods."
   ],
@@ -25,11 +40,11 @@
     {
       "id": "secureclientadditions",
       "name": "Secure Client Additions",
-      "version": "1.1.8",
+      "version": "1.1.9",
       "versionFromJar": true,
-      "sha256": "01dd67e4c4779bed82f81f765a32e9589d9495a8b97f3bfd221417e9949e1aad",
-      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.8/secure-client-additions-1.1.8.jar",
-      "target": "secure-client-additions-1.1.8.jar",
+      "sha256": "53c918adeda3d2e77be8ccad8d86bc78f889fabbeecbe44f440aa69269dbe731",
+      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.9/secure-client-additions-1.1.9.jar",
+      "target": "secure-client-additions-1.1.9.jar",
       "owner": "modpack"
     },
     {
@@ -250,5 +265,6 @@
     "autoclicker",
     "kill aura"
   ],
-  "restoreMissingFiles": true
+  "restoreMissingFiles": true,
+  "kickOnNotAllowedMod": true
 }
