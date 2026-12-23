@@ -172,7 +172,7 @@ public final class ModPackCompare {
 				mod.fileName());
 
 		ArtefactRules.Verdict verdict = ArtefactRules.check(blockedKeywords, entry, mod.id(),
-				mod.name(), mod.version(), mod.sha256());
+				mod.name(), mod.version(), mod.sha256(), mod.fileName());
 
 		State state = switch (verdict) {
 			case ALLOWED -> State.ALLOWED;

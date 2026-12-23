@@ -37,11 +37,56 @@ gehoert in die `.noriskpack`, nicht in dieses Repo.
 
 ---
 
-## 2. Deine Aufgabe: die Allowlist auf v1.1.8 stellen
+## 1a. Die Identitaet einer Datei - das ist der Kern der Sache
 
-Der Client hat das Release **v1.1.8**. In `secure-client/allowlist.json` steht der
-Eintrag von `secureclientadditions` noch auf der alten Version. Er muss auf den
-neuen Stand:
+Die Allowlist nennt fuer jeden Eintrag die **erlaubte Datei** (`target`). Der Client
+vergleicht die Datei, die er gefunden hat, mit dieser Angabe. Das ist strenger, als es
+aussieht, und die Strenge ist gewollt.
+
+**Wann zwei Namen dieselbe Datei meinen:**
+
+| Was sich unterscheidet | Beispiel | Dieselbe Datei? |
+| --- | --- | --- |
+| nichts | `sodium-WpLMZKBh.jar` | ja |
+| nur die Endung | `sodium.jar` und `sodium.jar.disabled` | ja |
+| nur die **Version** | `sodium-0.6.0.jar` und `sodium-0.7.0.jar` | ja |
+| nur die **Baustufe** | `sodium-WpLMZKBh.jar` und `sodium-Q5eO2uNw.jar` | ja |
+| nur die **Build-Nummer in der Mitte** | `nrc-client-26.4.6297484-working+fabric.26.3.jar` und `nrc-client-26.4.6351046-working+fabric.26.3.jar` | ja |
+| ein **Wort** | `sodium-evil.jar` und `sodium-WpLMZKBh.jar` | **nein** |
+| die **Form** | `sodium.jar` und `sodium-WpLMZKBh.jar` | **nein** |
+
+* Eine **Version** ist ein Teil, der mit einer Ziffer beginnt: `0.6.0`, `26.3`.
+* Eine **Baustufe** ist ein Teil aus **genau acht Zeichen** mit gemischten Gross- und
+  Kleinbuchstaben — so sehen die Build-Ids von Modrinth aus (`WpLMZKBh`, `kyy7dbrZ`).
+* Bei der **Build-Nummer in der Mitte** bleiben die Buchstaben an ihrer Stelle; nur die
+  Ziffern sind frei.
+
+**Die beiden Namen muessen dieselbe Form haben.** `sodium.jar` ist **nicht**
+`sodium-WpLMZKBh.jar`. Sonst koennte ein Cheat-Client den einfachsten Namen nehmen
+und waere die erlaubte Datei.
+
+**Der Besitz gehoert zu der Datei, die der Eintrag nennt.** Ein Eintrag mit
+`owner: "launcher"` schuetzt nur seine Datei - eine Datei, die sich nur so nennt,
+erbt den Schutz nicht. Der Schutz des Launchers bedeutet, dass eine Datei **nie
+gesperrt und nie gemeldet** wird; er darf nicht an einen Namen vergeben werden.
+
+**Der Besitz folgt der Allowlist, wenn sie die Datei nennt, und sonst dem Pfad.** Eine
+Datei aus dem Mod-Cache des Launchers, die die Allowlist nicht nennt, gehoert dem
+Spieler: der offizielle Launcher laedt die Mods des offiziellen Packs und die Mods,
+die der Spieler mit seinem eingebauten Mod-Downloader installiert hat, in denselben
+Cache.
+
+**Was das fuer dich heisst:** Der `target` eines Eintrags ist die Datei, die der
+Client installieren oder pruefen soll. Er muss der Datei entsprechen, die der
+Launcher wirklich liefert - und er muss **weggelassen** werden, wenn die Allowlist
+die ganze Mod erlauben soll.
+
+---
+
+## 2. Der Stand der Allowlist
+
+Der Client hat das Release **v1.1.8**, und die Allowlist in
+`secure-client/allowlist.json` steht **bereits** auf diesem Stand:
 
 ```json
 {
@@ -56,8 +101,8 @@ neuen Stand:
 }
 ```
 
-Den **SHA-256** holst du dir aus dem Release (der hier eingetragene Wert ist der
-richtige - pruefe ihn trotzdem nach, wie unten beschrieben):
+**Pruefe den SHA-256 trotzdem nach** - er darf nicht von dem hier eingetragenen Wert
+abweichen, sonst verwirft der Client die Datei:
 
 * aus dem Text des Releases
   <https://github.com/LeoGoettlinger/Secure-Client/releases/tag/v1.1.8>
@@ -73,17 +118,17 @@ richtige - pruefe ihn trotzdem nach, wie unten beschrieben):
   aus dem Asset selbst berechnet, sondern von GitHub bei jedem Upload berechnet -
   er ist damit unabhaengig bestaetigt.
 
-**Zwei Stellen muessen zugleich geaendert werden:** `secure-client/allowlist.json`
-und das Beispiel in `Prompt.md` **und** in `README.md`. `scripts/check_prompt.py`
-vergleicht Beispiel und Allowlist - aendert man nur eine Stelle, meldet das Skript
-einen Fehler.
+Deine eigentliche Aufgabe ist der **Patch** aus Abschnitt 3: er bringt die Werkzeuge
+und die Spezifikation auf den Stand, der zur Identitaet der Datei passt.
 
 ---
 
 ## 3. Den Patch anwenden - das ist der empfohlene Weg
 
-Der Client liefert den fertigen Patch mit. Er traegt **beides**: die Allowlist auf
-den neuen Stand **und** die zweite Pruefung des offiziellen Launchers fuer 26.3.
+Der Client liefert den fertigen Patch mit. Er bringt die gemeinsamen Dateien auf den
+neuen Stand: `Prompt.md` (die Spezifikation) und die Skripte (`check_launcher.py`,
+`check_prompt.py`, `generate_allowlist.py`, `test_check_launcher.py`,
+`test_generate_allowlist.py`, `update_modpack.py`).
 
 ```bash
 git clone https://github.com/LeoGoettlinger/SC-ModPack.git
@@ -94,9 +139,12 @@ git apply --check sc-modpack.patch     # erst pruefen
 git apply sc-modpack.patch
 
 git add -A
-git commit -m "Stellt die Allowlist auf v1.1.8 um und bringt die Pruefung fuer 26.3"
-git push origin main
+git commit -m "Bringt die Werkzeuge auf den Stand der kanonischen Identitaet"
+git push origin HEAD
 ```
+
+**Die `README.md` ist nicht im Patch** - sie gehoert diesem Repo, nicht dem
+Secure-Client-Repo. Sie wird von dir gepflegt.
 
 Der Patch wurde gegen ein **frisches** Clone geprueft: er laesst sich anwenden, und
 danach melden alle Pruefungen `Fehler: 0`.
@@ -104,9 +152,9 @@ danach melden alle Pruefungen `Fehler: 0`.
 **Pruefe es danach selbst:**
 
 ```bash
-python3 scripts/check_prompt.py secure-client      # Fehler: 0
-python3 scripts/test_check_launcher.py             # Fehler: 0
-python3 scripts/test_generate_allowlist.py         # Fehler: 0
+python3 scripts/check_prompt.py secure-client --strict   # Fehler: 0
+python3 scripts/test_check_launcher.py                    # Fehler: 0
+python3 scripts/test_generate_allowlist.py                # Fehler: 0
 ```
 
 ---
@@ -120,9 +168,18 @@ Skripte:
 * `scripts/generate_allowlist.py` kennt jetzt **`--noriskpack`**: die Mods, die der
   Administrator ueber die `.noriskpack` verteilt, werden **nicht** als Spieler-Mod
   eingetragen. **Ohne** diese Option nimmt der Generator eine fremde Spieler-Mod als
-  Mod des Administrators auf und gibt sie frei.
+  Mod des Administrators auf und gibt sie frei. Mit der Option tragen die Mods, die
+  das Archiv **nennt**, den Besitzer `"launcher"`; alle anderen tragen `"player"`.
+  Der Generator **rät nie** - ohne den Beleg ist der Besitz des Spielers die sichere
+  Antwort, und der Hinweis im Entwurf sagt dem Administrator, was er zu pruefen hat.
 * `scripts/check_launcher.py` normalisiert die Namen der Mods, bevor er sie
-  vergleicht.
+  vergleicht, und er vergleicht **die Datei**, nicht nur die Mod: ein Eintrag, der
+  eine andere Datei nennt, gibt die gefundene Datei **nicht** frei, und der Befund
+  lautet `nicht_die_erlaubte_datei`.
+* **Nur die Dateien des ModPacks werden kopiert.** Eine Datei des Launchers oder des
+  Spielers gehoert nicht ins ModPack-Repository - sie wuerde dort liegen, ohne dass
+  der Client sie je benutzt, und das Spiel startet mit zwei Kopien derselben Mod
+  nicht.
 
 Die **Allowlist fuer 26.3 enthaelt 23 Mods** des Produktionspacks
 `packs/norisk-prod.json` aus <https://github.com/NoRiskClient/nrc-configs>. Jeder
@@ -156,9 +213,13 @@ Alternativen zum Produktionspack, sie werden bei `norisk-prod` nie geladen.
 
 ## 6. Fertig, wenn
 
-* `python3 scripts/check_prompt.py secure-client` meldet `Fehler: 0`
+* `python3 scripts/check_prompt.py secure-client --strict` meldet `Fehler: 0`
 * `python3 scripts/test_check_launcher.py` meldet `Fehler: 0`
 * `python3 scripts/test_generate_allowlist.py` meldet `Fehler: 0`
 * der Eintrag `secureclientadditions` in `secure-client/allowlist.json` nennt
   `1.1.8`, den SHA-256 aus dem Release und die URL des Releases `v1.1.8`
 * `Prompt.md` und `README.md` nennen **dieselben** Werte im Beispiel
+* die Allowlist noch **26 Eintraege** hat: die Mod selbst, die 23 Mods des
+  Packs `norisk-prod` und die beiden Nightly-Mods `nrc-mini` / `nrc-standalone`
+* kein Eintrag **zweierlei** behauptet: eine Datei des Launchers oder des
+  Spielers nennt **kein** `file` im ModPack

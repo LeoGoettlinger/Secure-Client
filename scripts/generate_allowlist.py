@@ -46,6 +46,8 @@ Optionen:
     --no-copy           die JARs nicht kopieren, nur die Allowlist schreiben
     --resourcepacks D   der Resource-Pack-Ordner der Instanz
     --shaders D         der Shader-Ordner der Instanz
+    --noriskpack F      die .noriskpack des Administrators - sie belegt, welche Mod
+                        aus dem Mods-Ordner der Instanz der Launcher liefert
     --blocked K[,K]     zusaetzliche Keywords fuer die Blockliste
     --print-modules     nur die gefundenen Mods ausgeben, nichts schreiben
 
@@ -545,12 +547,16 @@ def entry_for(jar: Path, filename: str, fallback_id: str, url: str | None = None
 
     if url:
         entry["url"] = url
-    elif owner != OWNER_LAUNCHER:
+    elif owner == OWNER_MODPACK:
         entry["file"] = f"files/mods/{filename}"
-    else:
-        # Der Client installiert eine Datei des Launchers nicht. Ein Eintrag, der
-        # trotzdem eine Datei im ModPack nennt, waere ein Fehler - der Checker
-        # meldet ihn. Ohne Adresse bleibt der Eintrag unvollstaendig.
+    elif owner == OWNER_LAUNCHER:
+        # Der Client installiert eine Datei des Launchers nicht - und eine Datei
+        # des Spielers auch nicht. Ein Eintrag, der trotzdem eine Datei im
+        # ModPack nennt, waere ein Fehler - der Checker meldet ihn.
+        #
+        # Eine offizielle Mod ohne Adresse ist unvollstaendig: die Adresse kommt
+        # aus dem offiziellen Pack. Eine Mod des Spielers braucht keine Adresse -
+        # der Client laedt sie nie.
         print(f"Warnung: {fallback_id} hat keine Adresse - der Eintrag bleibt "
               f"unvollstaendig", file=sys.stderr)
 
@@ -717,8 +723,45 @@ def fetch_latest_release() -> dict | None:
     return None
 
 
-def scan_mods(folder: Path) -> list[dict]:
-    """Liest alle Mods aus einem Ordner."""
+def read_noriskpack(pfad: Path) -> set[str]:
+    """Liest die Mod-Dateinamen aus der ``.noriskpack`` des Administrators.
+
+    Die ``.noriskpack`` ist ein ZIP. Sie enthaelt ``profile.json`` und die Dateien
+    unter ``overrides/`` - relativ zum Instanzordner. Die Mods des Administrators
+    landen damit unter ``overrides/mods/``.
+
+    **Nur diese Dateien belegen, dass der Launcher eine Mod liefert.** Der Pfad
+    allein kann es nicht: im Mods-Ordner der Instanz liegen auch die Mods, die
+    ein Spieler von Hand abgelegt hat. Der Besitzer ``launcher`` waere fuer sie
+    eine Vermutung - und eine Vermutung in dieser Richtung ist die gefaehrliche:
+    eine Datei des Launchers wird nie angefasst und nie gesperrt.
+    """
+
+    dateien: set[str] = set()
+
+    try:
+        with zipfile.ZipFile(pfad) as archiv:
+            for name in archiv.namelist():
+                if not name.startswith("overrides/mods/"):
+                    continue
+
+                dateien.add(Path(name).name)
+    except (OSError, zipfile.BadZipFile) as error:
+        print(f"Warnung: die .noriskpack {pfad} kann nicht gelesen werden: {error}",
+              file=sys.stderr)
+        return set()
+
+    return dateien
+
+
+def scan_mods(folder: Path, launcher_mods: set[str] | None = None) -> list[dict]:
+    """Liest alle Mods aus einem Ordner.
+
+    ``launcher_mods`` sind die Dateinamen, die die ``.noriskpack`` als Dateien des
+    Administrators nennt. Nur fuer diese gilt der Besitzer ``launcher`` - der
+    Launcher liefert sie aus dem Archiv. Alle anderen Mods im Mods-Ordner sind
+    Mods des Spielers: der Pfad kann die beiden nicht unterscheiden.
+    """
 
     entries: list[dict] = []
 
@@ -751,16 +794,21 @@ def scan_mods(folder: Path) -> list[dict]:
                 "version": version,
                 "sha256": sha256_of(jar),
                 "target": jar.name,
-                # Die Mods einer eigenen Instanz gehoeren dem Launcher des
-                # Spielers: sie kommen aus der .noriskpack des Administrators
-                # und liegen in <Instanz>/mods. Der Client darf sie nicht
-                # installieren - zwei Kopien derselben Mod lassen das Spiel
-                # nicht starten. Deshalb nennt der Eintrag auch keine Datei im
-                # ModPack: sie wuerde dort liegen, ohne dass der Client sie je
-                # benutzt. Geprueft wird die Datei trotzdem - nach dem Namen
-                # und, weil der Eintrag sie festnimmt, nach der Version und dem
-                # SHA-256. Eine ausgetauschte Datei faellt damit auf.
-                "owner": OWNER_LAUNCHER,
+                # Der Besitzer folgt dem Beleg. Die `.noriskpack` nennt die Mods
+                # des Administrators - der Launcher liefert sie, und der Client
+                # darf sie nicht ein zweites Mal installieren (zwei Kopien derselben
+                # Mod lassen das Spiel nicht starten). Deshalb nennt ein solcher
+                # Eintrag auch keine Datei im ModPack: sie wuerde dort liegen,
+                # ohne dass der Client sie je benutzt. Geprueft wird die Datei
+                # trotzdem - nach dem Namen und, weil der Eintrag sie festnimmt,
+                # nach der Version und dem SHA-256. Eine ausgetauschte Datei
+                # faellt damit auf.
+                #
+                # Eine Mod, die NICHT in der `.noriskpack` steht, gehoert dem
+                # Spieler: im Mods-Ordner der Instanz liegen auch die Mods, die
+                # ein Spieler von Hand abgelegt hat, und der Pfad kann die beiden
+                # nicht unterscheiden.
+                "owner": OWNER_LAUNCHER if jar.name in (launcher_mods or ()) else OWNER_PLAYER,
                 # Die Version stammt aus dem fabric.mod.json des JARs. Das wird
                 # vermerkt, damit der Checker sieht, dass sie nicht aus dem
                 # offiziellen Pack uebernommen wurde.
@@ -876,10 +924,11 @@ def copy_files(entries: list[dict], sources: dict[str, Path], files_root: Path, 
     target.mkdir(parents=True, exist_ok=True)
 
     for entry in entries:
-        if (entry.get("owner") or OWNER_MODPACK) == OWNER_LAUNCHER:
-            # Der Client installiert eine Datei des Launchers nicht - sie darf
-            # deshalb auch nicht im ModPack liegen. Sie kommt aus der
-            # .noriskpack des Administrators.
+        if (entry.get("owner") or OWNER_MODPACK) != OWNER_MODPACK:
+            # Der Client installiert nur die Datei des ModPacks. Eine Datei des
+            # Launchers kommt aus seinem Mod-Cache, eine Datei des Spielers aus
+            # seinem Mod-Installer - beide duerfen nicht im ModPack liegen,
+            # sonst laeuft die Mod zweimal im Spiel.
             continue
 
         source = sources.get(entry.get("target", ""))
@@ -903,6 +952,9 @@ def main() -> int:
                         help="Resource-Pack-Ordner (Standard: <instance>/resourcepacks)")
     parser.add_argument("--shaders", type=Path, default=None,
                         help="Shader-Ordner (Standard: <instance>/shaderpacks)")
+    parser.add_argument("--noriskpack", type=Path, default=None,
+                        help="die .noriskpack des Administrators - sie belegt, welche Mod "
+                             "aus dem Mods-Ordner der Instanz der Launcher liefert")
     parser.add_argument("--blocked", type=str, default=None,
                         help="zusaetzliche Keywords fuer die Blockliste, kommagetrennt")
     parser.add_argument("--print-modules", action="store_true",
@@ -949,8 +1001,23 @@ def main() -> int:
         resource_packs_folder = args.resourcepacks or (instance / "resourcepacks")
         shaders_folder = args.shaders or (instance / "shaderpacks")
 
+        # Die `.noriskpack` belegt, welche Mod aus dem Mods-Ordner der Instanz der
+        # Launcher liefert. Ohne sie ist der Besitz der Mods nicht bewiesen - der
+        # Pfad kann die Mods des Administrators und die Mods des Spielers nicht
+        # unterscheiden.
+        launcher_mods: set[str] = set()
+
+        if args.noriskpack:
+            launcher_mods = read_noriskpack(args.noriskpack.expanduser())
+
+            print(f".noriskpack gelesen: {len(launcher_mods)} Mods liefert der Launcher")
+        else:
+            print("Keine .noriskpack angegeben - die Mods des Mods-Ordners werden als "
+                  "Spieler-Mods eingetragen. Mit --noriskpack belegt das Archiv, welche "
+                  "Mod der Launcher liefert.", file=sys.stderr)
+
         print(f"Mods aus {mods_folder}:")
-        instanz_mods = scan_mods(mods_folder)
+        instanz_mods = scan_mods(mods_folder, launcher_mods)
 
         for entry in instanz_mods:
             sources[entry["target"]] = mods_folder / entry["target"]

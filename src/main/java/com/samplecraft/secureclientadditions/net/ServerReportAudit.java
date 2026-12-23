@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import com.samplecraft.secureclientadditions.ArtefactOwner;
 import com.samplecraft.secureclientadditions.ArtefactRules;
 import com.samplecraft.secureclientadditions.config.ScConfig;
 
@@ -114,17 +115,26 @@ public final class ServerReportAudit {
 				continue;
 			}
 
-			ScConfig.AllowedEntry entry = ArtefactRules.findEntry(allowList, mod.id(), mod.name(), "");
+			// Der Name der Datei gehoert in den Vergleich: die Allowlist kann eine
+			// Datei benennen und nicht nur eine Mod. Nur so weiss der Server, ob die
+			// Datei auf der Platte die erlaubte ist.
+			ScConfig.AllowedEntry entry = ArtefactRules.findEntry(allowList, mod.id(), mod.name(),
+					mod.file());
 
-			if (entry != null) {
+			if (entry != null && ArtefactRules.allowsArtefact(entry, mod.file())) {
 				continue;
 			}
 
-			// Only the files of the player are a violation. The files of the launcher
-			// belong to the launcher and may be updated at any time.
-			boolean fatal = isPlayerFile(mod);
+			// Die Allowlist kennt die Datei nicht - oder sie kennt eine andere Datei
+			// derselben Mod. Der Besitz entscheidet, ob das ein Verstoss des Spielers
+			// ist. Der Server rechnet ihn selbst, aus der Allowlist und aus dem
+			// Namen der Datei - die Angabe des Clients wird nicht geglaubt.
+			ArtefactOwner owner = effectiveOwner(entry, mod);
+			boolean fatal = owner == ArtefactOwner.PLAYER;
 
-			findings.add(new Finding(mod.id(), mod.name(), "nicht auf der Allowlist", fatal));
+			findings.add(new Finding(mod.id(), mod.name(),
+					entry != null ? "nicht die Datei der Allowlist" : "nicht auf der Allowlist",
+					fatal));
 		}
 
 		int fatal = 0;
@@ -148,7 +158,8 @@ public final class ServerReportAudit {
 		List<Finding> tampered = new ArrayList<>();
 
 		for (ModReportPayload.ModInfo mod : safe(mods)) {
-			ScConfig.AllowedEntry entry = ArtefactRules.findEntry(allowList, mod.id(), mod.name(), "");
+			ScConfig.AllowedEntry entry = ArtefactRules.findEntry(allowList, mod.id(), mod.name(),
+					mod.file());
 
 			if (entry == null || !entry.hasHash() || !mod.hasHash()) {
 				continue;
@@ -337,6 +348,86 @@ public final class ServerReportAudit {
 		String owner = mod.owner().trim().toLowerCase(Locale.ROOT);
 
 		return owner.equals("player") || owner.equals("spieler");
+	}
+
+	/**
+	 * The owner that the server uses for a reported mod.
+	 *
+	 * <p><strong>The server does not take the claim of the client for it.</strong> The
+	 * client is the program of the player - it can be replaced by one that lies. The
+	 * owner decides whether a finding is a fault of the player or only a note for the
+	 * administrator, so the server computes it from the allow list and from the name of
+	 * the file.</p>
+	 *
+	 * <p>Two rules decide it:</p>
+	 *
+	 * <ul>
+	 *   <li>An entry of the allow list names the owner of its file. That protection
+	 *       belongs to the file the entry names: a file that the entry does not allow
+	 *       belongs to the player, even when the entry names the launcher.</li>
+	 *   <li>Without an entry the claim of the client is used. It cannot be checked -
+	 *       the server does not see the disk of the player - and it must not be turned
+	 *       into a punishment either: the allow list of the client can be older than
+	 *       the one of the server, and a file that the launcher delivers would then be
+	 *       a violation for every player.</li>
+	 * </ul>
+	 *
+	 * @param entry the entry of the allow list, or {@code null} if the file is not named
+	 * @param mod the mod of the report
+	 * @return the owner that the server uses
+	 */
+	public static ArtefactOwner effectiveOwner(ScConfig.AllowedEntry entry,
+			ModReportPayload.ModInfo mod) {
+		if (entry != null) {
+			if (!ArtefactRules.allowsArtefact(entry, mod.file())) {
+				// Die Allowlist nennt diese Mod, aber nicht diese Datei. Der Besitz
+				// des Eintrags gehoert zu der Datei, die er nennt.
+				return ArtefactOwner.PLAYER;
+			}
+
+			if (entry.isLauncherOwned()) {
+				return ArtefactOwner.LAUNCHER;
+			}
+
+			if (entry.isPlayerOwned()) {
+				return ArtefactOwner.PLAYER;
+			}
+
+			return ArtefactOwner.SECURE_CLIENT;
+		}
+
+		return claimedOwner(mod);
+	}
+
+	/**
+	 * The owner that the client claims for a file.
+	 *
+	 * <p>An owner that is not known is not the player's - a file whose owner nobody can
+	 * say is recorded for the administrator, but it is not a fault of the player.</p>
+	 *
+	 * @param mod the mod of the report
+	 * @return the claimed owner
+	 */
+	public static ArtefactOwner claimedOwner(ModReportPayload.ModInfo mod) {
+		if (mod == null || mod.owner() == null || mod.owner().isBlank()) {
+			return ArtefactOwner.INSTALLATION;
+		}
+
+		String owner = mod.owner().trim().toLowerCase(Locale.ROOT);
+
+		if (owner.equals("player") || owner.equals("spieler")) {
+			return ArtefactOwner.PLAYER;
+		}
+
+		if (owner.equals("launcher")) {
+			return ArtefactOwner.LAUNCHER;
+		}
+
+		if (owner.equals("secure client") || owner.equals("secureclient")) {
+			return ArtefactOwner.SECURE_CLIENT;
+		}
+
+		return ArtefactOwner.INSTALLATION;
 	}
 
 	private static String key(ModReportPayload.ModInfo mod) {

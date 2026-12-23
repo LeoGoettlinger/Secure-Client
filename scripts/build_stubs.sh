@@ -25,7 +25,9 @@ mkdir -p "$SRC" "$OUT"
 mkdir -p "$SRC"/com/google/gson "$SRC"/org/slf4j/Logger \
     "$SRC"/net/fabricmc/loader/api/metadata "$SRC"/net/fabricmc/api \
     "$SRC"/net/minecraft/client/gui/screens "$SRC"/net/minecraft/client \
+    "$SRC"/net/minecraft/client/input "$SRC"/com/mojang/blaze3d \
     "$SRC"/net/minecraft/network/chat "$SRC"/net/minecraft/resources \
+    "$SRC"/net/minecraft "$SRC"/com/mojang/authlib \
     "$SRC"/net/minecraft/server/packs/repository \
     "$SRC"/com/samplecraft/secureclientadditions/client \
     "$SRC"/org/junit/jupiter/api \
@@ -69,6 +71,10 @@ public class JsonObject extends JsonElement {
 	public JsonElement get(String key) { return values.get(key); }
 	public boolean has(String key) { return values.containsKey(key); }
 	public void add(String key, JsonElement value) { values.put(key, value); }
+	public void addProperty(String key, String value) { values.put(key, new JsonPrimitive(value)); }
+	public void addProperty(String key, boolean value) { values.put(key, new JsonPrimitive(value)); }
+	public void addProperty(String key, int value) { values.put(key, new JsonPrimitive(value)); }
+	public void addProperty(String key, long value) { values.put(key, new JsonPrimitive(value)); }
 	public Set<Map.Entry<String, JsonElement>> entrySet() { return values.entrySet(); }
 	@Override public boolean isJsonObject() { return true; }
 	@Override public JsonObject getAsJsonObject() { return this; }
@@ -81,6 +87,128 @@ public class JsonObject extends JsonElement {
 		return e instanceof JsonArray ? (JsonArray) e : null;
 	}
 	@Override public java.util.Iterator<JsonElement> iterator() { return values.values().iterator(); }
+}
+EOF
+
+cat > "$SRC"/com/google/gson/GsonBuilder.java <<'EOF'
+package com.google.gson;
+
+/**
+ * The builder of the json writer - the stub only knows what the mod uses.
+ */
+public class GsonBuilder {
+	public GsonBuilder setPrettyPrinting() { return this; }
+	public GsonBuilder disableHtmlEscaping() { return this; }
+	public Gson create() { return new Gson(); }
+}
+EOF
+
+cat > "$SRC"/com/google/gson/Gson.java <<'EOF'
+package com.google.gson;
+
+/**
+ * The json writer - the stub writes the elements in the order they were added.
+ *
+ * <p>Die Ausgabe sieht wie die des echten Gson mit {@code setPrettyPrinting()} aus:
+ * eine Zeile pro Eintrag, zwei Leerzeichen pro Ebene und ein Leerzeichen nach dem
+ * Doppelpunkt. Die Tests pruefen an manchen Stellen genau darauf.</p>
+ */
+public class Gson {
+	public String toJson(JsonElement element) {
+		StringBuilder builder = new StringBuilder();
+
+		write(element, builder, 0);
+
+		return builder.toString();
+	}
+
+	private void write(JsonElement element, StringBuilder builder, int depth) {
+		if (element == null) {
+			builder.append("null");
+			return;
+		}
+
+		if (element instanceof JsonObject object) {
+			if (object.entrySet().isEmpty()) {
+				builder.append("{}");
+				return;
+			}
+
+			builder.append("{\n");
+			boolean first = true;
+
+			for (java.util.Map.Entry<String, JsonElement> entry : object.entrySet()) {
+				if (!first) {
+					builder.append(",\n");
+				}
+
+				first = false;
+				indent(builder, depth + 1);
+				builder.append('"').append(escape(entry.getKey())).append("\": ");
+				write(entry.getValue(), builder, depth + 1);
+			}
+
+			builder.append('\n');
+			indent(builder, depth);
+			builder.append('}');
+			return;
+		}
+
+		if (element instanceof JsonArray array) {
+			if (array.size() == 0) {
+				builder.append("[]");
+				return;
+			}
+
+			builder.append("[\n");
+			boolean first = true;
+
+			for (JsonElement item : array) {
+				if (!first) {
+					builder.append(",\n");
+				}
+
+				first = false;
+				indent(builder, depth + 1);
+				write(item, builder, depth + 1);
+			}
+
+			builder.append('\n');
+			indent(builder, depth);
+			builder.append(']');
+			return;
+		}
+
+		if (element instanceof JsonPrimitive primitive) {
+			String value = primitive.getAsString();
+
+			if (value != null && (value.equals("true") || value.equals("false")
+					|| value.equals("null"))) {
+				builder.append(value);
+				return;
+			}
+
+			builder.append('"').append(escape(value)).append('"');
+			return;
+		}
+
+		builder.append("null");
+	}
+
+	private void indent(StringBuilder builder, int depth) {
+		for (int i = 0; i < depth; i++) {
+			builder.append("  ");
+		}
+	}
+
+	private String escape(String value) {
+		if (value == null) {
+			return "";
+		}
+
+		return value.replace("\\", "\\\\").replace("\"", "\\\"")
+				.replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
+	}
 }
 EOF
 
@@ -406,6 +534,10 @@ package net.minecraft.network.chat;
 
 public interface Component {
 	String getString();
+
+	static Component literal(String text) {
+		return () -> text;
+	}
 }
 EOF
 
@@ -449,9 +581,130 @@ EOF
 cat > "$SRC"/net/minecraft/client/gui/screens/Screen.java <<'EOF'
 package net.minecraft.client.gui.screens;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.network.chat.Component;
+
+/** Der Bildschirm des Spiels - nur die Teile, die der Client braucht. */
 public class Screen {
+	public int width;
+	public int height;
+	public Font font;
+	public Component title;
+	protected Minecraft minecraft;
+
+	public Screen(Component title) {
+		this.title = title;
+	}
+
 	public void onClose() {}
 	public void setScreen(Screen s) {}
+	public void resize(int width, int height) {}
+	protected void init() {}
+	protected void rebuildWidgets() {}
+	public void renderBackground() {}
+	public boolean isPauseScreen() { return false; }
+
+	public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor graphics,
+			int mouseX, int mouseY, float partialTick) {}
+
+	public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event,
+			boolean doubleClick) {
+		return false;
+	}
+
+	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+		return false;
+	}
+}
+EOF
+
+cat > "$SRC"/net/minecraft/client/gui/Font.java <<'EOF'
+package net.minecraft.client.gui;
+
+import net.minecraft.network.chat.Component;
+
+/** Die Schrift des Spiels - nur die Breite eines Textes wird gebraucht. */
+public class Font {
+	public int width(String text) { return text.length() * 6; }
+	public int width(Component text) { return width(text.getString()); }
+}
+EOF
+
+cat > "$SRC"/net/minecraft/client/gui/GuiGraphicsExtractor.java <<'EOF'
+package net.minecraft.client.gui;
+
+import net.minecraft.network.chat.Component;
+
+/** Der Zeichner des Spiels - nur die Teile, die der Admin-Bildschirm braucht. */
+public class GuiGraphicsExtractor {
+	public void fill(int x1, int y1, int x2, int y2, int color) {}
+	public void text(Font font, Component text, int x, int y, int color) {}
+	public void centeredText(Font font, Component text, int x, int y, int color) {}
+	public void drawString(Font font, String text, int x, int y, int color) {}
+}
+EOF
+
+cat > "$SRC"/net/minecraft/client/KeyboardHandler.java <<'EOF'
+package net.minecraft.client;
+
+/** Die Tastatur des Spiels - nur die Zwischenablage wird gebraucht. */
+public class KeyboardHandler {
+	public void setClipboard(String text) {}
+}
+EOF
+
+cat > "$SRC"/net/minecraft/client/input/MouseButtonEvent.java <<'EOF'
+package net.minecraft.client.input;
+
+/** Der Klick der Maus - nur die Stelle wird gebraucht. */
+public class MouseButtonEvent {
+	public double x() { return 0; }
+	public double y() { return 0; }
+	public int button() { return 0; }
+}
+EOF
+
+cat > "$SRC"/com/mojang/blaze3d/Blaze3D.java <<'EOF'
+package com.mojang.blaze3d;
+
+import java.util.concurrent.Callable;
+
+/** Der_client des Spiels - nur der Zeitgeber wird gebraucht. */
+public final class Blaze3D {
+	public static long getTickTime() { return 0; }
+
+	public static void openUri(java.net.URI uri) {}
+
+	public static <T> T submit(Callable<T> callable) {
+		try {
+			return callable.call();
+		} catch (Exception e) {
+			throw new RuntimeException(e);
+		}
+	}
+}
+EOF
+
+cat > "$SRC"/net/minecraft/SharedConstants.java <<'EOF'
+package net.minecraft;
+
+/** Die gemeinsamen Konstanten des Spiels - nur die Version wird gebraucht. */
+public final class SharedConstants {
+	public static class Version {
+		public String name() { return ""; }
+	}
+
+	public static Version getCurrentVersion() { return new Version(); }
+}
+EOF
+
+cat > "$SRC"/com/mojang/authlib/GameProfile.java <<'EOF'
+package com.mojang.authlib;
+
+/** Das Spielprofil - nur der Name wird gebraucht. */
+public class GameProfile {
+	public String name() { return ""; }
 }
 EOF
 
@@ -465,7 +718,9 @@ public class Minecraft {
 	public static Minecraft getInstance() { return null; }
 	public void execute(Runnable r) {}
 	public Screen gui = null;
+	public KeyboardHandler keyboardHandler = new KeyboardHandler();
 	public File gameDirectory() { return null; }
+	public com.mojang.authlib.GameProfile getGameProfile() { return null; }
 	public PackRepository getResourcePackRepository() { return null; }
 	public void stop() {}
 }
@@ -490,8 +745,13 @@ import java.util.List;
 import net.minecraft.client.gui.screens.Screen;
 
 public class ScResetScreen extends Screen {
-	public ScResetScreen(List<?> violations) {}
-	public ScResetScreen(List<?> violations, boolean blocked) {}
+	public ScResetScreen(List<?> violations) {
+		super(null);
+	}
+
+	public ScResetScreen(List<?> violations, boolean blocked) {
+		super(null);
+	}
 }
 EOF
 
@@ -500,6 +760,10 @@ package com.samplecraft.secureclientadditions.client;
 
 public class SecureClientAdditionsClient {
 	public static void requestRestart() {}
+	public static void requestRecheck() {}
+	public static void requestRefresh() {}
+	public static void requestOnlinePlayers() {}
+	public static void requestAdminAction(String action, String player) {}
 }
 EOF
 

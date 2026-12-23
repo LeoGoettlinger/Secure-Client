@@ -103,8 +103,10 @@ public record ModReportPayload(String json) implements CustomPacketPayload {
 	 * @param version the version of the mod
 	 * @param sha256 the hash of the file the mod was loaded from
 	 * @param owner who owns the file of the mod
+	 * @param file the name of the file the mod was loaded from
 	 */
-	public record ModInfo(String id, String name, String version, String sha256, String owner) {
+	public record ModInfo(String id, String name, String version, String sha256, String owner,
+			String file) {
 		/**
 		 * Whether the mod was loaded from a file whose hash is known.
 		 *
@@ -114,6 +116,20 @@ public record ModReportPayload(String json) implements CustomPacketPayload {
 		 */
 		public boolean hasHash() {
 			return sha256 != null && !sha256.isBlank();
+		}
+
+		/**
+		 * Whether the name of the file is known.
+		 *
+		 * <p>The name of the file belongs to the report, because the allow list may
+		 * name a file and not only a mod. Only with the name of the file the server
+		 * can tell whether the file on the disk is the file that the allow list
+		 * allows.</p>
+		 *
+		 * @return whether the name of the file is known
+		 */
+		public boolean hasFile() {
+			return file != null && !file.isBlank();
 		}
 	}
 
@@ -185,7 +201,8 @@ public record ModReportPayload(String json) implements CustomPacketPayload {
 			builder.append(",\"name\":\"").append(escape(mod.name())).append("\"");
 			builder.append(",\"version\":\"").append(escape(mod.version())).append("\"");
 			builder.append(",\"sha256\":\"").append(escape(mod.sha256())).append("\"");
-			builder.append(",\"owner\":\"").append(escape(mod.owner())).append("\"}");
+			builder.append(",\"owner\":\"").append(escape(mod.owner())).append("\"");
+			builder.append(",\"file\":\"").append(escape(mod.file())).append("\"}");
 		}
 
 		builder.append("],\"findings\":[");

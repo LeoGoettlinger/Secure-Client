@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
+import com.samplecraft.secureclientadditions.ArtefactOwner;
 import com.samplecraft.secureclientadditions.config.ScConfig;
 
 import org.junit.jupiter.api.Test;
@@ -28,12 +29,14 @@ class ServerReportAuditTest {
 
 	/** A mod that is on the allow list. */
 	private static ModReportPayload.ModInfo sodium() {
-		return new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "aaa", "LAUNCHER");
+		return new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "aaa", "LAUNCHER",
+				"sodium.jar");
 	}
 
 	/** A mod of the player that is not on the allow list. */
 	private static ModReportPayload.ModInfo hack() {
-		return new ModReportPayload.ModInfo("hackclient", "Hack Client", "1.0.0", "ccc", "PLAYER");
+		return new ModReportPayload.ModInfo("hackclient", "Hack Client", "1.0.0", "ccc", "PLAYER",
+				"hackclient.jar");
 	}
 
 	@Test
@@ -75,7 +78,8 @@ class ServerReportAuditTest {
 		ServerReportAudit audit = new ServerReportAudit();
 
 		ServerReportAudit.Result result = audit.check(PLAYER,
-				List.of(new ModReportPayload.ModInfo("launchermod", "Launcher Mod", "1.0.0", "ddd", "LAUNCHER")),
+				List.of(new ModReportPayload.ModInfo("launchermod", "Launcher Mod", "1.0.0", "ddd", "LAUNCHER",
+						"launchermod.jar")),
 				ALLOW_LIST, List.of(), true);
 
 		// Der Besitz des Launchers bleibt ohne Folgen fuer den Spieler: die Datei wird
@@ -91,8 +95,10 @@ class ServerReportAuditTest {
 		ServerReportAudit audit = new ServerReportAudit();
 
 		ServerReportAudit.Result result = audit.check(PLAYER,
-				List.of(new ModReportPayload.ModInfo("minecraft", "Minecraft", "26.3", "", "INSTALLATION"),
-						new ModReportPayload.ModInfo("fabricloader", "Fabric Loader", "0.20.1", "", "INSTALLATION")),
+				List.of(new ModReportPayload.ModInfo("minecraft", "Minecraft", "26.3", "", "INSTALLATION",
+							"minecraft.jar"),
+						new ModReportPayload.ModInfo("fabricloader", "Fabric Loader", "0.20.1", "", "INSTALLATION",
+							"fabric-loader.jar")),
 				ALLOW_LIST, List.of(), true);
 
 		// Das Spiel und der Loader stehen nie in der Allowlist - sie sind keine Mod
@@ -107,7 +113,8 @@ class ServerReportAuditTest {
 
 		ServerReportAudit.Result result = audit.check(PLAYER,
 				List.of(hack(),
-						new ModReportPayload.ModInfo("launchermod", "Launcher Mod", "1.0.0", "ddd", "LAUNCHER")),
+						new ModReportPayload.ModInfo("launchermod", "Launcher Mod", "1.0.0", "ddd", "LAUNCHER",
+						"launchermod.jar")),
 				ALLOW_LIST, List.of(), true);
 
 		assertEquals(ServerReportAudit.Verdict.VIOLATION, result.verdict());
@@ -121,7 +128,7 @@ class ServerReportAuditTest {
 		ServerReportAudit audit = new ServerReportAudit();
 
 		ServerReportAudit.Result result = audit.check(PLAYER,
-				List.of(new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "zzz", "LAUNCHER")),
+				List.of(new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "zzz", "LAUNCHER", "sodium.jar")),
 				ALLOW_LIST, List.of(), true);
 
 		assertEquals(ServerReportAudit.Verdict.REJECTED, result.verdict());
@@ -146,7 +153,7 @@ class ServerReportAuditTest {
 		audit.check(PLAYER, List.of(sodium()), ALLOW_LIST, List.of(), true);
 
 		ServerReportAudit.Result result = audit.check(PLAYER,
-				List.of(new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "ddd", "LAUNCHER")),
+				List.of(new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "ddd", "LAUNCHER", "sodium.jar")),
 				ALLOW_LIST, List.of(), true);
 
 		// Der Report selbst passt nicht mehr zur Allowlist - er wird abgelehnt.
@@ -177,12 +184,84 @@ class ServerReportAuditTest {
 	@Test
 	void theFilesOfThePlayerAreRecognized() {
 		assertTrue(ServerReportAudit.isPlayerFile(
-				new ModReportPayload.ModInfo("hack", "Hack", "1", "a", "PLAYER")));
+				new ModReportPayload.ModInfo("hack", "Hack", "1", "a", "PLAYER", "hack.jar")));
 		assertTrue(ServerReportAudit.isPlayerFile(
-				new ModReportPayload.ModInfo("hack", "Hack", "1", "a", "Spieler")));
+				new ModReportPayload.ModInfo("hack", "Hack", "1", "a", "Spieler", "hack.jar")));
 		assertFalse(ServerReportAudit.isPlayerFile(
-				new ModReportPayload.ModInfo("sodium", "Sodium", "1", "a", "LAUNCHER")));
+				new ModReportPayload.ModInfo("sodium", "Sodium", "1", "a", "LAUNCHER", "sodium.jar")));
 		assertFalse(ServerReportAudit.isPlayerFile(
-				new ModReportPayload.ModInfo("sodium", "Sodium", "1", "a", null)));
+				new ModReportPayload.ModInfo("sodium", "Sodium", "1", "a", null, "sodium.jar")));
+	}
+
+	/**
+	 * A file that is not the file of the allow list is a violation.
+	 *
+	 * <p>The allow list names the mod {@code sodium} and the file
+	 * {@code sodium.jar}. A file that calls itself {@code sodium} but is called
+	 * {@code evil.jar} is a different file - it is not allowed, and it belongs to the
+	 * player, even when the client says that the launcher owns it. Without this rule a
+	 * cheat client would only have to call itself like an allowed mod to get the
+	 * protection of the launcher.</p>
+	 */
+	@Test
+	void aFileThatIsNotTheFileOfTheAllowListIsAViolation() {
+		ServerReportAudit audit = new ServerReportAudit();
+
+		ServerReportAudit.Result result = audit.check(PLAYER,
+				List.of(new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "aaa", "LAUNCHER",
+						"evil.jar")),
+				ALLOW_LIST, List.of(), true);
+
+		assertEquals(ServerReportAudit.Verdict.VIOLATION, result.verdict());
+		assertEquals(1, result.findings().size());
+		assertTrue(result.findings().get(0).fatal(),
+				"eine Datei, die nicht die erlaubte ist, gehoert dem Spieler");
+	}
+
+	/**
+	 * The owner is computed from the allow list, not taken from the client.
+	 *
+	 * <p>The client is the program of the player - it can be replaced by one that lies.
+	 * The entry of the allow list names the launcher as the owner of its file; that
+	 * protection belongs to the file the entry names.</p>
+	 */
+	@Test
+	void theOwnerIsComputedFromTheAllowList() {
+		ScConfig.AllowedEntry launcher = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				null, "", null, "sodium.jar", null, ScConfig.OWNER_LAUNCHER);
+
+		// Die erlaubte Datei gehoert dem Launcher - egal was der Client behauptet.
+		assertEquals(ArtefactOwner.LAUNCHER, ServerReportAudit.effectiveOwner(launcher,
+				new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "aaa", "PLAYER",
+						"sodium.jar")));
+
+		// Eine andere Datei mit demselben Namen gehoert dem Spieler - die Behauptung
+		// des Launchers kann sie nicht schuetzen.
+		assertEquals(ArtefactOwner.PLAYER, ServerReportAudit.effectiveOwner(launcher,
+				new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "aaa", "LAUNCHER",
+						"evil.jar")));
+	}
+
+	/**
+	 * The same mod in another build is still the file of the allow list.
+	 *
+	 * <p>The official pack delivers a different build of every mod for every Minecraft
+	 * version. The build ends the name of the file. Such a file is the file of the
+	 * allow list - and the player is not reported for it.</p>
+	 */
+	@Test
+	void theSameModInAnotherBuildIsAllowed() {
+		ServerReportAudit audit = new ServerReportAudit();
+
+		ScConfig.AllowedEntry launcher = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				null, "", null, "sodium-WpLMZKBh.jar", null, ScConfig.OWNER_LAUNCHER);
+
+		ServerReportAudit.Result result = audit.check(PLAYER,
+				List.of(new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "", "LAUNCHER",
+						"sodium-Q5eO2uNw.jar")),
+				List.of(launcher), List.of(), true);
+
+		assertEquals(ServerReportAudit.Verdict.ACCEPTED, result.verdict());
+		assertTrue(result.findings().isEmpty(), "die Datei ist die erlaubte - nur ein anderer Build");
 	}
 }

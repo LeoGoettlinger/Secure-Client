@@ -65,13 +65,18 @@ fi
 
 echo "Uebersetze die gemeinsamen Klassen und den Client ..."
 
-# Nur die Klassen, die die Sicherheitspruefung machen. Die Bildschirme brauchen
-# das echte Minecraft (Knöpfe, Layouts, Bildschirme) - dafuer ist der
-# Gradle-Build da.
-CLIENT_SRC="src/client/java/com/samplecraft/secureclientadditions/client/ArtefactChecker.java
+# Nur die Klassen, die die Sicherheitspruefung machen. Der Admin-Bildschirm
+# braucht das echte Minecraft (Knöpfe, Layouts, Bildschirme) - dafuer ist der
+# Gradle-Build da. Die Stubs decken aber genug ab, um auch den Admin-Bildschirm
+# zu uebersetzen: so faellt ein Fehler in der Bildschirmlogik sofort auf.
+CLIENT_SRC="src/client/java/com/samplecraft/secureclientadditions/client/AdminLayout.java
+src/client/java/com/samplecraft/secureclientadditions/client/ArtefactChecker.java
 src/client/java/com/samplecraft/secureclientadditions/client/InstalledArtefacts.java
 src/client/java/com/samplecraft/secureclientadditions/client/ScResetter.java
-src/client/java/com/samplecraft/secureclientadditions/client/ScSelfUpdate.java"
+src/client/java/com/samplecraft/secureclientadditions/client/ScSelfUpdate.java
+src/client/java/com/samplecraft/secureclientadditions/client/AdminMenuAccess.java
+src/client/java/com/samplecraft/secureclientadditions/client/ScAdminData.java
+src/client/java/com/samplecraft/secureclientadditions/client/ScAdminScreen.java"
 
 if ! compile "$OUT" "$STUBS/out" \
 	$(find src/main/java/com/samplecraft/secureclientadditions/config -name '*.java') \
@@ -80,6 +85,8 @@ if ! compile "$OUT" "$STUBS/out" \
 	src/main/java/com/samplecraft/secureclientadditions/ArtefactOwner.java \
 	src/main/java/com/samplecraft/secureclientadditions/ArtefactAction.java \
 	src/main/java/com/samplecraft/secureclientadditions/ArtefactOwnership.java \
+	src/main/java/com/samplecraft/secureclientadditions/AllowlistWriter.java \
+	src/main/java/com/samplecraft/secureclientadditions/ModPackCompare.java \
 	src/main/java/com/samplecraft/secureclientadditions/CleanupHelper.java \
 	src/main/java/com/samplecraft/secureclientadditions/FileBlocking.java \
 	src/main/java/com/samplecraft/secureclientadditions/ModInfo.java \
@@ -98,11 +105,14 @@ if ! compile "$TOUT" "$STUBS/out:$OUT" \
 	$(find src/test/java/com/samplecraft/secureclientadditions/client -name '*.java') \
 	src/test/java/com/samplecraft/secureclientadditions/ArtefactRulesTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/ArtefactOwnershipTest.java \
+	src/test/java/com/samplecraft/secureclientadditions/AllowlistWriterTest.java \
+	src/test/java/com/samplecraft/secureclientadditions/ModPackCompareTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/FileBlockingTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/CleanupHelperTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/ModInfoTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/ModsFolderTest.java \
-	src/test/java/com/samplecraft/secureclientadditions/JvmInjectionTest.java; then
+	src/test/java/com/samplecraft/secureclientadditions/JvmInjectionTest.java \
+	src/test/java/com/samplecraft/secureclientadditions/AdminLayoutTest.java; then
 	echo "Uebersetzen fehlgeschlagen."
 	exit 1
 fi
@@ -125,16 +135,28 @@ echo "Fuehre die Tests aus ..."
 	com.samplecraft.secureclientadditions.config.ConfigPathsTest \
 	com.samplecraft.secureclientadditions.client.ArtefactCheckerTest \
 	com.samplecraft.secureclientadditions.client.ScResetterTest \
+	com.samplecraft.secureclientadditions.client.AdminMenuAccessTest \
 	com.samplecraft.secureclientadditions.ArtefactRulesTest \
 	com.samplecraft.secureclientadditions.ArtefactOwnershipTest \
+	com.samplecraft.secureclientadditions.AllowlistWriterTest \
+	com.samplecraft.secureclientadditions.ModPackCompareTest \
 	com.samplecraft.secureclientadditions.FileBlockingTest \
 	com.samplecraft.secureclientadditions.CleanupHelperTest \
 	com.samplecraft.secureclientadditions.ModInfoTest \
 	com.samplecraft.secureclientadditions.ModsFolderTest \
-	com.samplecraft.secureclientadditions.JvmInjectionTest
+	com.samplecraft.secureclientadditions.JvmInjectionTest \
+	com.samplecraft.secureclientadditions.AdminLayoutTest
 
 echo
 echo "Pruefe den Generator ..."
 
 python3 scripts/test_generate_allowlist.py
+
+echo "Pruefe den Checker ..."
+
+python3 scripts/test_check_launcher.py
+
+echo "Pruefe die Pruefung des Admin-Bildes ..."
+
+python3 scripts/check_admin_preview.py --selbsttest
 

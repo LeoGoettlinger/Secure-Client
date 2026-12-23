@@ -11,6 +11,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import com.samplecraft.secureclientadditions.ArtefactOwner;
 import com.samplecraft.secureclientadditions.ArtefactRules;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.NoRiskModules;
@@ -553,11 +554,18 @@ public final class ScServer {
 		}
 
 		for (ModReportPayload.ModInfo mod : mods) {
-			if (!"PLAYER".equals(mod.owner())) {
+			ScConfig.AllowedEntry entry = ArtefactRules.findEntry(config.allowedMods(), mod.id(),
+					mod.name(), mod.file());
+
+			// Der Besitz wird vom Server berechnet, nicht aus der Angabe des Clients
+			// uebernommen: die Angabe kann von einem gefaelschten Client stammen.
+			ArtefactOwner owner = ServerReportAudit.effectiveOwner(entry, mod);
+
+			if (owner != ArtefactOwner.PLAYER) {
 				continue;
 			}
 
-			boolean allowed = ArtefactRules.findEntry(config.allowedMods(), mod.id(), mod.name(), "") != null;
+			boolean allowed = entry != null && ArtefactRules.allowsArtefact(entry, mod.file());
 			boolean blocked = ArtefactRules.isBlocked(config.blockedKeywords(), mod.id(), mod.name());
 
 			if (allowed && !blocked) {

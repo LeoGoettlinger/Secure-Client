@@ -31,6 +31,25 @@ public final class ArtefactRules {
 	private static final List<String> OWNED_BY_THE_INSTALLATION =
 			List.of("minecraft", "mixinextras", "java");
 
+	/**
+	 * The extensions of the files that the client checks.
+	 *
+	 * <p>They are removed from the name of a file, so that {@code sodium.jar} and
+	 * {@code sodium.jar.disabled} - a file that the client has blocked itself - are
+	 * recognized as the same file.</p>
+	 */
+	private static final List<String> FILE_EXTENSIONS =
+			List.of(".jar", ".zip", ".disabled");
+
+	/**
+	 * The length of a build id of Modrinth.
+	 *
+	 * <p>The official pack names its files after the build of Modrinth - eight
+	 * characters out of letters and digits. The length is what tells a build apart
+	 * from a word of the name of a mod.</p>
+	 */
+	private static final int BUILD_ID_LENGTH = 8;
+
 	private ArtefactRules() {
 	}
 
@@ -161,6 +180,375 @@ public final class ArtefactRules {
 		}
 
 		return name.substring(0, dash);
+	}
+
+	/**
+	 * Removes the last dash-separated part of a name.
+	 *
+	 * <p>The official pack delivers a different build of every mod for every Minecraft
+	 * version, and the build ends the name of the file: {@code sodium-WpLMZKBh.jar} for
+	 * 26.3 and {@code sodium-Q5eO2uNw.jar} for 26.4. The build is the last part of the
+	 * name, separated by a dash.</p>
+	 *
+	 * <p><strong>The part is only removed when it really is a build.</strong> Otherwise
+	 * the rule would cut off any word: {@code nrc-client} would become {@code nrc}, and
+	 * a file that only calls itself {@code nrc-something} would be the same file as
+	 * {@code nrc-client}. That would hand the protection of the launcher to every file
+	 * whose name ends in a word - and the protection of the launcher means that a file
+	 * is never blocked and never reported.</p>
+	 *
+	 * @param name the name
+	 * @return the name without its last part
+	 */
+	public static String stripLastPart(String name) {
+		if (name == null) {
+			return "";
+		}
+
+		int dash = name.lastIndexOf('-');
+
+		if (dash <= 0 || dash == name.length() - 1) {
+			return name;
+		}
+
+		return name.substring(0, dash);
+	}
+
+	/**
+	 * Whether a part of a name is the build of a file.
+	 *
+	 * <p>The builds of the official pack are the build ids of Modrinth: exactly eight
+	 * characters out of letters and digits, and they mix upper and lower case -
+	 * {@code WpLMZKBh}, {@code Q5eO2uNw}, {@code kyy7dbrZ}. A word of the name of a mod
+	 * is not a build: {@code client} in {@code nrc-client} is a word, and so is
+	 * {@code evil} in {@code sodium-evil}.</p>
+	 *
+	 * <p>The rule is deliberately strict. A build that is not recognized means that the
+	 * client reports a file of the launcher that it does not know - a complaint, not a
+	 * loss. The other way round a file would slip through the check of the allow list
+	 * and would never be blocked and never be reported.</p>
+	 *
+	 * @param part the part of the name
+	 * @return whether the part is a build
+	 */
+	public static boolean isBuildPart(String part) {
+		if (part == null) {
+			return false;
+		}
+
+		if (part.length() != BUILD_ID_LENGTH) {
+			return false;
+		}
+
+		boolean upper = false;
+
+		for (int i = 0; i < part.length(); i++) {
+			char c = part.charAt(i);
+
+			if (!Character.isLetterOrDigit(c)) {
+				return false;
+			}
+
+			if (Character.isUpperCase(c)) {
+				upper = true;
+			}
+		}
+
+		return upper;
+	}
+
+	/**
+	 * Replaces every sequence of digits with a placeholder.
+	 *
+	 * <p>The mods of the official pack carry their build number in the middle of the
+	 * name: {@code nrc-client-26.4.6297484-working+fabric.26.3.jar}. A new build of the
+	 * same mod has another number in the same place - {@code 26.4.6351046} - and the
+	 * number of the game version behind it depends on the version the player plays.
+	 * Both are the same file.</p>
+	 *
+	 * @param name the name
+	 * @return the name with all digits replaced
+	 */
+	public static String maskDigits(String name) {
+		if (name == null) {
+			return "";
+		}
+
+		StringBuilder result = new StringBuilder(name.length());
+
+		for (int i = 0; i < name.length(); i++) {
+			char c = name.charAt(i);
+
+			if (Character.isDigit(c)) {
+				if (result.length() == 0 || result.charAt(result.length() - 1) != '#') {
+					result.append('#');
+				}
+
+				continue;
+			}
+
+			result.append(c);
+		}
+
+		return result.toString();
+	}
+
+	/**
+	 * Removes the extensions of the files that the client checks.
+	 *
+	 * <p>Only the extensions that are really used are removed: {@code .jar} for the mods,
+	 * {@code .zip} for the resource packs and {@code .disabled} for a file that the client
+	 * has blocked itself. A name like {@code sodium.1.2} keeps its last part - that is a
+	 * part of the name and not an extension.</p>
+	 *
+	 * @param name the name of the file
+	 * @return the name without its extensions
+	 */
+	public static String baseName(String name) {
+		if (name == null) {
+			return "";
+		}
+
+		String result = name.trim();
+		boolean changed = true;
+
+		while (changed) {
+			changed = false;
+
+			String lower = result.toLowerCase(Locale.ROOT);
+
+			for (String extension : FILE_EXTENSIONS) {
+				if (lower.endsWith(extension) && result.length() > extension.length()) {
+					result = result.substring(0, result.length() - extension.length());
+					changed = true;
+					break;
+				}
+			}
+		}
+
+		return result;
+	}
+
+	/**
+	 * Whether two names stand for the same file.
+	 *
+	 * <p>This is the question the allow list has to answer: the entry names the file
+	 * {@code sodium-WpLMZKBh.jar}, and the file on the disk is called
+	 * {@code sodium-Q5eO2uNw.jar} - the same mod, but the build for another Minecraft
+	 * version. Both names stand for the same mod, and the launcher may deliver either of
+	 * them.</p>
+	 *
+	 * <p>Two names are the same when they are equal, or when they only differ in the
+	 * build of the file. A file that is called {@code evil.jar} is <strong>not</strong>
+	 * the file {@code sodium-WpLMZKBh.jar} - and a mod that only calls itself
+	 * {@code sodium} does not become the file of the allow list by that.</p>
+	 *
+	 * <p>The comparison knows three kinds of difference:</p>
+	 *
+	 * <ul>
+	 *   <li><strong>The version.</strong> {@code sodium-0.6.0.jar} and
+	 *       {@code sodium-0.7.0.jar} are the same file - the version tells the
+	 *       administrator that the two differ, and the file that is wrong is
+	 *       reported by the check of the version.</li>
+	 *   <li><strong>The build at the end of the name.</strong> The builds of the official
+	 *       pack are the build ids of Modrinth - eight characters, mixed case. Only if
+	 *       <em>both</em> names end in such a build do they stand for the same file: a
+	 *       word like {@code client} in {@code nrc-client} is a word and not a build.</li>
+	 *   <li><strong>The build number in the middle of the name.</strong> The mods of the
+	 *       official pack carry it there:
+	 *       {@code nrc-client-26.4.6297484-working+fabric.26.3.jar}. Two names whose
+	 *       digits are at the same places are the same file - the number of the build
+	 *       changes with every update, and so does the number of the game version
+	 *       behind it.</li>
+	 * </ul>
+	 *
+	 * <p><strong>The two names must be of the same kind.</strong> A name without any
+	 * build ({@code sodium.jar}) is not the name of the file {@code sodium-WpLMZKBh.jar}
+	 * - otherwise a cheat could take the simplest possible name and would be the
+	 * allowed file. The rule is strict on purpose: a file that is not recognized is
+	 * reported, and that is a complaint - the other way round the file would slip
+	 * through the check and would never be blocked and never be reported.</p>
+	 *
+	 * <p>The comparison is the same on both sides: the version and the build are cut off
+	 * from each name, and the parts that are left are compared without the difference
+	 * between a dash, an underscore and a space.</p>
+	 *
+	 * @param first the name of the first file
+	 * @param second the name of the second file
+	 * @return whether both names stand for the same file
+	 */
+	public static boolean sameFile(String first, String second) {
+		if (first == null || second == null) {
+			return false;
+		}
+
+		String a = first.trim();
+		String b = second.trim();
+
+		if (a.isEmpty() || b.isEmpty()) {
+			return false;
+		}
+
+		if (a.equalsIgnoreCase(b)) {
+			return true;
+		}
+
+		String baseA = baseName(a);
+		String baseB = baseName(b);
+
+		if (baseA.equalsIgnoreCase(baseB)) {
+			return true;
+		}
+
+		NameForm formA = formOf(baseA);
+		NameForm formB = formOf(baseB);
+
+		if (formA == formB
+				&& ScConfig.normalize(reduceOf(baseA, formA))
+						.equals(ScConfig.normalize(reduceOf(baseB, formB)))) {
+			return true;
+		}
+
+		// Die Build-Nummer in der Mitte des Namens: "nrc-client-26.4.6297484-..."
+		// und "nrc-client-26.4.6351046-..." sind dieselbe Datei. Die Buchstaben
+		// bleiben an ihrer Stelle - nur die Ziffern sind frei. Der Vergleich ist
+		// deshalb direkt: das Zeichen der Maske darf nicht wegfallen, sonst waere
+		// "sodium" auch "sodium-0.6.0".
+		if (maskDigits(baseA).equalsIgnoreCase(maskDigits(baseB))) {
+			return true;
+		}
+
+		return false;
+	}
+
+	/**
+	 * The kind of a name.
+	 *
+	 * <p>The name of a file of the official pack carries the build of its content: the
+	 * version of the mod, the build of Modrinth or the build number of the launcher.
+	 * What the name says at the end decides how the names are compared - and two names
+	 * must say the same thing there.</p>
+	 */
+	private enum NameForm {
+		/** The name ends in a version - a part that begins with a digit. */
+		VERSION,
+
+		/** The name ends in a build - the build id of Modrinth. */
+		BUILD,
+
+		/** The name says nothing about the build at its end. */
+		PLAIN
+	}
+
+	/**
+	 * The kind of a name without its extension.
+	 *
+	 * @param base the name without its extension
+	 * @return the kind of the name
+	 */
+	private static NameForm formOf(String base) {
+		int dash = base.lastIndexOf('-');
+
+		if (dash <= 0 || dash == base.length() - 1) {
+			return NameForm.PLAIN;
+		}
+
+		String last = base.substring(dash + 1);
+
+		if (isVersionPart(last)) {
+			return NameForm.VERSION;
+		}
+
+		if (isBuildPart(last)) {
+			return NameForm.BUILD;
+		}
+
+		return NameForm.PLAIN;
+	}
+
+	/**
+	 * Whether a part of a name is a version.
+	 *
+	 * <p>A version begins with a digit and consists of digits, dots, dashes, plus signs
+	 * and underscores: {@code 0.6.0}, {@code 26.3}.</p>
+	 *
+	 * @param part the part of the name
+	 * @return whether the part is a version
+	 */
+	public static boolean isVersionPart(String part) {
+		if (part == null || part.isEmpty() || !Character.isDigit(part.charAt(0))) {
+			return false;
+		}
+
+		for (int i = 0; i < part.length(); i++) {
+			char c = part.charAt(i);
+
+			if (!Character.isDigit(c) && c != '.' && c != '-' && c != '+' && c != '_') {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * The name without the part that says the build.
+	 *
+	 * @param base the name without its extension
+	 * @param form the kind of the name
+	 * @return the name of the mod
+	 */
+	private static String reduceOf(String base, NameForm form) {
+		if (form == NameForm.VERSION) {
+			return stripVersion(base);
+		}
+
+		if (form == NameForm.BUILD) {
+			return stripLastPart(base);
+		}
+
+		return base;
+	}
+
+	/**
+	 * Whether the entry allows this file.
+	 *
+	 * <p><strong>The name of a mod and the name of a file are two different things.</strong>
+	 * An entry may name only the mod - then every file of that mod is allowed. An entry
+	 * that also names the file allows exactly that file: a file that only calls itself
+	 * like the mod is a different file and is not allowed.</p>
+	 *
+	 * <p>That difference decides who owns the file. The entry of a mod of the launcher
+	 * says that the launcher is in charge of the file and may update it whenever it
+	 * wants. That protection belongs to the file the entry names - not to every file
+	 * that claims to be the same mod. Without this rule a cheat client that calls
+	 * itself {@code sodium} and lies in the mods folder of the player would inherit the
+	 * protection of the official sodium and would never be blocked.</p>
+	 *
+	 * <p>An entry without a file name allows the mod. An entry with a file name allows
+	 * only that file - but the comparison is generous: the same mod in another build
+	 * (see {@link #sameFile(String, String)}) is still the same file.</p>
+	 *
+	 * @param entry the entry of the allow list, or {@code null} if the file is not named
+	 * @param fileName the name of the file, or an empty string if it is not known
+	 * @return whether the entry allows the file
+	 */
+	public static boolean allowsArtefact(ScConfig.AllowedEntry entry, String fileName) {
+		if (entry == null) {
+			return false;
+		}
+
+		if (!entry.hasTarget()) {
+			// The entry names only the mod - every file of that mod is allowed.
+			return true;
+		}
+
+		if (fileName == null || fileName.isBlank()) {
+			// The name of the file is not known - there is nothing to contradict.
+			return true;
+		}
+
+		return sameFile(entry.targetName(), fileName);
 	}
 
 	/**
@@ -320,8 +708,10 @@ public final class ArtefactRules {
 	 *
 	 * <p>The order of the steps matters. A file on the block list is always a violation,
 	 * even when the allow list names it. A file that is not named at all is a violation
-	 * even when its hash would fit. And the hash is compared before the version: a file
-	 * with the wrong content is a worse problem than a file with the wrong version.</p>
+	 * even when its hash would fit. A file that the entry does not allow - because the
+	 * entry names another file of that mod - is a violation as well. And the hash is
+	 * compared before the version: a file with the wrong content is a worse problem than
+	 * a file with the wrong version.</p>
 	 *
 	 * @param blockedKeywords the keywords of the mod pack
 	 * @param entry the entry of the allow list, or {@code null} if the file is not named
@@ -329,15 +719,22 @@ public final class ArtefactRules {
 	 * @param name the display name of the file
 	 * @param version the version of the file
 	 * @param sha256 the hash of the file
+	 * @param fileName the name of the file the artefact was loaded from
 	 * @return what the check found
 	 */
 	public static Verdict check(List<String> blockedKeywords, ScConfig.AllowedEntry entry,
-			String id, String name, String version, String sha256) {
+			String id, String name, String version, String sha256, String fileName) {
 		if (isBlocked(blockedKeywords, id, name)) {
 			return Verdict.BLOCKED;
 		}
 
 		if (entry == null) {
+			return Verdict.NOT_ALLOWED;
+		}
+
+		if (!allowsArtefact(entry, fileName)) {
+			// Die Allowlist nennt diese Mod, aber nicht diese Datei. Sie ist ein
+			// anderes File - auch wenn sie sich so nennt.
 			return Verdict.NOT_ALLOWED;
 		}
 
@@ -409,7 +806,9 @@ public final class ArtefactRules {
 	 * <ul>
 	 *   <li><strong>A file of the launcher is never touched.</strong> The launcher is in
 	 *       charge of it and may update it whenever it wants. A file that was replaced in
-	 *       the meantime is only reported.</li>
+	 *       the meantime is only reported. That protection belongs to the file the entry
+	 *       names: a file that the entry does not allow is not a file of the launcher,
+	 *       even when it calls itself like one.</li>
 	 *   <li><strong>A file in a place that the launcher manages is only reported.</strong>
 	 *       The official launcher writes its list file at every start and names the file
 	 *       of its mod cache in it. A file that the client renamed there would be
@@ -425,11 +824,12 @@ public final class ArtefactRules {
 	 * @param verdict what the check found
 	 * @param owner who owns the file
 	 * @param managedByTheLauncher whether the launcher manages the place the file lies in
+	 * @param fileName the name of the file the artefact was loaded from
 	 * @return what the mod does with the file
 	 */
 	public static ArtefactAction actionFor(ScConfig.AllowedEntry entry, Verdict verdict,
-			ArtefactOwner owner, boolean managedByTheLauncher) {
-		if (entry != null && entry.isLauncherOwned()) {
+			ArtefactOwner owner, boolean managedByTheLauncher, String fileName) {
+		if (entry != null && entry.isLauncherOwned() && allowsArtefact(entry, fileName)) {
 			if (verdict == Verdict.HASH_MISMATCH || verdict == Verdict.VERSION_MISMATCH) {
 				return ArtefactAction.REPORT;
 			}
@@ -470,16 +870,24 @@ public final class ArtefactRules {
 	 * @param entry the entry of the allow list, or {@code null} if the file is not named
 	 * @param pathOwner the owner that the path of the file says
 	 * @param thisMod whether the file is the mod itself
+	 * @param fileName the name of the file the artefact was loaded from
 	 * @return the owner of the file
 	 */
 	public static ArtefactOwner ownerOf(ScConfig.AllowedEntry entry, ArtefactOwner pathOwner,
-			boolean thisMod) {
+			boolean thisMod, String fileName) {
 		if (thisMod) {
 			// The mod always belongs to the mod pack - it updates itself.
 			return ArtefactOwner.SECURE_CLIENT;
 		}
 
 		if (entry != null) {
+			if (!allowsArtefact(entry, fileName)) {
+				// Die Allowlist nennt diese Mod, aber nicht diese Datei. Der Besitz
+				// des Eintrags gehoert zu der Datei, die er nennt - eine andere
+				// Datei, die sich so nennt, gehoert dem Spieler.
+				return ownerOfThePath(pathOwner);
+			}
+
 			if (entry.isLauncherOwned()) {
 				return ArtefactOwner.LAUNCHER;
 			}
@@ -493,6 +901,21 @@ public final class ArtefactRules {
 
 		// The allow list does not name the file. A file of the launcher is then a mod
 		// that the player had installed - the launcher only fetched it.
+		return ownerOfThePath(pathOwner);
+	}
+
+	/**
+	 * The owner that the path of a file says.
+	 *
+	 * <p>A file in the cache of the launcher that the allow list does not name belongs
+	 * to the player: the official launcher keeps the mods of the official pack and the
+	 * mods that the player installs with its built-in mod downloader in the very same
+	 * cache. Only the allow list tells the two apart.</p>
+	 *
+	 * @param pathOwner the owner that the path of the file says
+	 * @return the owner of the file
+	 */
+	private static ArtefactOwner ownerOfThePath(ArtefactOwner pathOwner) {
 		if (pathOwner == ArtefactOwner.LAUNCHER) {
 			return ArtefactOwner.PLAYER;
 		}

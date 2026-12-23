@@ -64,7 +64,11 @@ class AllowlistWriterTest {
 		assertEquals("a".repeat(64), entry.sha256());
 		assertEquals("waypoints-1.2.3.jar", entry.target());
 		assertEquals("", entry.url(), "eine eigene Mod hat keine Adresse");
-		assertEquals("launcher", entry.owner(), "der Launcher liefert die Mod aus der .noriskpack");
+		// Der Pfad kann nicht unterscheiden, ob das die eigene Mod des
+		// Administrators aus der .noriskpack ist oder eine Mod des Spielers. Der
+		// Besitz des Launchers ist ein Schutz, der nie blockiert und nie meldet -
+		// ihn zu raten waere der gefaehrliche Rat.
+		assertEquals("player", entry.owner(), "der Pfad beweist den Besitz des Launchers nicht");
 		assertEquals("", entry.file(), "die JAR gehoert nicht ins ModPack-Repository - der Client "
 				+ "installiert sie nicht, sonst laeuft die Mod zweimal im Spiel");
 		assertTrue(entry.versionFromJar(), "die Version kommt aus dem JAR");
@@ -164,6 +168,8 @@ class AllowlistWriterTest {
 		assertTrue(hint.contains(".noriskpack"), "der Hinweis nennt die .noriskpack: " + hint);
 		assertTrue(hint.contains("nicht ins ModPack-Repository"),
 				"der Hinweis sagt, dass die JAR nicht ins Repository gehoert: " + hint);
+		assertTrue(hint.contains("'launcher'"),
+				"der Hinweis sagt, wie der Besitzer zu setzen ist: " + hint);
 	}
 
 	/**
@@ -300,7 +306,7 @@ class AllowlistWriterTest {
 		assertTrue(text.stripLeading().startsWith("["), "der Entwurf ist eine Liste");
 		assertTrue(text.contains("\"id\": \"waypoints\""), "die Mod steht in dem Entwurf");
 		assertTrue(text.contains("\"sha256\": \"" + "a".repeat(64) + "\""), "der Hash steht drin");
-		assertTrue(text.contains("\"owner\": \"launcher\""), "der Besitzer steht drin");
+		assertTrue(text.contains("\"owner\": \"player\""), "der Besitzer steht drin");
 		assertFalse(text.contains("\"file\""), "der Entwurf nennt keine Datei im ModPack - der "
 				+ "Client installiert die Mod des Launchers nicht");
 		assertTrue(text.contains("\"versionFromJar\": true"), "die Version kommt aus dem JAR");

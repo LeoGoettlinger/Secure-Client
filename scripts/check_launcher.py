@@ -158,16 +158,317 @@ def lies_allowlist(pfad: Path) -> list[dict]:
     return list(daten.get("mods") or [])
 
 
-def finde_eintrag(allowlist: list[dict], mod_id: str, name: str) -> dict | None:
-    """Findet den Eintrag einer Mod in der Allowlist."""
-    for eintrag in allowlist:
-        if eintrag.get("id") == mod_id:
-            return eintrag
+def finde_eintrag(allowlist: list[dict], mod_id: str, name: str,
+                  dateiname: str = "") -> dict | None:
+    """Findet den Eintrag einer Mod in der Allowlist.
 
-        if name and eintrag.get("name") == name:
+    Gesucht wird nach denselben Regeln wie im Client: nach der Pack-ID, nach der
+    Fabric-Mod-ID, nach dem Anzeigenamen und nach dem Dateinamen. Der Vergleich
+    ist genauso tolerant wie dort - ein Bindestrich, ein Unterstrich und ein
+    Leerzeichen sind kein Unterschied, und eine Datei darf eine andere Baustufe
+    tragen (``sodium-WpLMZKBh.jar`` und ``sodium-Q5eO2uNw.jar`` sind dieselbe Mod).
+    """
+
+    for eintrag in allowlist:
+        if passt_zu_eintrag(eintrag, mod_id, name, dateiname):
             return eintrag
 
     return None
+
+
+def passt_zu_eintrag(eintrag: dict, mod_id: str, name: str, dateiname: str) -> bool:
+    """Ob der Eintrag zu der Mod gehoert."""
+
+    kandidaten = [mod_id, name]
+
+    if dateiname:
+        kandidaten.append(dateiname)
+        kandidaten.append(ohne_endung(dateiname))
+        kandidaten.append(ohne_version(ohne_endung(dateiname)))
+
+    for kandidat in kandidaten:
+        if not kandidat:
+            continue
+
+        for feld in ("id", "modId", "name"):
+            wert = eintrag.get(feld)
+
+            if wert and wert.lower() == kandidat.lower():
+                return True
+
+            if wert and normalisiere(str(wert)) == normalisiere(kandidat):
+                return True
+
+    return False
+
+
+def normalisiere(wert: str) -> str:
+    """Vergleicht wie der Client: kein Fall und kein Trennzeichen sind Unterschiede."""
+
+    return "".join(z for z in wert.lower() if z.isalnum())
+
+
+def ohne_endung(name: str) -> str:
+    """Der Name der Datei ohne ihre Endung.
+
+    Mehrere Endungen werden entfernt: eine gesperrte Datei heisst
+    ``sodium.jar.disabled`` und ist dieselbe Datei wie ``sodium.jar``.
+    """
+
+    ergebnis = name
+
+    while True:
+        for endung in (".jar", ".zip", ".disabled"):
+            if ergebnis.lower().endswith(endung) and len(ergebnis) > len(endung):
+                ergebnis = ergebnis[: -len(endung)]
+                break
+        else:
+            return ergebnis
+
+
+def ohne_version(name: str) -> str:
+    """Der Name ohne seine Versionsangabe am Ende."""
+
+    if "-" not in name:
+        return name
+
+    teil = name.rsplit("-", 1)[1]
+
+    if not teil or not teil[0].isdigit():
+        return name
+
+    if all(z.isdigit() or z in ".-+_" for z in teil):
+        return name.rsplit("-", 1)[0]
+
+    return name
+
+
+def ohne_letzten_teil(name: str) -> str:
+    """Der Name ohne seinen letzten Teil - die Baustufe der Datei."""
+
+    if "-" not in name:
+        return name
+
+    teil = name.rsplit("-", 1)[0]
+
+    return teil if teil else name
+
+
+def ist_build_teil(teil: str) -> bool:
+    """Ob ein Teil des Namens eine Baustufe ist.
+
+    Die Baustufen des offiziellen Packs sind die Build-Ids von Modrinth: genau
+    acht Zeichen aus Buchstaben und Ziffern, mit gemischten Gross- und
+    Kleinbuchstaben (``WpLMZKBh``, ``kyy7dbrZ``). Ein Wort ist keine Baustufe -
+    ``client`` in ``nrc-client`` ist ein Wort, und ``evil`` in ``sodium-evil``
+    auch.
+
+    Die Regel ist bewusst streng. Eine nicht erkannte Baustufe bedeutet, dass
+    der Client eine Datei des Launchers meldet, die er nicht kennt - eine
+    Beschwerde, kein Verlust. Andersherum wuerde eine Datei durch die Pruefung
+    der Allowlist rutschen und weder gesperrt noch gemeldet.
+    """
+
+    if not teil or len(teil) != 8:
+        return False
+
+    if not all(z.isalnum() and z.isascii() for z in teil):
+        return False
+
+    return any(z.isupper() for z in teil)
+
+
+def ist_versionsteil(teil: str) -> bool:
+    """Ob ein Teil des Namens eine Version ist.
+
+    Eine Version beginnt mit einer Ziffer und besteht aus Ziffern, Punkten,
+    Bindestrichen, Pluszeichen und Unterstrichen: ``0.6.0``, ``26.3``.
+    """
+
+    if not teil or not teil[0].isdigit():
+        return False
+
+    return all(z.isdigit() or z in ".-+_" for z in teil)
+
+
+def form(name: str) -> str:
+    """Die Form eines Namens ohne Endung.
+
+    * ``VERSION`` - der Name endet in einer Version,
+    * ``BUILD`` - der Name endet in einer Baustufe,
+    * ``PLAIN`` - der Name sagt am Ende nichts ueber den Build.
+
+    Zwei Namen muessen dieselbe Form haben, sonst waere ``sodium.jar`` auch
+    ``sodium-WpLMZKBh.jar`` - und ein Cheat koennte sich mit dem einfachsten
+    Namen tarnen.
+    """
+
+    if "-" not in name:
+        return "PLAIN"
+
+    teil = name.rsplit("-", 1)[1]
+
+    if not teil:
+        return "PLAIN"
+
+    if ist_versionsteil(teil):
+        return "VERSION"
+
+    if ist_build_teil(teil):
+        return "BUILD"
+
+    return "PLAIN"
+
+
+def reduziere(name: str, die_form: str) -> str:
+    """Der Name ohne den Teil, der den Build nennt."""
+
+    if die_form == "VERSION":
+        return ohne_version(name)
+
+    if die_form == "BUILD":
+        return ohne_letzten_teil(name)
+
+    return name
+
+
+def maskiere_ziffern(name: str) -> str:
+    """Der Name, in dem jede Folge von Ziffern ersetzt ist.
+
+    Die Mods des offiziellen Packs tragen ihre Build-Nummer in der Mitte des
+    Namens: ``nrc-client-26.4.6297484-working+fabric.26.3.jar``. Ein neuer Build
+    hat an derselben Stelle eine andere Nummer - und die Nummer der
+    Spielversion dahinter haengt von der Version ab, auf der der Spieler spielt.
+    Beides ist dieselbe Datei.
+    """
+
+    ergebnis = []
+    letzte_was_ziffer = False
+
+    for zeichen in name:
+        if zeichen.isdigit():
+            if not letzte_was_ziffer:
+                ergebnis.append("#")
+
+            letzte_was_ziffer = True
+            continue
+
+        letzte_was_ziffer = False
+        ergebnis.append(zeichen)
+
+    return "".join(ergebnis)
+
+
+def gleiche_datei(erste: str, zweite: str) -> bool:
+    """Ob zwei Namen dieselbe Datei meinen.
+
+    Der offizielle Pack liefert fuer jede Minecraft-Version eine andere Baustufe
+    - die Baustufe steht am Ende des Dateinamens. Zwei Namen, die sich nur darin
+    unterscheiden, meinen dieselbe Datei. Zwei ganz verschiedene Namen nicht.
+
+    Die Regel kennt drei Arten von Unterschieden:
+
+    * die **Version** - ein Teil, der mit einer Ziffer beginnt,
+    * die **Baustufe am Ende** - acht Zeichen, gemischte Gross- und
+      Kleinbuchstaben, und zwar in *beiden* Namen,
+    * die **Build-Nummer in der Mitte** - die Ziffern stehen an denselben
+      Stellen.
+
+    **Die beiden Namen muessen dieselbe Form haben.** Ein Name ohne Build ist
+    nicht der Name mit einem Build - sonst koennte sich ein Cheat mit dem
+    einfachsten Namen tarnen.
+    """
+
+    if not erste or not zweite:
+        return False
+
+    if erste.lower() == zweite.lower():
+        return True
+
+    basis_eins = ohne_endung(erste)
+    basis_zwei = ohne_endung(zweite)
+
+    if basis_eins.lower() == basis_zwei.lower():
+        return True
+
+    form_eins = form(basis_eins)
+    form_zwei = form(basis_zwei)
+
+    if (form_eins == form_zwei
+            and normalisiere(reduziere(basis_eins, form_eins))
+            == normalisiere(reduziere(basis_zwei, form_zwei))):
+        return True
+
+    # Die Build-Nummer in der Mitte des Namens. Der Vergleich ist direkt: das
+    # Zeichen der Maske darf nicht wegfallen, sonst waere "sodium" auch
+    # "sodium-0.6.0".
+    if maskiere_ziffern(basis_eins).lower() == maskiere_ziffern(basis_zwei).lower():
+        return True
+
+    return False
+
+
+def erlaubt_die_datei(eintrag: dict | None, dateiname: str) -> bool:
+    """Ob der Eintrag zu dieser Datei gehoert.
+
+    Ein Eintrag, der eine Datei benennt, erlaubt genau diese Datei. Ein Eintrag,
+    der nur die Mod benennt, erlaubt jede Datei dieser Mod. Ohne diese Regel
+    wuerde eine Datei, die sich nur wie eine erlaubte Mod nennt, mit durchgehen.
+    """
+
+    if eintrag is None:
+        return False
+
+    target = str(eintrag.get("target") or "").strip()
+
+    if not target:
+        return True
+
+    if not dateiname:
+        return True
+
+    return gleiche_datei(Path(target).name, dateiname)
+
+
+def effektiver_besitzer(pfad: Path, instanz: Path, dateien_des_launchers: list[Path],
+                         loader_ordner: Path | None, eintrag: dict | None,
+                         dateiname: str = "") -> str:
+    """Wer die Datei besitzt - nach derselben Regel wie der Client.
+
+    **Die Allowlist entscheidet.** Steht die Datei dort, gilt der Besitzer des
+    Eintrags - der Client richtet sich auch danach. Nur wenn die Allowlist die
+    Datei nicht nennt, entscheidet der Pfad.
+
+    Der Besitz des Eintrags gehoert aber zu der Datei, die er nennt: eine Datei,
+    die sich nur wie die erlaubte Mod nennt, erbt ihn nicht. Sonst wuerde ein
+    Cheat, der sich "sodium" nennt, den Schutz des Launchers erben - und der
+    Schutz des Launchers bedeutet, dass eine Datei nie gesperrt und nie gemeldet
+    wird.
+
+    Eine Datei aus dem Mod-Cache des Launchers, die die Allowlist nicht nennt,
+    gehoert dem Spieler: der offizielle Launcher laedt die Mods des offiziellen
+    Packs in denselben Cache und die Mods, die der Spieler mit seinem
+    Mod-Downloader installiert, auch. Nur die Allowlist kann die beiden
+    unterscheiden.
+    """
+
+    if eintrag is not None and erlaubt_die_datei(eintrag, dateiname):
+        besitzer_eintrag = str(eintrag.get("owner") or "").strip().lower()
+
+        if besitzer_eintrag == "launcher":
+            return "launcher"
+
+        if besitzer_eintrag == "player":
+            return "player"
+
+        return "modpack"
+
+    wer = besitzer(pfad, instanz, dateien_des_launchers, loader_ordner)
+
+    if wer == "launcher":
+        return "player"
+
+    return wer
 
 
 def besitzer(pfad: Path, instanz: Path, dateien_des_launchers: list[Path],
@@ -381,13 +682,21 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
         name = str(metadata.get("name") or mod_id)
         version = str(metadata.get("version") or "")
         hash_ = sha256_of(pfad)
-        wer = besitzer(pfad, instanz, dateien, loader_ordner)
 
-        eintrag = finde_eintrag(allowlist, mod_id, name)
-        erlaubt = eintrag is not None
+        eintrag = finde_eintrag(allowlist, mod_id, name, pfad.name)
+
+        # Der Besitz folgt der Allowlist, wenn sie die Datei nennt - genau so
+        # entscheidet der Client. Nur sonst entscheidet der Pfad.
+        wer = effektiver_besitzer(pfad, instanz, dateien, loader_ordner, eintrag, pfad.name)
+
+        # Die Allowlist kann eine Datei benennen und nicht nur eine Mod. Dann ist
+        # genau diese Datei erlaubt - eine andere Datei derselben Mod nicht.
+        erlaubt = erlaubt_die_datei(eintrag, pfad.name)
         geprueft = False
 
-        if eintrag is not None:
+        if eintrag is not None and erlaubt:
+            # Nur wenn dies die erlaubte Datei ist: der Hash einer anderen Datei
+            # zu vergleichen waere ein Befund ohne Aussage.
             erwartet = eintrag.get("sha256")
             erwartete_version = eintrag.get("version") or ""
 
@@ -414,17 +723,22 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
             elif erwartete_version:
                 geprueft = True
 
-        if wer == "player" and not erlaubt:
-            befunde.append({
-                "art": "fehlt_in_allowlist",
-                "datei": str(pfad),
-                "mod": mod_id,
-                "text": "Diese Mod gehoert dem Spieler (liegt im Spielverzeichnis) "
-                        "steht aber nicht in der Allowlist. Der Client wuerde sie "
-                        "sperren und der Server wuerde den Spieler hinauswerfen.",
-            })
-        elif wer == "launcher" and not erlaubt:
-            if quelle(pfad, instanz, dateien, loader_ordner) == "Mod-Cache":
+        if not erlaubt:
+            if eintrag is not None:
+                # Die Allowlist nennt die Mod, aber nicht diese Datei. Der Client
+                # erkennt die Datei an ihrem Namen, aber er darf sie nicht
+                # freigeben: der Besitz des Eintrags gehoert zu der Datei, die er
+                # nennt.
+                befunde.append({
+                    "art": "nicht_die_erlaubte_datei",
+                    "datei": str(pfad),
+                    "mod": mod_id,
+                    "text": f"Die Allowlist erlaubt diese Mod, aber nicht diese Datei. "
+                            f"Erlaubt ist '{eintrag.get('target')}'. Eine Datei, die sich "
+                            f"nur so nennt, ist eine andere Datei - der Client wuerde sie "
+                            f"behandeln wie eine Mod des Spielers.",
+                })
+            elif quelle(pfad, instanz, dateien, loader_ordner) == "Mod-Cache":
                 # Der offizielle Launcher laedt die Mods des offiziellen Packs in
                 # seinen Mod-Cache - und die Mods, die der Spieler mit dem
                 # eingebauten Mod-Downloader installiert, in denselben Cache. Der
@@ -446,12 +760,12 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
                 })
             else:
                 befunde.append({
-                    "art": "launcher",
+                    "art": "fehlt_in_allowlist",
                     "datei": str(pfad),
                     "mod": mod_id,
-                    "text": "Diese Mod gehoert dem Launcher. Sie wird nie gesperrt - "
-                            "wenn sie aber auch im Spielverzeichnis liegt, muss sie in "
-                            "die Allowlist.",
+                    "text": "Diese Mod gehoert dem Spieler (liegt im Spielverzeichnis) "
+                            "steht aber nicht in der Allowlist. Der Client wuerde sie "
+                            "sperren und der Server wuerde den Spieler hinauswerfen.",
                 })
 
         eintraege.append({

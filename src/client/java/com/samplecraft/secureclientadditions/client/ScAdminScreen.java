@@ -109,10 +109,18 @@ public class ScAdminScreen extends Screen {
 	private static final int TAB_HEIGHT = 22;
 
 	/** The height of a line of text. */
-	private static final int LINE_HEIGHT = 12;
+	private static final int LINE_HEIGHT = AdminLayout.LINE_HEIGHT;
 
 	/** The height of a button in the text. */
-	private static final int BUTTON_HEIGHT = 18;
+	private static final int BUTTON_HEIGHT = AdminLayout.BUTTON_HEIGHT;
+
+	/**
+	 * The distance between two buttons in the text.
+	 *
+	 * <p>Without it two buttons that follow each other would be one block - the
+	 * reader would not see where the first one ends and the second one begins.</p>
+	 */
+	private static final int BUTTON_GAP = AdminLayout.BUTTON_GAP;
 
 	/** How many lines of the draft of the allow list are shown at once. */
 	private static final int DRAFT_LINES = 14;
@@ -153,18 +161,6 @@ public class ScAdminScreen extends Screen {
 
 	/** How far the text is scrolled down. */
 	private int scroll;
-
-	/** The upper edge of the text. */
-	private int contentTop;
-
-	/** The lower edge of the text. */
-	private int contentBottom;
-
-	/** The left edge of the text. */
-	private int contentLeft;
-
-	/** The width of the text. */
-	private int contentWidth;
 
 	public ScAdminScreen() {
 		super(Component.literal("Secure Client - Administration"));
@@ -576,10 +572,12 @@ public class ScAdminScreen extends Screen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-		int left = MARGIN;
-		int right = this.width - MARGIN;
-		int top = MARGIN;
-		int bottom = this.height - MARGIN;
+		AdminLayout.Geometry g = geometry();
+
+		int left = g.left();
+		int right = g.right();
+		int top = g.top();
+		int bottom = g.bottom();
 
 		// The surface of the menu. Without it the text stands on the game world and
 		// is hardly readable.
@@ -592,8 +590,8 @@ public class ScAdminScreen extends Screen {
 
 		graphics.centeredText(this.font, this.title, this.width / 2, top + 6, COLOR_TEXT);
 
-		int tabTop = top + 22;
-		int tabWidth = (right - left - (TABS.length - 1) * 2) / TABS.length;
+		int tabTop = g.tabTop();
+		int tabWidth = g.tabWidth();
 
 		for (int index = 0; index < TABS.length; index++) {
 			int x = left + index * (tabWidth + 2);
@@ -604,70 +602,97 @@ public class ScAdminScreen extends Screen {
 
 			graphics.fill(x, tabTop, x + tabWidth, tabTop + TAB_HEIGHT, colour);
 
-			graphics.centeredText(this.font, Component.literal(TABS[index]),
+			// In einem schmalen Fenster passt der Name der Seite nicht in ihren
+			// Platz. Der Text wird abgeschnitten - die Seite bleibt bedienbar, und
+			// der Name der aktiven Seite steht im Feld darunter.
+			String name = trim(TABS[index], tabWidth - 4);
+
+			graphics.centeredText(this.font, Component.literal(name),
 					x + tabWidth / 2, tabTop + 7, COLOR_BUTTON_TEXT);
 		}
 
-		this.contentLeft = left + 8;
-		this.contentWidth = right - left - 16 - 6;
-		this.contentTop = tabTop + TAB_HEIGHT + 6;
-		this.contentBottom = bottom - 26;
+		int contentLeft = g.contentLeft();
+		int contentWidth = g.contentWidth();
+		int contentTop = g.contentTop();
+		int contentBottom = g.contentBottom();
 
-		graphics.fill(this.contentLeft - 4, this.contentTop - 4,
-				this.contentLeft + this.contentWidth + 10, this.contentBottom + 4, 0x80000000);
+		graphics.fill(contentLeft - 4, contentTop - 4,
+				contentLeft + contentWidth + 10, contentBottom + 4, 0x80000000);
 
-		this.drawRows(graphics, mouseX, mouseY);
+		this.drawRows(graphics, mouseX, mouseY, g);
 
-		int footerTop = bottom - 22;
-		boolean back = inside(mouseX, mouseY, this.contentLeft, footerTop,
-				this.contentLeft + 100, footerTop + 20);
+		int footerTop = g.footerTop();
+		boolean back = inside(mouseX, mouseY, contentLeft, footerTop,
+				contentLeft + 100, footerTop + 20);
 
-		graphics.fill(this.contentLeft, footerTop, this.contentLeft + 100, footerTop + 20,
+		graphics.fill(contentLeft, footerTop, contentLeft + 100, footerTop + 20,
 				back ? COLOR_BUTTON_HOVER : COLOR_BUTTON);
 
-		graphics.text(this.font, Component.literal("Zurück"), this.contentLeft + 10, footerTop + 6,
+		graphics.text(this.font, Component.literal("Zurück"), contentLeft + 10, footerTop + 6,
 				COLOR_BUTTON_TEXT);
 
-		if (this.maxScroll() > 0) {
-			int barHeight = this.contentBottom - this.contentTop;
-			int thumb = Math.max(20, barHeight * barHeight / (barHeight + this.maxScroll()));
-			int thumbTop = this.contentTop + (barHeight - thumb) * this.scroll / this.maxScroll();
+		int max = this.maxScroll();
 
-			graphics.fill(this.contentLeft + this.contentWidth + 4, this.contentTop,
-					this.contentLeft + this.contentWidth + 8, this.contentBottom, 0x60000000);
-			graphics.fill(this.contentLeft + this.contentWidth + 4, thumbTop,
-					this.contentLeft + this.contentWidth + 8, thumbTop + thumb, 0xFF8A9099);
+		if (max > 0) {
+			int barHeight = contentBottom - contentTop;
+			int thumb = AdminLayout.thumbHeight(barHeight, max);
+			int thumbTop = contentTop + AdminLayout.thumbTop(barHeight, thumb, this.scroll, max);
+
+			graphics.fill(contentLeft + contentWidth + 4, contentTop,
+					contentLeft + contentWidth + 8, contentBottom, 0x60000000);
+			graphics.fill(contentLeft + contentWidth + 4, thumbTop,
+					contentLeft + contentWidth + 8, thumbTop + thumb, 0xFF8A9099);
 		}
 	}
 
-	/** Draws the lines of the page, cut off at the edges of the field. */
-	private void drawRows(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-		int y = this.contentTop - this.scroll;
+	/**
+	 * Draws the lines of the page, cut off at the edges of the field.
+	 *
+	 * @param graphics the drawing
+	 * @param mouseX the place of the mouse in the width
+	 * @param mouseY the place of the mouse in the height
+	 * @param g the places of the menu
+	 */
+	private void drawRows(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
+			AdminLayout.Geometry g) {
+		int[] tops = this.rowTops(g);
 
-		for (Row row : this.rows) {
-			int indent = this.contentLeft + row.indent() * 8;
+		for (int index = 0; index < this.rows.size(); index++) {
+			Row row = this.rows.get(index);
+			int y = g.contentTop() - this.scroll + tops[index];
+			int indent = g.contentLeft() + row.indent() * 8;
 
 			if (row.isButton()) {
-				boolean hovered = inside(mouseX, mouseY, indent, y,
-						this.contentLeft + this.contentWidth, y + BUTTON_HEIGHT);
+				boolean sichtbar = AdminLayout.isVisible(y, BUTTON_HEIGHT,
+						g.contentTop(), g.contentBottom());
 
-				graphics.fill(indent, y, this.contentLeft + this.contentWidth, y + BUTTON_HEIGHT,
-						hovered ? COLOR_BUTTON_HOVER : COLOR_BUTTON);
+				boolean hovered = sichtbar && inside(mouseX, mouseY, indent, y,
+						g.contentLeft() + g.contentWidth(), y + BUTTON_HEIGHT);
 
-				graphics.text(this.font, Component.literal(trim(row.text(), this.contentWidth - 8)),
-						indent + 6, y + 5, row.color());
+				if (sichtbar) {
+					graphics.fill(indent, y, g.contentLeft() + g.contentWidth(), y + BUTTON_HEIGHT,
+							hovered ? COLOR_BUTTON_HOVER : COLOR_BUTTON);
 
-				y += BUTTON_HEIGHT;
+					graphics.text(this.font, Component.literal(trim(row.text(), g.contentWidth() - 8)),
+							indent + 6, y + 5, row.color());
+				}
 
 				continue;
 			}
 
-			for (String line : wrap(row.text(), this.contentWidth - row.indent() * 8)) {
-				if (y + LINE_HEIGHT >= this.contentTop && y <= this.contentBottom) {
-					graphics.text(this.font, Component.literal(line), indent, y, row.color());
+			int line = 0;
+
+			for (String text : wrap(row.text(), g.contentWidth() - row.indent() * 8)) {
+				int zeile = y + line * LINE_HEIGHT;
+
+				// Die Zeile muss vollstaendig im Feld liegen. Eine Zeile, die am
+				// unteren Rand beginnt, wuerde ueber den Rand und ueber die
+				// Schaltflaeche darunter laufen.
+				if (AdminLayout.isVisible(zeile, LINE_HEIGHT, g.contentTop(), g.contentBottom())) {
+					graphics.text(this.font, Component.literal(text), indent, zeile, row.color());
 				}
 
-				y += LINE_HEIGHT;
+				line++;
 			}
 		}
 	}
@@ -796,6 +821,147 @@ public class ScAdminScreen extends Screen {
 		}
 
 		return lines;
+	}
+
+	// ------------------------------------------------------------------ the actions
+
+	/**
+	 * The height of a line of the menu.
+	 *
+	 * <p>The same height is used in the drawing, in the test of the mouse and in the
+	 * greatest scroll - otherwise a button would be drawn in one place and clicked in
+	 * another.</p>
+	 *
+	 * @param row the line
+	 * @param g the places of the menu
+	 * @return the height of the line
+	 */
+	private int heightOf(Row row, AdminLayout.Geometry g) {
+		return row.isButton() ? AdminLayout.rowHeight(true, 0)
+				: AdminLayout.rowHeight(false, wrap(row.text(),
+						g.contentWidth() - row.indent() * 8).size());
+	}
+
+	/**
+	 * The upper edge of every line of the menu, counted from the upper edge of the
+	 * field.
+	 *
+	 * <p>The drawing and the test of the mouse use these places. That way a button
+	 * can only be drawn in one place - and that is the place where it is clicked.</p>
+	 *
+	 * @param g the places of the menu
+	 * @return the upper edges of the lines
+	 */
+	private int[] rowTops(AdminLayout.Geometry g) {
+		int[] tops = new int[this.rows.size()];
+
+		int y = 0;
+
+		for (int index = 0; index < this.rows.size(); index++) {
+			tops[index] = y;
+
+			y += this.heightOf(this.rows.get(index), g);
+		}
+
+		return tops;
+	}
+
+	// ------------------------------------------------------------------ the mouse
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		int mouseX = (int) event.x();
+		int mouseY = (int) event.y();
+
+		AdminLayout.Geometry g = geometry();
+
+		int left = g.left();
+		int tabTop = g.tabTop();
+		int tabWidth = g.tabWidth();
+
+		for (int index = 0; index < TABS.length; index++) {
+			int x = left + index * (tabWidth + 2);
+
+			if (inside(mouseX, mouseY, x, tabTop, x + tabWidth, tabTop + TAB_HEIGHT)) {
+				this.tab = index;
+				this.selectedPlayer = null;
+				this.scroll = 0;
+				this.rebuild();
+				return true;
+			}
+		}
+
+		int footerTop = g.footerTop();
+		int contentLeft = g.contentLeft();
+		int contentWidth = g.contentWidth();
+
+		if (inside(mouseX, mouseY, contentLeft, footerTop, contentLeft + 100, footerTop + 20)) {
+			this.onClose();
+			return true;
+		}
+
+		int[] tops = this.rowTops(g);
+
+		for (int index = 0; index < this.rows.size(); index++) {
+			Row row = this.rows.get(index);
+			int y = g.contentTop() - this.scroll + tops[index];
+
+			if (row.isButton() && inside(mouseX, mouseY, contentLeft + row.indent() * 8, y,
+					contentLeft + contentWidth, y + BUTTON_HEIGHT)) {
+				row.action().run();
+				return true;
+			}
+		}
+
+		return super.mouseClicked(event, doubleClick);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+		if (scrollY == 0) {
+			return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+		}
+
+		int before = this.scroll;
+
+		this.scroll -= (int) (scrollY * LINE_HEIGHT * 2);
+		this.scroll = AdminLayout.alignedToLine(this.scroll, LINE_HEIGHT);
+		this.scroll = Math.max(0, Math.min(this.maxScroll(), this.scroll));
+
+		return before != this.scroll;
+	}
+
+	/** The greatest value the scroll may have. */
+	private int maxScroll() {
+		AdminLayout.Geometry g = this.geometry();
+
+		int height = 0;
+
+		for (Row row : this.rows) {
+			height += this.heightOf(row, g);
+		}
+
+		return AdminLayout.maxScroll(height, g.contentBottom() - g.contentTop());
+	}
+
+	/** The places of the menu in this window. */
+	private AdminLayout.Geometry geometry() {
+		return AdminLayout.geometry(this.width, this.height, TABS.length, MARGIN, TAB_HEIGHT, 22);
+	}
+
+	/** Whether a point lies in a rectangle. */
+	private static boolean inside(int mouseX, int mouseY, int x0, int y0, int x1, int y1) {
+		return mouseX >= x0 && mouseX < x1 && mouseY >= y0 && mouseY < y1;
+	}
+
+	/** Cuts a text so that it fits into a width. */
+	private String trim(String text, int width) {
+		return AdminLayout.trim(text, width, this.font::width);
+	}
+
+	/** Breaks a text into lines that fit into a width. */
+	private List<String> wrap(String text, int width) {
+		return AdminLayout.wrap(text, width, this.font::width);
 	}
 
 	// ------------------------------------------------------------------ the actions

@@ -31,7 +31,7 @@ drei Prompts — dieses Dokument ersetzt sie nicht, es führt sie zusammen.
 
 * Release **v1.1.8** ist veröffentlicht:
   `secure-client-additions-1.1.8.jar`, SHA-256
-  `01dd67e4c4779bed82f81f765a32e9589d9495a8b97f3bfd221417e9949e1aad`, 228384 Byte.
+  `01dd67e4c4779bed82f81f765a32e9589d9495a8b97f3bfd221417e9949e1aad`, 231676 Byte.
 * Zusammengeführt: **PR #17** (Besitz einer Datei, Sperren, Administratoren, Report),
   **PR #19** (Allowlist auf v1.1.6), **PR #21** (26.3-Audit, Server-Meldung), **PR #20** (Verweise in den Agenten-Prompts).
 * Der Workflow **Runtime** prüft den echten Fabric-26.3-Server mit dem gebauten JAR; er

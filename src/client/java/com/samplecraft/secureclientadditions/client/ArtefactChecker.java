@@ -187,7 +187,8 @@ public final class ArtefactChecker {
 			ScConfig.AllowedEntry entry = findEntry(config.allowedMods(), artefact);
 
 			ArtefactRules.Verdict verdict = ArtefactRules.check(blockedKeywords, entry,
-					artefact.id(), artefact.name(), artefact.version(), artefact.sha256());
+					artefact.id(), artefact.name(), artefact.version(), artefact.sha256(),
+					artefact.fileName());
 
 			verdict = applyAdminRules(verdict, artefact.id());
 
@@ -197,9 +198,10 @@ public final class ArtefactChecker {
 				continue;
 			}
 
-			ArtefactOwner owner = ArtefactRules.ownerOf(entry, ownership.ownerOf(artefact.file()), false);
+			ArtefactOwner owner = ArtefactRules.ownerOf(entry, ownership.ownerOf(artefact.file()),
+					false, artefact.fileName());
 			ArtefactAction action = ArtefactRules.actionFor(entry, verdict, owner,
-					ownership.isManagedByTheLauncher(artefact.file()));
+					ownership.isManagedByTheLauncher(artefact.file()), artefact.fileName());
 
 			if (action == ArtefactAction.NONE) {
 				// The file belongs to the launcher of the player: the launcher is in
@@ -332,16 +334,19 @@ public final class ArtefactChecker {
 			// Die Entscheidung steht in ArtefactRules - sie kann ohne das Spiel geprueft
 			// werden. Hier wird nur festgehalten, was sie ergeben hat.
 			ArtefactRules.Verdict verdict = ArtefactRules.check(blockedKeywords, entry,
-					artefact.id(), artefact.name(), artefact.version(), artefact.sha256());
+					artefact.id(), artefact.name(), artefact.version(), artefact.sha256(),
+					artefact.fileName());
 
 			verdict = applyAdminRules(verdict, artefact.id());
 
-			ArtefactOwner owner = ArtefactRules.ownerOf(entry, ownership.ownerOf(artefact.file()), false);
+			ArtefactOwner owner = ArtefactRules.ownerOf(entry, ownership.ownerOf(artefact.file()),
+					false, artefact.fileName());
 			// Resource packs, shaders and injections do not lie in the mod cache of the
 			// launcher - they are always in the game directory or outside of it. The
 			// rule that protects the files of the launcher therefore does not apply
 			// to them.
-			ArtefactAction action = ArtefactRules.actionFor(entry, verdict, owner, false);
+			ArtefactAction action = ArtefactRules.actionFor(entry, verdict, owner, false,
+					artefact.fileName());
 
 			if (action == ArtefactAction.NONE) {
 				allowed.add(artefact.name());
