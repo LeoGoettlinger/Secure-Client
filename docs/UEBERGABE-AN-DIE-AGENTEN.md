@@ -812,6 +812,27 @@ Allowlist (die steht im Repo) oder ein vollständiger Allowlist-Abdruck.
 | SC-ModPack | Der Patch (`docs/sc-modpack.patch`, sieben Dateien, 1292 Zeilen) lässt sich sauber auf einen frischen Klon anwenden; `check_prompt.py --strict`, `test_check_launcher.py` und `test_generate_allowlist.py` melden dort je `Fehler: 0` |
 | Schreiben in das SC-ModPack | **blockiert.** `PATCH` und `POST` auf Issue #15 und `git push` auf einen Zweig dort antworten mit HTTP 403 (`Resource not accessible by integration` bzw. `Permission denied`). Die App hat dort nur Leserechte. Der fertige Issue-Text liegt in `docs/AUFTRAG-AN-DEN-SC-MODPACK-AGENTEN-ISSUE.md`, der Patch in `docs/sc-modpack.patch` |
 
+### 8a-2. Das SC-ModPack ist nachgezogen (vom 24. Dezember 2026)
+
+Der Agent des SC-ModPack hat den Patch **selbst angewendet und gemergt** -
+**PR #17** (`8bd5a5e`, Merge `4cce249`). Das Repo steht damit auf dem Stand
+von v1.1.9:
+
+| Pruefung | Ergebnis |
+|---|---|
+| Die sieben Skript- und Prompt-Dateien im SC-ModPack gegen dieses Repo | **byteweise gleich** |
+| `secure-client/allowlist.json` gegen `src/test/resources/sc-modpack/allowlist.json` | **byteweise gleich** |
+| Der Eintrag von `secureclientadditions` | Version **1.1.9**, SHA-256 `53c918adeda3d2e77be8ccad8d86bc78f889fabbeecbe44f440aa69269dbe731`, URL und `target` auf v1.1.9 |
+| `check_prompt.py secure-client --strict` im SC-ModPack | `Fehler: 0` |
+| `test_check_launcher.py` im SC-ModPack | `Fehler: 0` |
+| `test_generate_allowlist.py` im SC-ModPack | `Fehler: 0` |
+| Offene PRs im SC-ModPack | keine |
+
+**Was noch offen ist:** Issue #15 dort steht im Text noch auf v1.1.8, obwohl die
+Arbeit erledigt ist. Das Issue zu schliessen oder umzuschreiben ist nicht
+moeglich - die App hat dort nur Leserechte. Es ist damit **nur der Text**
+veraltet, nicht der Stand des Repos.
+
 ### 8b. Der Stand vom früheren Branch (`a617f04`, PR #21)
 
 | Prüfung | Ergebnis |
