@@ -154,6 +154,9 @@ public class ScAdminScreen extends Screen {
 	/** The text of the draft of the allow list. */
 	private List<String> draft = List.of();
 
+	/** The warnings that belong to the draft of the allow list. */
+	private List<String> draftWarnings = List.of();
+
 	/** The first line of the draft that is shown. */
 	private int draftOffset;
 
@@ -370,8 +373,18 @@ public class ScAdminScreen extends Screen {
 			rows.add(new Row("Allowlist erzeugen", COLOR_BUTTON_TEXT, 0, () -> createDraft()));
 		}
 
+		// Die Probleme der Allowlist stehen schon vor dem Entwurf da - der
+		// Administrator soll sie sehen, bevor er den Entwurf erzeugt.
+		for (String problem : AllowlistArtefacts.sourceProblems(this.data.allowlistText())) {
+			rows.add(new Row(problem, COLOR_BAD, 1, null));
+		}
+
 		if (!this.draft.isEmpty()) {
 			rows.add(new Row("Entwurf: " + ScAdminData.allowlistDraftFile(), COLOR_FILE, 0, null));
+
+			for (String warning : this.draftWarnings) {
+				rows.add(new Row(warning, COLOR_BAD, 1, null));
+			}
 
 			for (String hint : this.data.allowlistDraftHints()) {
 				rows.add(new Row(hint, COLOR_TEXT, 1, null));
@@ -937,12 +950,21 @@ public class ScAdminScreen extends Screen {
 			return;
 		}
 
-		String text = AllowlistArtefacts.toDraft(
-				this.data.allowlistText(),
-				this.data.allowlistDraft(),
-				AllowlistArtefacts.toJson(this.data.allowlistDraftResourcePacks()),
-				AllowlistArtefacts.toJson(this.data.allowlistDraftShaders()),
-				AllowlistArtefacts.toJson(this.data.allowlistDraftAgents()));
+		String mods = this.data.allowlistDraft();
+		String packs = AllowlistArtefacts.toJson(this.data.allowlistDraftResourcePacks());
+		String shaders = AllowlistArtefacts.toJson(this.data.allowlistDraftShaders());
+		String agents = AllowlistArtefacts.toJson(this.data.allowlistDraftAgents());
+
+		String text = AllowlistArtefacts.toDraft(this.data.allowlistText(),
+				mods, packs, shaders, agents);
+
+		this.draftWarnings = AllowlistArtefacts.warnings(this.data.allowlistText(),
+				mods, packs, shaders, agents);
+
+		for (String warning : this.draftWarnings) {
+			SecureClientAdditions.LOGGER.warn("The draft of the allow list: {}", warning);
+		}
+
 		Path file = ScAdminData.allowlistDraftFile();
 
 		try {

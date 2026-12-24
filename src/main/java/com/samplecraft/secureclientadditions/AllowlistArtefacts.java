@@ -47,6 +47,18 @@ public final class AllowlistArtefacts {
 	private static final String OWNER_LAUNCHER = "launcher";
 
 	/**
+	 * The four lists of the allow list, with the name that the administrator knows.
+	 *
+	 * <p>Every list has two names: the key in the file and the name in the text of the
+	 * warning. The administrator reads the second one, the file uses the first one.</p>
+	 */
+	private static final List<String[]> LISTS = List.of(
+			new String[] { "mods", "Mods" },
+			new String[] { "resourcePacks", "Resource Packs" },
+			new String[] { "shaders", "Shader" },
+			new String[] { "agents", "Injectionen" });
+
+	/**
 	 * One entry for a file that is not a mod.
 	 *
 	 * <p>The entry carries every field of an entry of the allow list, so that a known
@@ -278,15 +290,146 @@ public final class AllowlistArtefacts {
 	 */
 	public static String toDraft(String allowlistText, String mods, String resourcePacks,
 			String shaders, String agents) {
+		return build(allowlistText, mods, resourcePacks, shaders, agents).text();
+	}
+
+	/**
+	 * The problems of the allow list of the mod pack.
+	 *
+	 * <p>Only the allow list itself is looked at - that is cheap, and the administrator
+	 * can see the problems before he builds the draft.</p>
+	 *
+	 * @param allowlistText the allow list of the mod pack, as it was read
+	 * @return the warnings, empty when the allow list is in order
+	 */
+	public static List<String> sourceProblems(String allowlistText) {
+		JsonObject root = readObject(allowlistText);
+		List<String> problems = new ArrayList<>();
+
+		if (root == null) {
+			problems.add("Die Allowlist des ModPacks konnte nicht gelesen werden - der Entwurf "
+					+ "wuerde nur die vier Listen enthalten und alles andere verlieren. Bitte die "
+					+ "Datei im Repository pruefen.");
+
+			return problems;
+		}
+
+		problems.addAll(listProblems(root));
+
+		return problems;
+	}
+
+	/**
+	 * The problems of the draft.
+	 *
+	 * <p>They are the problems of the allow list of the mod pack and the problems of
+	 * the four lists that the client built. The administrator has to see them: a draft
+	 * that silently leaves out a part of the mod pack would take the mod pack apart
+	 * when it is pasted into the repository.</p>
+	 *
+	 * @param allowlistText the allow list of the mod pack, as it was read
+	 * @param mods the entries of the mods
+	 * @param resourcePacks the entries of the resource packs
+	 * @param shaders the entries of the shaders
+	 * @param agents the entries of the injections
+	 * @return the warnings, empty when everything is in order
+	 */
+	public static List<String> warnings(String allowlistText, String mods, String resourcePacks,
+			String shaders, String agents) {
+		return build(allowlistText, mods, resourcePacks, shaders, agents).warnings();
+	}
+
+	/**
+	 * Builds the draft and says what is wrong with it.
+	 *
+	 * <p>A list of the allow list that is not a list stays as it is. The draft would
+	 * otherwise replace it with an empty list, and the administrator would not see
+	 * that something was left out - the list in the repository is broken and has to be
+	 * repaired there.</p>
+	 *
+	 * @param allowlistText the allow list of the mod pack, as it was read
+	 * @param mods the entries of the mods
+	 * @param resourcePacks the entries of the resource packs
+	 * @param shaders the entries of the shaders
+	 * @param agents the entries of the injections
+	 * @return the draft and its warnings
+	 */
+	private static Built build(String allowlistText, String mods, String resourcePacks,
+			String shaders, String agents) {
 		JsonObject root = object(allowlistText);
+		List<String> warnings = new ArrayList<>(sourceProblems(allowlistText));
 
-		root.add("mods", parse(mods));
-		root.add("resourcePacks", parse(resourcePacks));
-		root.add("shaders", parse(shaders));
-		root.add("agents", parse(agents));
+		replace(root, "mods", mods, warnings, "Mods");
+		replace(root, "resourcePacks", resourcePacks, warnings, "Resource Packs");
+		replace(root, "shaders", shaders, warnings, "Shader");
+		replace(root, "agents", agents, warnings, "Injectionen");
 
-		return new com.google.gson.GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create()
-				.toJson(root);
+		String text = new com.google.gson.GsonBuilder().setPrettyPrinting().disableHtmlEscaping()
+				.create().toJson(root);
+
+		return new Built(text, warnings);
+	}
+
+	/**
+	 * Puts a list into the draft.
+	 *
+	 * @param root the draft
+	 * @param key the name of the list in the file
+	 * @param list the entries of the list
+	 * @param warnings the warnings of the draft
+	 * @param name the name of the list for the administrator
+	 */
+	private static void replace(JsonObject root, String key, String list, List<String> warnings,
+			String name) {
+		JsonElement existing = root.get(key);
+
+		if (existing != null && !existing.isJsonArray()) {
+			// Die Liste in der Datei ist kaputt. Sie bleibt stehen - die Warnung
+			// steht schon in den Problemen der Allowlist.
+			return;
+		}
+
+		JsonArray parsed = readArray(list);
+
+		if (parsed == null) {
+			warnings.add("Die Liste der " + name + " konnte nicht erzeugt werden - sie ist im "
+					+ "Entwurf leer. Bitte den Entwurf pruefen, bevor er eingefuegt wird.");
+
+			parsed = new JsonArray();
+		}
+
+		root.add(key, parsed);
+	}
+
+	/**
+	 * The problems of the four lists of an allow list.
+	 *
+	 * @param root the allow list
+	 * @return the warnings, empty when the four lists are lists
+	 */
+	private static List<String> listProblems(JsonObject root) {
+		List<String> problems = new ArrayList<>();
+
+		for (String[] list : LISTS) {
+			JsonElement value = root.get(list[0]);
+
+			if (value != null && !value.isJsonArray()) {
+				problems.add("Die Liste '" + list[1] + "' der Allowlist des ModPacks ist kaputt - "
+						+ "der Entwurf laesst sie unveraendert stehen, damit nichts verloren geht. "
+						+ "Bitte die Liste im Repository reparieren.");
+			}
+		}
+
+		return problems;
+	}
+
+	/**
+	 * The draft of the allow list and the warnings that belong to it.
+	 *
+	 * @param text the text of the draft
+	 * @param warnings the warnings of the draft
+	 */
+	private record Built(String text, List<String> warnings) {
 	}
 
 	/**
@@ -296,8 +439,20 @@ public final class AllowlistArtefacts {
 	 * @return the object - an empty one when the text could not be read
 	 */
 	private static JsonObject object(String text) {
+		JsonObject object = readObject(text);
+
+		return object == null ? new JsonObject() : object;
+	}
+
+	/**
+	 * Reads the allow list of the mod pack as a JSON object.
+	 *
+	 * @param text the text of the file, may be {@code null}
+	 * @return the object, or {@code null} when the text is not a JSON object
+	 */
+	private static JsonObject readObject(String text) {
 		if (text == null || text.isBlank()) {
-			return new JsonObject();
+			return null;
 		}
 
 		try {
@@ -312,30 +467,45 @@ public final class AllowlistArtefacts {
 			// der Meldung, die der Bildschirm zeigt.
 		}
 
-		return new JsonObject();
+		return null;
 	}
 
 	/** Reads a list of entries from its text. */
 	private static JsonArray parse(String text) {
-		JsonArray array = new JsonArray();
+		JsonArray array = readArray(text);
 
+		return array == null ? new JsonArray() : array;
+	}
+
+	/**
+	 * Reads a list of entries from its text.
+	 *
+	 * @param text the text of the list, may be {@code null}
+	 * @return the list - an empty one for an empty text, {@code null} when the text is
+	 *         not a list
+	 */
+	private static JsonArray readArray(String text) {
 		if (text == null || text.isBlank()) {
-			return array;
+			return new JsonArray();
 		}
 
 		try {
 			JsonElement root = com.google.gson.JsonParser.parseString(text);
 
 			if (root.isJsonArray()) {
+				JsonArray array = new JsonArray();
+
 				for (JsonElement item : root.getAsJsonArray()) {
 					array.add(item);
 				}
+
+				return array;
 			}
 		} catch (Exception e) {
 			// Ein kaputter Entwurf ist kein Grund fuer einen Absturz.
 		}
 
-		return array;
+		return null;
 	}
 
 	/** Puts a value into a JSON object, if it is not empty. */

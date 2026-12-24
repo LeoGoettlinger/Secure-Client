@@ -277,6 +277,12 @@ Clients (Minus-Taste) hat dafuer die Seite **"Modpack"**:
   ModPacks loeschen - das waere ein stiller Verlust fuer alle Spieler. Unter dem Entwurf
   stehen die **Hinweise** zu den neuen Eintraegen (was der Administrator noch tun muss)
   und die Mods, die **nicht eingetragen** wurden und warum.
+* **Ist eine der vier Listen in der `allowlist.json` des ModPacks kaputt** (sie ist
+  keine Liste, sondern z. B. ein Text), bleibt sie im Entwurf **unveraendert** stehen
+  und der Bildschirm sagt das in roter Schrift. Der Entwurf ersetzt sie nicht durch eine
+  leere Liste: das waere ein stiller Verlust, den niemand sieht. Die Liste muss im
+  Repository repariert werden. Ist die ganze `allowlist.json` nicht lesbar, gibt es
+  keinen Entwurf - der Knopf bleibt verschwunden, und der Bildschirm sagt, warum.
 * **Von Hand bleibt nur, was der Entwurf nicht wissen kann:** die Datei eines neuen
   Eintrags gehoert in das Repository (`secure-client/files/mods`, `files/resourcepacks`
   oder `files/shaderpacks`), oder die Adresse (`url`) muss eingetragen werden. Ohne

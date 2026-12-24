@@ -125,6 +125,32 @@ public class DraftRoundTripTest {
 	}
 
 	@Test
+	public void eineKaputteListeNimmtDemEntwurfNichtsAnderes() {
+		// Die Liste der Mods in der Datei ist kaputt. Der Entwurf darf sie nicht
+		// durch eine leere Liste ersetzen: der Administrator wuerde es nicht
+		// sehen, und die Blockliste des ModPacks waere auch weg.
+		String allowlist = """
+				{
+				  "mods": "kaputt",
+				  "resourcePacks": [], "shaders": [], "agents": [],
+				  "blockedKeywords": ["wurst"],
+				  "restoreMissingFiles": true
+				}
+				""";
+
+		String draft = AllowlistArtefacts.toDraft(allowlist, "[]", "[]", "[]", "[]");
+
+		ScConfig.Data config = configOf(draft);
+
+		assertTrue(config.blockedKeywords().contains("wurst"),
+				"die Blockliste des ModPacks bleibt erhalten");
+		assertTrue(config.restoreMissingFiles(),
+				"die Einstellung des ModPacks bleibt erhalten");
+		assertTrue(draft.contains("\"mods\": \"kaputt\""),
+				"die kaputte Liste steht unveraendert im Entwurf: " + draft);
+	}
+
+	@Test
 	public void einEintragOhneBesitzerBleibtDemModPackGehoeren() {
 		// Ein Eintrag ohne Besitzer gehoert dem ModPack - so liest der Client
 		// ihn. Der Entwurf darf daraus keinen Launcher-Eintrag machen: der Client

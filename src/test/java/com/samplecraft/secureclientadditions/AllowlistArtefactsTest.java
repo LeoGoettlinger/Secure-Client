@@ -92,6 +92,72 @@ public class AllowlistArtefactsTest {
 		assertTrue(text.contains("\"agents\""), "der Entwurf muss trotzdem entstehen");
 	}
 
+	/**
+	 * A list of the allow list that is not a list stays as it is.
+	 *
+	 * <p>The list in the repository is broken. The draft must not replace it with an
+	 * empty list - the administrator would not see that something was left out, and
+	 * the paste would take the mod pack apart.</p>
+	 */
+	@Test
+	public void eineKaputteListeBleibtImEntwurfStehen() {
+		String allowlist = "{\"mods\": \"kaputt\", \"shaders\": [], \"resourcePacks\": [], "
+				+ "\"agents\": [], \"blockedKeywords\": [\"wurst\"]}";
+
+		String text = AllowlistArtefacts.toDraft(allowlist, "[{\"id\": \"sodium\"}]",
+				"[]", "[]", "[]");
+
+		assertTrue(text.contains("\"mods\": \"kaputt\""),
+				"die kaputte Liste bleibt stehen: " + text);
+		assertTrue(text.contains("\"blockedKeywords\""),
+				"der Rest der Allowlist bleibt stehen: " + text);
+		assertTrue(text.contains("\"wurst\""), "die Blockliste bleibt stehen: " + text);
+
+		List<String> problems = AllowlistArtefacts.sourceProblems(allowlist);
+
+		assertEquals(1, problems.size(), "es gibt genau ein Problem: " + problems);
+		assertTrue(problems.get(0).contains("Mods"), "das Problem nennt die Liste: " + problems);
+	}
+
+	/**
+	 * An allow list that can be read has no problems.
+	 */
+	@Test
+	public void eineGanzeAllowlistHatKeineProbleme() {
+		String allowlist = "{\"mods\": [], \"shaders\": [], \"resourcePacks\": [], "
+				+ "\"agents\": []}";
+
+		assertTrue(AllowlistArtefacts.sourceProblems(allowlist).isEmpty(),
+				"eine ganze Allowlist hat keine Probleme");
+		assertTrue(AllowlistArtefacts.warnings(allowlist, "[]", "[]", "[]", "[]").isEmpty(),
+				"der Entwurf einer ganzen Allowlist hat keine Probleme");
+	}
+
+	/**
+	 * An allow list that cannot be read is reported.
+	 */
+	@Test
+	public void eineKaputteAllowlistWirdGemeldet() {
+		List<String> problems = AllowlistArtefacts.sourceProblems("kein json");
+
+		assertEquals(1, problems.size(), "es gibt genau ein Problem: " + problems);
+		assertTrue(problems.get(0).contains("Allowlist"),
+				"das Problem nennt die Allowlist: " + problems);
+	}
+
+	/**
+	 * A list that cannot be built is reported and stays empty.
+	 */
+	@Test
+	public void eineKaputteListeImEntwurfWirdGemeldet() {
+		List<String> warnings = AllowlistArtefacts.warnings(
+				"{\"mods\": [], \"shaders\": [], \"resourcePacks\": [], \"agents\": []}",
+				"kein json", "[]", "[]", "[]");
+
+		assertEquals(1, warnings.size(), "es gibt genau eine Warnung: " + warnings);
+		assertTrue(warnings.get(0).contains("Mods"), "die Warnung nennt die Liste: " + warnings);
+	}
+
 	@Test
 	public void einVorhandenerEintragBehaeltSeineDateiImRepo() {
 		// Das ist der wichtigste Fall: der Eintrag eines Resource Packs des
