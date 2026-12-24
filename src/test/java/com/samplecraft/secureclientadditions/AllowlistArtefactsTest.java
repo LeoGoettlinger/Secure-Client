@@ -93,6 +93,82 @@ public class AllowlistArtefactsTest {
 	}
 
 	@Test
+	public void einVorhandenerEintragBehaeltSeineDateiImRepo() {
+		// Das ist der wichtigste Fall: der Eintrag eines Resource Packs des
+		// ModPacks nennt die Datei im Repository. Faellt sie im Entwurf weg,
+		// kann der Client die Datei nicht mehr holen - und der ModPack ist fuer
+		// alle kaputt.
+		ScConfig.AllowedEntry mitDatei = new ScConfig.AllowedEntry("gut.zip", "", "", "abc", "",
+				"files/resourcepacks/gut.zip", "gut.zip", "", "modpack", false);
+
+		List<AllowlistArtefacts.Entry> entries = AllowlistArtefacts.resourcePacks(
+				List.of(datei("gut.zip", "abc")), List.of(mitDatei));
+
+		assertEquals(1, entries.size());
+		assertEquals("files/resourcepacks/gut.zip", entries.get(0).file(),
+				"der Eintrag muss die Datei im Repository behalten");
+
+		String json = AllowlistArtefacts.toJson(entries);
+
+		assertTrue(json.contains("files/resourcepacks/gut.zip"),
+				"die Datei muss im Entwurf stehen: " + json);
+	}
+
+	@Test
+	public void einVorhandenerEintragBehaeltSeineAdresse() {
+		ScConfig.AllowedEntry mitUrl = new ScConfig.AllowedEntry("gut.zip", "", "", "abc", "",
+				"", "gut.zip", "https://example.org/gut.zip", "modpack", false);
+
+		List<AllowlistArtefacts.Entry> entries = AllowlistArtefacts.resourcePacks(
+				List.of(datei("gut.zip", "abc")), List.of(mitUrl));
+
+		String json = AllowlistArtefacts.toJson(entries);
+
+		assertTrue(json.contains("https://example.org/gut.zip"),
+				"die Adresse muss im Entwurf stehen: " + json);
+	}
+
+	@Test
+	public void einVorhandenerEintragBehaeltSeineIdUndVersion() {
+		ScConfig.AllowedEntry voll = new ScConfig.AllowedEntry("Sodium", "sodium", "sodium",
+				"abc", "0.6.0", "", "sodium.jar", "", "launcher", true);
+
+		List<AllowlistArtefacts.Entry> entries = AllowlistArtefacts.shaders(
+				List.of(), List.of(voll));
+
+		String json = AllowlistArtefacts.toJson(entries);
+
+		assertTrue(json.contains("\"id\""), "die Id muss im Entwurf stehen: " + json);
+		assertTrue(json.contains("0.6.0"), "die Version muss im Entwurf stehen: " + json);
+		assertTrue(json.contains("versionFromJar"), "die Marke muss im Entwurf stehen: " + json);
+	}
+
+	@Test
+	public void einEintragDesSpielersNenntKeineDateiImRepo() {
+		// Der Client laedt eine Datei des Spielers nicht - ein Eintrag, der eine
+		// Datei im Repository nennt, waere ein Fehler.
+		List<AllowlistArtefacts.Entry> entries = AllowlistArtefacts.resourcePacks(
+				List.of(datei("evil.zip", "abc")), List.of());
+
+		String json = AllowlistArtefacts.toJson(entries);
+
+		assertTrue(!json.contains("\"file\""), "der Eintrag des Spielers nennt keine Datei: " + json);
+	}
+
+	@Test
+	public void einEintragMitDerVersionOhneDateiWirdGefunden() {
+		// Die Allowlist nennt "sodium-0.6.0.jar", die Datei heisst
+		// "sodium-0.6.0.jar" - aber der Name ohne Endung passt auch.
+		ScConfig.AllowedEntry eintrag = new ScConfig.AllowedEntry("sodium", "sodium", "", "abc",
+				"", "", "sodium-0.6.0.jar", "", "modpack", false);
+
+		List<AllowlistArtefacts.Entry> entries = AllowlistArtefacts.resourcePacks(
+				List.of(datei("sodium-0.6.0.jar", "abc")), List.of(eintrag));
+
+		assertEquals(1, entries.size(), "die Datei darf nicht doppelt in die Allowlist kommen");
+	}
+
+	@Test
 	public void eineDateiDieNichtGenanntWirdWirdGemeldet() {
 		List<AllowlistArtefacts.Skipped> skipped = AllowlistArtefacts.skipped(
 				List.of(datei("evil.zip", "abc")), List.of());

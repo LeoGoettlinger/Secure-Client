@@ -52,31 +52,36 @@ public final class AdminArtefacts {
 			return CompletableFuture.completedFuture(cached);
 		}
 
-		return RUNNING.updateAndGet(running -> {
+		// Nur eine Arbeit zur Zeit: zwei threads, die gleichzeitig anfragen,
+		// bekommen dieselbe Aufgabe und lesen die Dateien nicht zweimal.
+		while (true) {
+			CompletableFuture<ScAdminData> running = RUNNING.get();
+
 			if (running != null) {
 				return running;
 			}
 
-			AtomicReference<CompletableFuture<ScAdminData>> self =
-					new AtomicReference<CompletableFuture<ScAdminData>>();
-
 			CompletableFuture<ScAdminData> fresh = CompletableFuture
-					.supplyAsync(AdminArtefacts::read, WORKER)
-					.whenComplete((data, error) -> {
-						if (error == null && data != null) {
-							CACHE.set(data);
-						} else if (error != null) {
-							SecureClientAdditions.LOGGER.warn(
-									"The installed artefacts could not be read: {}", error.toString());
-						}
+					.supplyAsync(AdminArtefacts::read, WORKER);
 
-						RUNNING.compareAndSet(self.get(), null);
-					});
+			if (!RUNNING.compareAndSet(null, fresh)) {
+				// Ein anderer thread war schneller - seine Aufgabe gilt.
+				continue;
+			}
 
-			self.set(fresh);
+			fresh.whenComplete((data, error) -> {
+				if (error == null && data != null) {
+					CACHE.set(data);
+				} else if (error != null) {
+					SecureClientAdditions.LOGGER.warn(
+							"The installed artefacts could not be read: {}", error.toString());
+				}
+
+				RUNNING.compareAndSet(fresh, null);
+			});
 
 			return fresh;
-		});
+		}
 	}
 
 	/** Reads the artefacts. This runs in the background. */

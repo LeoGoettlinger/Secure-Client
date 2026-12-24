@@ -110,6 +110,48 @@ public final class ServerArtefactAudit {
 	}
 
 	/**
+	 * Checks the resource packs, the shaders and the injections of a report.
+	 *
+	 * <p>The rules are the same as the ones of the client: the administrator decides
+	 * with his mod pack which of the three kinds are checked at all. The server must
+	 * not be stricter than the client - a player may not be removed because of a
+	 * check that the administrator switched off.</p>
+	 *
+	 * <p>The injections are the exception: the client checks them even when it could
+	 * not read the allow list, because an injection is already running when the game
+	 * starts and cannot be stopped any more. The server does the same.</p>
+	 *
+	 * @param config the configuration of the mod pack
+	 * @param resourcePacks the resource packs of the player
+	 * @param shaders the shaders of the player
+	 * @param agents the injections of the player
+	 * @return the result
+	 */
+	public static Result all(ScConfig.Data config, List<ModReportPayload.ArtefactInfo> resourcePacks,
+			List<ModReportPayload.ArtefactInfo> shaders,
+			List<ModReportPayload.ArtefactInfo> agents) {
+		List<Violation> violations = new ArrayList<>();
+
+		if (config == null) {
+			return new Result(List.of());
+		}
+
+		if (ArtefactRules.checksResourcePacks(config)) {
+			violations.addAll(resourcePacks(resourcePacks, config.allowedResourcePacks()).violations());
+		}
+
+		if (ArtefactRules.checksShaders(config)) {
+			violations.addAll(shaders(shaders, config.allowedShaders()).violations());
+		}
+
+		if (config.injectionCheckEnabled()) {
+			violations.addAll(agents(agents, config.allowedAgents()).violations());
+		}
+
+		return new Result(List.copyOf(violations));
+	}
+
+	/**
 	 * Checks one kind of file.
 	 *
 	 * @param kind what kind of file it is

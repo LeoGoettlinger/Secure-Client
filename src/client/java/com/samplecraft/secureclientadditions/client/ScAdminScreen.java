@@ -320,10 +320,12 @@ public class ScAdminScreen extends Screen {
 					+ "zum Produktionspack)", COLOR_DIM, 1, null));
 		}
 
-		rows.add(new Row("Allowlist aus den geladenen Mods erzeugen", COLOR_HEADING, 0, null));
+		rows.add(new Row("Allowlist aus den geladenen Dateien erzeugen", COLOR_HEADING, 0, null));
 
-		rows.add(new Row("Der Entwurf ist die Allowlist, wie sie ist, plus die Mods, die "
-				+ "gerade laufen und die Allowlist noch nicht nennt. Die Eintraege, die "
+		rows.add(new Row("Der Entwurf traegt alle vier Listen der Allowlist: die Mods, "
+				+ "die Resource Packs, die Shader und die Injectionen. Er ist die "
+				+ "Allowlist, wie sie ist, plus die Dateien, die gerade laufen und die "
+				+ "Allowlist noch nicht nennt. Die Eintraege, die "
 				+ "nicht geladen sind, bleiben stehen - nrc-mini und nrc-standalone sind "
 				+ "Alternativen zum Produktionspack. Eine eigene Mod des Administrators "
 				+ "kommt aus der .noriskpack: der Launcher liefert sie. Ihr Eintrag "
@@ -336,7 +338,23 @@ public class ScAdminScreen extends Screen {
 				+ "ist die Erlaubnisliste, und ein Eintrag wuerde sie allen Spielern "
 				+ "erlauben. Sie bleibt eine Meldung.", COLOR_DIM, 0, null));
 
-		rows.add(new Row("Allowlist erzeugen", COLOR_BUTTON_TEXT, 0, () -> createDraft()));
+		rows.add(new Row("Die Resource Packs und die Shader sind Positivlisten: eine leere "
+				+ "Liste heisst, dass nichts von der Art erlaubt ist. Die Injectionen sind "
+				+ "das Gegenteil - eine leere Liste heisst, dass keine Injection erlaubt "
+				+ "ist. Eine Injection laeuft bereits, wenn der Client startet: sie kann "
+				+ "nicht mehr gestoppt werden, deshalb sperrt der Client die Datei und "
+				+ "beendet das Spiel.", COLOR_DIM, 0, null));
+
+		if (!this.data.allowlistLoaded()) {
+			// Ohne die Allowlist des ModPacks waere der Entwurf unbrauchbar: er
+			// haette nur die Dateien des Spielers. Wird er eingefuegt, verliert
+			// der ModPack alle seine Eintraege.
+			rows.add(new Row("Die Allowlist des ModPacks wurde nicht gelesen - der Entwurf "
+					+ "wuerde alle Eintraege des ModPacks verlieren. Erst die Verbindung "
+					+ "zum Repository herstellen, dann den Entwurf erzeugen.", COLOR_BAD, 0, null));
+		} else {
+			rows.add(new Row("Allowlist erzeugen", COLOR_BUTTON_TEXT, 0, () -> createDraft()));
+		}
 
 		if (!this.draft.isEmpty()) {
 			rows.add(new Row("Entwurf: " + ScAdminData.allowlistDraftFile(), COLOR_FILE, 0, null));
@@ -894,6 +912,17 @@ public class ScAdminScreen extends Screen {
 	 * pastes the text into the allow list of the mod pack repository.</p>
 	 */
 	private void createDraft() {
+		if (!this.data.allowlistLoaded()) {
+			// Ohne die Allowlist des ModPacks waere der Entwurf unbrauchbar. Er
+			// wird nicht geschrieben - sonst verliert der ModPack beim Einfuegen
+			// alle seine Eintraege.
+			SecureClientAdditions.LOGGER.warn("The draft of the allow list was not written - "
+					+ "the allow list of the mod pack was not read");
+
+			this.rebuild();
+			return;
+		}
+
 		String text = AllowlistArtefacts.toDraft(
 				this.data.allowlistDraft(),
 				AllowlistArtefacts.toJson(this.data.allowlistDraftResourcePacks()),

@@ -179,6 +179,40 @@ public class ServerReportCompletenessTest {
 	}
 
 	@Test
+	public void einVerstossIstEinReport() {
+		// Der Server hat einen Report gelesen und gemerkt, dass eine Datei nicht
+		// erlaubt ist. Das ist ein Report - der Spieler wird nicht deshalb
+		// entfernt, weil der Report zu alt ist. Ob er spielen darf, entscheidet
+		// der ModPack (kickOnNotAllowedMod), nicht das Alter des Reports.
+		assertTrue(ServerGate.hasReport("violation"), "ein Verstoss ist ein Report");
+		assertTrue(ServerGate.hasReport("artefact-violation"), "ein Verstoss ist ein Report");
+		assertTrue(ServerGate.hasReport("rejected"), "ein abgelehnter Report ist ein Report");
+		assertTrue(ServerGate.hasReport("checks-failed"), "ein Report, der nicht sperren konnte, ist ein Report");
+
+		assertFalse(ServerGate.hasReport("proof-unfit"), "ein Beweis, der nicht passt, ist kein Report");
+		assertFalse(ServerGate.hasReport("replay"), "eine Wiederholung ist kein Report");
+		assertFalse(ServerGate.hasReport(""), "ohne Status gibt es keinen Report");
+	}
+
+	@Test
+	public void einVerstossBehaeltDenSpieler() {
+		// Der ModPack will bei einem Verstoss nur melden, nicht kicken. Der
+		// Spieler muss dann auch bleiben.
+		ServerGate.Result result = ServerGate.missingReport("violation",
+				System.currentTimeMillis(), System.currentTimeMillis(), 15);
+
+		assertTrue(result.isAllowed(), "ein Verstoss ist kein fehlender Report");
+	}
+
+	@Test
+	public void einAlterVerstossIstAuchEinVerstoss() {
+		ServerGate.Result result = ServerGate.staleReport("violation",
+				System.currentTimeMillis() - 600_000L, System.currentTimeMillis(), 105);
+
+		assertFalse(result.isAllowed(), "ein alter Report gilt nicht mehr");
+	}
+
+	@Test
 	public void derClientMeldetAlleVierListen() {
 		ModReportPayload payload = ModReportPayload.report("Spieler", ModReportPayload.Status.OK,
 				"1.1.9", "26.3", List.of(), List.of(), "nonce", "beweis");

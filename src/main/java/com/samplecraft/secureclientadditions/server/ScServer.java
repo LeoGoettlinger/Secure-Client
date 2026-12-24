@@ -701,25 +701,23 @@ public final class ScServer {
 			JsonObject report) {
 		ScConfig.Data config = ScConfigService.get().config();
 
-		if (!config.allowlistLoaded()) {
-			// Without the allow list nothing is checked - a repository that cannot be
-			// reached must not throw players out of the server.
-			return;
-		}
+		// Ohne Allowlist wird nichts geprueft - mit einer Ausnahme: die
+		// Injectionen. Der Client prueft sie auch dann, wenn er die Allowlist
+		// nicht lesen konnte, weil eine Injection laeuft, bevor man sie stoppen
+		// kann. Der Server muss dasselbe tun.
 
 		if (config.isAllowedUsername(state.name) || isAdministrator(config, player)) {
 			// The administrators are not checked.
 			return;
 		}
 
-		List<ServerArtefactAudit.Violation> violations = new ArrayList<>();
-
-		violations.addAll(ServerArtefactAudit.resourcePacks(ClientReport.resourcePacks(report),
-				config.allowedResourcePacks()).violations());
-		violations.addAll(ServerArtefactAudit.shaders(ClientReport.shaders(report),
-				config.allowedShaders()).violations());
-		violations.addAll(ServerArtefactAudit.agents(ClientReport.agents(report),
-				config.allowedAgents()).violations());
+		// Der Server prueft genau das, was der Client prueft - mit denselben
+		// Schaltern. Ein Administrator, der die Pruefung der Resource Packs
+		// abgeschaltet hat, erwartet nicht, dass der Server trotzdem einen Spieler
+		// wegen eines Pack wegschickt.
+		List<ServerArtefactAudit.Violation> violations = ServerArtefactAudit.all(config,
+				ClientReport.resourcePacks(report), ClientReport.shaders(report),
+				ClientReport.agents(report)).violations();
 
 		if (violations.isEmpty()) {
 			return;
@@ -759,9 +757,10 @@ public final class ScServer {
 			List<ModReportPayload.ModInfo> mods, List<ModReportPayload.Finding> findings) {
 		ScConfig.Data config = ScConfigService.get().config();
 
-		if (!config.allowlistLoaded()) {
-			// Without the allow list nothing is checked - a repository that cannot be
-			// reached must not throw players out of the server.
+		// Der Server prueft genau das, was der Client prueft: eine leere Allowlist
+		// heisst "noch nichts konfiguriert" - der Client sperrt dann nichts, und
+		// der Server darf den Spieler dafuer auch nicht entfernen.
+		if (!ArtefactRules.checksMods(config)) {
 			return;
 		}
 

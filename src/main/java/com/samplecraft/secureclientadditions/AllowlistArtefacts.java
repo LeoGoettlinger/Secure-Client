@@ -33,23 +33,45 @@ import com.samplecraft.secureclientadditions.config.ScConfig;
  *
  * <p>Nothing of the player is lost: the draft is only a proposal. The administrator copies
  * it into the mod pack repository.</p>
+ *
+ * <p><b>The draft must not lose anything either.</b> An entry that is already in the allow
+ * list keeps every field it has - especially the {@code file} and the {@code url}. Without
+ * them the client could not fetch the file of the mod pack any more, and a draft that
+ * drops them would break the mod pack for every player.</p>
  */
 public final class AllowlistArtefacts {
 	/** The owner of a file that the player himself put there. */
 	private static final String OWNER_PLAYER = "player";
 
+	/** The owner of a file that the launcher delivers. */
+	private static final String OWNER_LAUNCHER = "launcher";
+
 	/**
 	 * One entry for a file that is not a mod.
 	 *
+	 * <p>The entry carries every field of an entry of the allow list, so that a known
+	 * entry can be written back without losing anything.</p>
+	 *
 	 * @param name the name of the file
+	 * @param id the id of the file
+	 * @param modId the mod id, when the file belongs to a mod
 	 * @param sha256 the hash of the file
-	 * @param target the name of the file in the game directory
-	 * @param owner who is in charge of the file
 	 * @param version the version of the file, when it is known
+	 * @param target the name of the file in the game directory
+	 * @param file the path of the file in the mod pack repository
+	 * @param url the address of the file
+	 * @param owner who is in charge of the file
+	 * @param versionFromJar whether the version was read from the file itself
 	 */
-	public record Entry(String name, String sha256, String target, String owner, String version) {
+	public record Entry(String name, String id, String modId, String sha256, String version,
+			String target, String file, String url, String owner, boolean versionFromJar) {
 		/** What the administrator has to do with this entry. */
 		public String hint() {
+			if (file != null && !file.isBlank()) {
+				return "Diese Datei gehoert dem ModPack: " + file + " - sie muss im Repository "
+						+ "des ModPacks liegen.";
+			}
+
 			if (OWNER_PLAYER.equals(owner)) {
 				return "Diese Datei gehoert dem Spieler. Sie wird gesperrt, wenn sie nicht "
 						+ "in der Allowlist steht - die Datei selbst bleibt erhalten.";
@@ -117,8 +139,7 @@ public final class AllowlistArtefacts {
 		List<Entry> entries = new ArrayList<>();
 
 		for (ScConfig.AllowedEntry known : allowList == null ? List.<ScConfig.AllowedEntry>of() : allowList) {
-			entries.add(new Entry(known.name(), known.sha256(), known.target(), known.owner(),
-					known.version()));
+			entries.add(fromAllowList(known));
 		}
 
 		for (File file : files == null ? List.<File>of() : files) {
@@ -126,11 +147,14 @@ public final class AllowlistArtefacts {
 				continue;
 			}
 
-			if (isNamedEntry(entries, file)) {
+			if (isNamed(allowList, file)) {
+				// Die Datei steht schon in der Allowlist - ihr Eintrag bleibt
+				// unveraendert. Sonst gaebe es sie zweimal.
 				continue;
 			}
 
-			entries.add(new Entry(file.name(), file.sha256(), file.target(), OWNER_PLAYER, ""));
+			entries.add(new Entry(file.name(), "", "", file.sha256(), "", file.target(), "", "",
+					OWNER_PLAYER, false));
 		}
 
 		return entries;
@@ -151,7 +175,7 @@ public final class AllowlistArtefacts {
 				continue;
 			}
 
-			if (isNamedAllowList(allowList, file)) {
+			if (isNamed(allowList, file)) {
 				continue;
 			}
 
@@ -172,19 +196,45 @@ public final class AllowlistArtefacts {
 		JsonArray array = new JsonArray();
 
 		for (Entry entry : entries == null ? List.<Entry>of() : entries) {
-			JsonObject object = new JsonObject();
-
-			put(object, "name", entry.name());
-			put(object, "sha256", entry.sha256());
-			put(object, "target", entry.target());
-			put(object, "owner", entry.owner());
-			put(object, "version", entry.version());
-
-			array.add(object);
+			array.add(toJson(entry));
 		}
 
 		return new com.google.gson.GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create()
 				.toJson(array);
+	}
+
+	/**
+	 * One entry as a JSON object.
+	 *
+	 * <p>Every field of the entry is written - der Entwurf darf nichts verlieren.</p>
+	 *
+	 * @param entry the entry
+	 * @return the JSON object
+	 */
+	private static JsonObject toJson(Entry entry) {
+		JsonObject object = new JsonObject();
+
+		put(object, "id", entry.id());
+		put(object, "name", entry.name());
+		put(object, "modId", entry.modId());
+		put(object, "sha256", entry.sha256());
+		put(object, "version", entry.version());
+		put(object, "target", entry.target());
+		put(object, "url", entry.url());
+		put(object, "owner", entry.owner());
+
+		// Der Client laedt eine Datei des Launchers und eine Datei des Spielers
+		// nicht. Ein Eintrag, der trotzdem eine Datei im ModPack nennt, waere ein
+		// Fehler des Administrators - der Entwurf schreibt sie nicht mit.
+		if (!OWNER_LAUNCHER.equals(entry.owner()) && !OWNER_PLAYER.equals(entry.owner())) {
+			put(object, "file", entry.file());
+		}
+
+		if (entry.versionFromJar() && entry.version() != null && !entry.version().isBlank()) {
+			object.addProperty("versionFromJar", true);
+		}
+
+		return object;
 	}
 
 	/**
@@ -244,35 +294,45 @@ public final class AllowlistArtefacts {
 		object.addProperty(key, value);
 	}
 
-	/** Whether one of the entries names the file. */
-	private static boolean isNamedEntry(List<Entry> entries, File file) {
-		for (Entry entry : entries) {
-			if (sameFile(entry.target(), file.target()) || sameFile(entry.name(), file.name())) {
-				return true;
-			}
-		}
-
-		return false;
-	}
-
-	/** Whether the allow list names the file. */
-	private static boolean isNamedAllowList(List<ScConfig.AllowedEntry> allowList, File file) {
-		for (ScConfig.AllowedEntry entry : allowList == null ? List.<ScConfig.AllowedEntry>of() : allowList) {
-			if (sameFile(entry.target(), file.target()) || sameFile(entry.name(), file.name())) {
-				return true;
-			}
-		}
-
-		return false;
-	}
-
-	/** Whether two names are the same file. */
-	private static boolean sameFile(String one, String other) {
-		if (one == null || other == null || one.isBlank() || other.isBlank()) {
+	/**
+	 * Whether the allow list names the file.
+	 *
+	 * <p>The same rules as bei den Mods gelten: der Name der Datei, der Name ohne
+	 * Endung und der Name ohne Versionsende werden verglichen, und ein Strich, ein
+	 * Unterstrich und ein Leerzeichen sind dasselbe.</p>
+	 *
+	 * @param allowList the entries of the mod pack
+	 * @param file the file of the player
+	 * @return whether the file is named
+	 */
+	private static boolean isNamed(List<ScConfig.AllowedEntry> allowList, File file) {
+		if (allowList == null || allowList.isEmpty()) {
 			return false;
 		}
 
-		return one.equalsIgnoreCase(other);
+		return ArtefactRules.findEntry(allowList, "", file.name(), file.target()) != null;
+	}
+
+	/**
+	 * One entry of the allow list, with all its fields.
+	 *
+	 * @param known the entry of the allow list
+	 * @return the entry of the draft
+	 */
+	private static Entry fromAllowList(ScConfig.AllowedEntry known) {
+		String owner = known.owner() == null || known.owner().isBlank() ? OWNER_LAUNCHER : known.owner();
+
+		return new Entry(
+				known.name() == null ? "" : known.name(),
+				known.id() == null ? "" : known.id(),
+				known.modId() == null ? "" : known.modId(),
+				known.sha256() == null ? "" : known.sha256(),
+				known.version() == null ? "" : known.version(),
+				known.target() == null ? "" : known.target(),
+				known.file() == null ? "" : known.file(),
+				known.url() == null ? "" : known.url(),
+				owner,
+				known.versionFromJar());
 	}
 
 	/**

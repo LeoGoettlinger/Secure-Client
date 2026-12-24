@@ -383,6 +383,21 @@ public final class ScAdminData {
 	}
 
 	/**
+	 * Whether the allow list of the mod pack was really read.
+	 *
+	 * <p>This is important for the draft: the draft is built from the allow list that
+	 * the client has. If the client could not read the allow list - the repository was
+	 * not reachable, or the file is broken - then the draft would only have the files
+	 * of the player. Pasting that into the repository would throw away every entry of
+	 * the mod pack.</p>
+	 *
+	 * @return whether the allow list was read
+	 */
+	public boolean allowlistLoaded() {
+		return this.config != null && this.config.allowlistLoaded();
+	}
+
+	/**
 	 * The number of entries that the draft adds to the allow list.
 	 *
 	 * @return the number of new entries

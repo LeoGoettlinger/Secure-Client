@@ -186,6 +186,97 @@ public class ServerArtefactAuditTest {
 		assertTrue(result.isClean(), "ohne Hash in der Allowlist gibt es nichts zu pruefen");
 	}
 
+	/**
+	 * A configuration with the given switches.
+	 *
+	 * @param mods whether the mods are checked
+	 * @param packs whether the resource packs are checked
+	 * @param shaders whether the shaders are checked
+	 * @param injections whether the injections are checked
+	 * @param allowlistLoaded whether the allow list was really read
+	 * @param allowedMods the entries of the mods
+	 * @param allowedPacks the entries of the resource packs
+	 * @param allowedShaders the entries of the shaders
+	 * @param allowedAgents the entries of the injections
+	 * @return the configuration
+	 */
+	private static ScConfig.Data config(boolean mods, boolean packs, boolean shaders,
+			boolean injections, boolean allowlistLoaded, List<ScConfig.AllowedEntry> allowedMods,
+			List<ScConfig.AllowedEntry> allowedPacks, List<ScConfig.AllowedEntry> allowedShaders,
+			List<ScConfig.AllowedEntry> allowedAgents) {
+		// Die Reihenfolge der Felder: Adresse, Port, Name, die Schalter, die
+		// Fristen, die Sperren, die vier Allowlisten, die Blockliste, das
+		// Wiederherstellen, die Namen, die gesperrten Funktionen, die Sperren, die
+		// erzwungenen Dateien, dann "allowlistLoaded" und "kickOnNotAllowedMod".
+		return new ScConfig.Data(
+				"localhost", 25565, "Secure Client",
+				mods, packs, shaders, injections, true, true, true,
+				15, 300,
+				false, "", "permanent", false,
+				allowedMods, allowedPacks, allowedShaders, allowedAgents,
+				List.of(), true,
+				List.of(), List.of(), List.of(), List.of(),
+				allowlistLoaded, true, null);
+	}
+
+	@Test
+	public void abgeschaltetePruefungenFindenNichts() {
+		// Der Administrator hat die Pruefung der Resource Packs abgeschaltet.
+		// Der Server darf den Spieler dafuer nicht entfernen.
+		ScConfig.Data config = config(true, false, false, false, true,
+				List.of(), List.of(), List.of(), List.of());
+
+		ServerArtefactAudit.Result result = ServerArtefactAudit.all(config,
+				List.of(artefakt("Resource Pack", "evil-pack.zip", "abc", "evil-pack.zip")),
+				List.of(artefakt("Shader", "evil.zip", "abc", "evil.zip")),
+				List.of(artefakt("Injection", "evil-agent.jar", "abc", "evil-agent.jar")));
+
+		assertTrue(result.isClean(), "abgeschaltete Pruefungen duerfen nichts melden");
+	}
+
+	@Test
+	public void dieInjectionenWerdenAuchOhneAllowlistGeprueft() {
+		// Der Client prueft die Injectionen auch dann, wenn er die Allowlist nicht
+		// lesen konnte - eine Injection laeuft bereits, wenn der Client startet.
+		ScConfig.Data config = config(true, true, true, true, false,
+				List.of(), List.of(), List.of(), List.of());
+
+		ServerArtefactAudit.Result result = ServerArtefactAudit.all(config,
+				List.of(), List.of(),
+				List.of(artefakt("Injection", "evil-agent.jar", "abc", "evil-agent.jar")));
+
+		assertEquals(1, result.violations().size(),
+				"eine Injection muss auch ohne Allowlist gefunden werden");
+		assertEquals(ServerArtefactAudit.Kind.AGENT, result.violations().get(0).kind());
+	}
+
+	@Test
+	public void ohneAllowlistWerdenDiePacksNichtGeprueft() {
+		// Ohne Allowlist ist eine leere Liste keine Positivliste - der Client
+		// sperrt dann nichts, und der Server auch nicht.
+		ScConfig.Data config = config(true, true, true, true, false,
+				List.of(), List.of(), List.of(), List.of());
+
+		ServerArtefactAudit.Result result = ServerArtefactAudit.all(config,
+				List.of(artefakt("Resource Pack", "pack.zip", "abc", "pack.zip")),
+				List.of(), List.of());
+
+		assertTrue(result.isClean(), "ohne Allowlist wird kein Pack gemeldet");
+	}
+
+	@Test
+	public void mitAllowlistWerdenDiePacksGeprueft() {
+		ScConfig.Data config = config(true, true, true, true, true,
+				List.of(), List.of(), List.of(), List.of());
+
+		ServerArtefactAudit.Result result = ServerArtefactAudit.all(config,
+				List.of(artefakt("Resource Pack", "pack.zip", "abc", "pack.zip")),
+				List.of(), List.of());
+
+		assertEquals(1, result.violations().size(),
+				"mit Allowlist muss der Pack gefunden werden");
+	}
+
 	@Test
 	public void einKaputterReportIstKeinVerstoss() {
 		// Eine Liste mit einem kaputten Eintrag - der Server darf daran nicht

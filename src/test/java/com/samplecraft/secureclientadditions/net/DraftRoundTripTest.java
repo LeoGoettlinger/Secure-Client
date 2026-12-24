@@ -1,0 +1,206 @@
+package com.samplecraft.secureclientadditions.net;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import com.google.gson.JsonObject;
+
+import com.samplecraft.secureclientadditions.AllowlistArtefacts;
+import com.samplecraft.secureclientadditions.config.ScConfig;
+
+/**
+ * Tests the whole way of the allow list draft.
+ *
+ * <p>This is the way the administrator uses it: the draft is written into the
+ * {@code allowlist.json} of the mod pack repository, the repository is read by the client
+ * and by the server, and the server checks the report of the player against it. If the
+ * draft loses something on the way, the mod pack is broken for every player.</p>
+ */
+public class DraftRoundTripTest {
+	/** A file of the player. */
+	private static AllowlistArtefacts.File datei(String name, String hash) {
+		return new AllowlistArtefacts.File(name, hash, name);
+	}
+
+	/** Reads a draft as the configuration of the mod pack. */
+	private static ScConfig.Data configOf(String draft) {
+		return ScConfig.merge("{}", draft, "[]", "[]", "[]");
+	}
+
+	@Test
+	public void derEntwurfWirdAlsAllowlistGelesen() {
+		String draft = AllowlistArtefacts.toDraft(
+				"[{\"id\":\"sodium\",\"name\":\"Sodium\",\"sha256\":\"abc\",\"target\":\"sodium.jar\"}]",
+				AllowlistArtefacts.toJson(AllowlistArtefacts.resourcePacks(
+						List.of(datei("gut.zip", "hash-pack")), List.of())),
+				AllowlistArtefacts.toJson(AllowlistArtefacts.shaders(
+						List.of(datei("gut-shader.zip", "hash-shader")), List.of())),
+				AllowlistArtefacts.toJson(AllowlistArtefacts.agents(
+						List.of(datei("gut-agent.jar", "hash-agent")), List.of())));
+
+		ScConfig.Data config = configOf(draft);
+
+		assertTrue(config.allowlistLoaded(), "der Entwurf muss als Allowlist gelesen werden");
+		assertEquals(1, config.allowedMods().size(), "die Mod muss in der Allowlist stehen");
+		assertEquals(1, config.allowedResourcePacks().size(), "der Pack muss in der Allowlist stehen");
+		assertEquals(1, config.allowedShaders().size(), "der Shader muss in der Allowlist stehen");
+		assertEquals(1, config.allowedAgents().size(), "die Injection muss in der Allowlist stehen");
+	}
+
+	@Test
+	public void einEintragDesEntwurfsErlaubtDieDateiDesSpielers() {
+		// Das ist der Sinn des Entwurfs: der Pack des Spielers steht danach in
+		// der Allowlist und wird nicht mehr gesperrt.
+		String draft = AllowlistArtefacts.toDraft("[]",
+				AllowlistArtefacts.toJson(AllowlistArtefacts.resourcePacks(
+						List.of(datei("gut.zip", "hash-pack")), List.of())),
+				"[]", "[]");
+
+		ScConfig.Data config = configOf(draft);
+
+		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
+				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "",
+						"hash-pack", "player", "gut.zip")),
+				config.allowedResourcePacks());
+
+		assertTrue(result.isClean(), "der Pack des Entwurfs muss erlaubt sein");
+	}
+
+	@Test
+	public void einVorhandenerEintragBleibtImEntwurfErlaubt() {
+		// Der Administrator hat einen Pack des ModPacks in der Allowlist. Der
+		// Entwurf muss ihn unveraendert uebernehmen - mit der Datei im Repository,
+		// damit der Client sie weiterhin holen kann.
+		ScConfig.AllowedEntry imRepo = new ScConfig.AllowedEntry("gut.zip", "", "", "hash-pack",
+				"", "files/resourcepacks/gut.zip", "gut.zip", "", "modpack", false);
+
+		String draft = AllowlistArtefacts.toDraft("[]",
+				AllowlistArtefacts.toJson(AllowlistArtefacts.resourcePacks(
+						List.of(datei("gut.zip", "hash-pack")), List.of(imRepo))),
+				"[]", "[]");
+
+		ScConfig.Data config = configOf(draft);
+
+		assertEquals(1, config.allowedResourcePacks().size(), "der Eintrag darf nicht doppelt kommen");
+		assertEquals("files/resourcepacks/gut.zip", config.allowedResourcePacks().get(0).file(),
+				"die Datei im Repository muss erhalten bleiben");
+
+		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
+				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "",
+						"hash-pack", "player", "gut.zip")),
+				config.allowedResourcePacks());
+
+		assertTrue(result.isClean(), "der Pack muss erlaubt bleiben");
+	}
+
+	@Test
+	public void eineInjectionDesEntwurfsBleibtVerboten() {
+		// Die Injectionen sind eine Negativliste: ein Eintrag im Entwurf heisst
+		// "diese Injection ist erlaubt". Ohne Eintrag ist jede Injection ein
+		// Verstoss.
+		String draft = AllowlistArtefacts.toDraft("[]", "[]", "[]", "[]");
+
+		ScConfig.Data config = configOf(draft);
+
+		ServerArtefactAudit.Result result = ServerArtefactAudit.all(config,
+				List.of(), List.of(),
+				List.of(new ModReportPayload.ArtefactInfo("Injection", "agent.jar", "",
+						"hash", "player", "agent.jar")));
+
+		assertEquals(1, result.violations().size(), "ohne Eintrag ist jede Injection verboten");
+	}
+
+	@Test
+	public void eineInjectionDesEntwurfsIstErlaubt() {
+		String draft = AllowlistArtefacts.toDraft("[]", "[]", "[]",
+				AllowlistArtefacts.toJson(AllowlistArtefacts.agents(
+						List.of(datei("agent.jar", "hash")), List.of())));
+
+		ScConfig.Data config = configOf(draft);
+
+		ServerArtefactAudit.Result result = ServerArtefactAudit.all(config,
+				List.of(), List.of(),
+				List.of(new ModReportPayload.ArtefactInfo("Injection", "agent.jar", "",
+						"hash", "player", "agent.jar")));
+
+		assertTrue(result.isClean(), "die Injection des Entwurfs muss erlaubt sein");
+	}
+
+	@Test
+	public void derEntwurfBehaeltDieEintraegeDesModpacks() {
+		// Der Entwurf baut die Allowlist des ModPacks um. Was drin steht, muss
+		// drin bleiben - der Administrator verliert sonst die Eintraege des
+		// offiziellen Packs.
+		ScConfig.Data vorher = configOf("{\"mods\":[{\"id\":\"nrc-mini\",\"name\":\"nrc-mini\","
+				+ "\"owner\":\"launcher\",\"url\":\"https://example.org/nrc-mini.jar\"}],"
+				+ "\"resourcePacks\":[{\"name\":\"gut.zip\",\"sha256\":\"hash-pack\","
+				+ "\"target\":\"gut.zip\",\"owner\":\"modpack\","
+				+ "\"file\":\"files/resourcepacks/gut.zip\"}]}");
+
+		String draft = AllowlistArtefacts.toDraft(
+				"[{\"id\":\"nrc-mini\",\"name\":\"nrc-mini\",\"owner\":\"launcher\","
+						+ "\"url\":\"https://example.org/nrc-mini.jar\"}]",
+				AllowlistArtefacts.toJson(AllowlistArtefacts.resourcePacks(
+						List.of(), vorher.allowedResourcePacks())),
+				"[]", "[]");
+
+		ScConfig.Data nachher = configOf(draft);
+
+		assertEquals(1, nachher.allowedMods().size(), "die Mod des ModPacks muss bleiben");
+		assertEquals("https://example.org/nrc-mini.jar", nachher.allowedMods().get(0).url(),
+				"die Adresse der Mod muss bleiben");
+		assertEquals(1, nachher.allowedResourcePacks().size(), "der Pack muss bleiben");
+		assertEquals("files/resourcepacks/gut.zip",
+				nachher.allowedResourcePacks().get(0).file(),
+				"die Datei im Repository muss bleiben");
+	}
+
+	@Test
+	public void derReportDesClientsPasstZurAllowlistDesEntwurfs() {
+		// Der ganze Weg: der Entwurf wird die Allowlist, der Client meldet
+		// seine Dateien, und der Server darf keinen Verstoss finden.
+		String draft = AllowlistArtefacts.toDraft("[]",
+				AllowlistArtefacts.toJson(AllowlistArtefacts.resourcePacks(
+						List.of(datei("gut.zip", "hash-pack")), List.of())),
+				"[]", "[]");
+
+		ScConfig.Data config = configOf(draft);
+
+		ModReportPayload payload = ModReportPayload.report("Spieler", ModReportPayload.Status.OK,
+				"1.1.9", "26.3", List.of(), List.of(), "nonce", "beweis",
+				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "",
+						"hash-pack", "player", "gut.zip")),
+				List.of(), List.of());
+
+		JsonObject report = ClientReport.parse(payload.json());
+
+		ServerArtefactAudit.Result result = ServerArtefactAudit.all(config,
+				ClientReport.resourcePacks(report), ClientReport.shaders(report),
+				ClientReport.agents(report));
+
+		assertTrue(result.isClean(), "der Report des Clients passt zur Allowlist des Entwurfs");
+	}
+
+	@Test
+	public void einFremderPackWirdVomServerGefunden() {
+		// Und umgekehrt: ein Pack, der nicht im Entwurf steht, ist ein Verstoss.
+		String draft = AllowlistArtefacts.toDraft("[]",
+				AllowlistArtefacts.toJson(AllowlistArtefacts.resourcePacks(
+						List.of(datei("gut.zip", "hash-pack")), List.of())),
+				"[]", "[]");
+
+		ScConfig.Data config = configOf(draft);
+
+		ServerArtefactAudit.Result result = ServerArtefactAudit.all(config,
+				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "fremd.zip", "",
+						"hash", "player", "fremd.zip")),
+				List.of(), List.of());
+
+		assertFalse(result.isClean(), "ein fremder Pack muss gefunden werden");
+	}
+}

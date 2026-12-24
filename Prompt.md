@@ -261,10 +261,19 @@ Clients (Minus-Taste) hat dafuer die Seite **"Modpack"**:
   ist kein Fehler: `nrc-mini` und `nrc-standalone` sind Alternativen zum Produktionspack.
 * Ein Knopf **"Allowlist erzeugen"** schreibt die Eintraege der Allowlist als JSON in
   `<gameDir>/secure-client-additions/allowlist-entwurf.json` und legt sie in die
-  Zwischenablage. Der Administrator kopiert sie in die `mods`-Liste der `allowlist.json` des
-  ModPack-Repos. Unter dem Entwurf stehen die **Hinweise** zu den neuen Eintraegen (was
-  der Administrator noch tun muss) und die Mods, die **nicht eingetragen** wurden und
-  warum.
+  Zwischenablage. Der Entwurf traegt **alle vier Listen** - `mods`, `resourcePacks`,
+  `shaders` und `agents` - und passt damit als Ganzes in die `allowlist.json` des
+  ModPack-Repos. Der Administrator kopiert ihn dorthin. Unter dem Entwurf stehen die
+  **Hinweise** zu den neuen Eintraegen (was der Administrator noch tun muss) und die
+  Mods, die **nicht eingetragen** wurden und warum.
+* Die **drei anderen Listen** werden genauso gebaut wie die der Mods: die Eintraege, die
+  schon in der Allowlist stehen, bleiben unveraendert, und die Dateien, die noch nicht
+  drin stehen, kommen mit Name, SHA-256 und dem Namen der Datei im Spielverzeichnis
+  dazu. Fuer die **Resource Packs** und die **Shader** ist die Liste eine Positivliste:
+  eine leere Liste heisst, dass nichts von der Art erlaubt ist. Fuer die **Injectionen**
+  ist sie eine Negativliste: eine leere Liste heisst, dass keine Injection erlaubt ist -
+  eine Injection laeuft bereits, wenn der Client startet, und kann nicht mehr gestoppt
+  werden.
 
 **Drei Regeln fuer den Entwurf - sie sind wichtig:**
 

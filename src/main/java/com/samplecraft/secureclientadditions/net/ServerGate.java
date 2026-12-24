@@ -110,7 +110,7 @@ public final class ServerGate {
 	 */
 	public static Result staleReport(String reportStatus, long reportAt, long now,
 			int maxAgeSeconds) {
-		if (!isAccepted(reportStatus) || reportAt <= 0) {
+		if (!hasReport(reportStatus) || reportAt <= 0) {
 			// Es gibt keinen angenommenen Report - das ist der Fall von
 			// missingReport, nicht der Fall von diesem Aufruf.
 			return new Result(Decision.ALLOW, "");
@@ -125,7 +125,7 @@ public final class ServerGate {
 	}
 
 	/**
-	 * Whether the status says that a report was accepted.
+	 * Whether the status says that the client passed its own checks.
 	 *
 	 * <p>Only the three states of a report that the client really checked can be
 	 * accepted. Everything else - a report whose proof did not fit, a report that was a
@@ -145,6 +145,35 @@ public final class ServerGate {
 		return "checks-ok".equalsIgnoreCase(status)
 				|| "checks-reported".equalsIgnoreCase(status)
 				|| "checks-blocked".equalsIgnoreCase(status);
+	}
+
+	/**
+	 * Whether the server received a report that it could judge.
+	 *
+	 * <p>That is not the same as "the client passed": a report that names a file
+	 * which is not allowed <em>is</em> a report. The server has read it, it knows
+	 * what is wrong, and it has said so. Whether the player may stay is a different
+	 * question - and it is answered by the rules of the mod pack, not by the age of
+	 * the report.</p>
+	 *
+	 * <p>A report whose proof did not fit and a report that was a replay are
+	 * <em>no</em> report: the server could not judge them at all.</p>
+	 *
+	 * @param reportStatus the status of the last report
+	 * @return whether the server received a report
+	 */
+	public static boolean hasReport(String reportStatus) {
+		if (reportStatus == null) {
+			return false;
+		}
+
+		String status = reportStatus.trim();
+
+		return isAccepted(status)
+				|| "checks-failed".equalsIgnoreCase(status)
+				|| "rejected".equalsIgnoreCase(status)
+				|| "violation".equalsIgnoreCase(status)
+				|| "artefact-violation".equalsIgnoreCase(status);
 	}
 
 	/**
@@ -261,7 +290,7 @@ public final class ServerGate {
 	 */
 	public static Result missingReport(String reportStatus, long reportAt, long now,
 			int timeoutSeconds) {
-		if (isAccepted(reportStatus) && reportAt > 0) {
+		if (hasReport(reportStatus) && reportAt > 0) {
 			// There is a report that was accepted - it was checked elsewhere.
 			return new Result(Decision.ALLOW, "");
 		}

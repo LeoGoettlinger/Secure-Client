@@ -152,6 +152,7 @@ echo "Fuehre die Tests aus ..."
 	com.samplecraft.secureclientadditions.net.ReportRoundTripTest \
 	com.samplecraft.secureclientadditions.net.ServerReportCompletenessTest \
 	com.samplecraft.secureclientadditions.client.AdminArtefactsTest \
+	com.samplecraft.secureclientadditions.net.DraftRoundTripTest \
 	com.samplecraft.secureclientadditions.ArtefactOwnershipTest \
 	com.samplecraft.secureclientadditions.AllowlistWriterTest \
 	com.samplecraft.secureclientadditions.ModPackCompareTest \
