@@ -32,13 +32,48 @@ public class ReportRoundTripTest {
 		return new ModReportPayload.ArtefactInfo(kind, name, "", hash, "player", file);
 	}
 
+	/** The version of the protocol that the client speaks. */
+	private static final String PROTOCOL = ModReportPayload.PROTOCOL_VERSION;
+
+	/** The status of the check of the client. */
+	private static final String STATUS = ModReportPayload.Status.OK.id();
+
+	/** The version of the mod that the player runs. */
+	private static final String VERSION = "1.1.9";
+
+	/** The proof of a report with the given mods. */
+	private static String proof(String nonce, List<ModReportPayload.ModInfo> mods) {
+		return ModReportProof.compute(nonce, PROTOCOL, STATUS, VERSION, mods, List.of(), List.of(),
+				List.of());
+	}
+
+	/** The proof of a report with the given mods and resource packs. */
+	private static String proof(String nonce, List<ModReportPayload.ModInfo> mods,
+			List<ModReportPayload.ArtefactInfo> packs) {
+		return ModReportProof.compute(nonce, PROTOCOL, STATUS, VERSION, mods, packs, List.of(),
+				List.of());
+	}
+
+	/** Whether a proof fits the given mods. */
+	private static boolean matches(String nonce, String proof,
+			List<ModReportPayload.ModInfo> mods) {
+		return ModReportProof.matches(nonce, proof, PROTOCOL, STATUS, VERSION, mods, List.of(),
+				List.of(), List.of());
+	}
+
+	/** Whether a proof fits the given mods and resource packs. */
+	private static boolean matches(String nonce, String proof,
+			List<ModReportPayload.ModInfo> mods, List<ModReportPayload.ArtefactInfo> packs) {
+		return ModReportProof.matches(nonce, proof, PROTOCOL, STATUS, VERSION, mods, packs,
+				List.of(), List.of());
+	}
+
 	@Test
 	public void dieModsKommenBeimServerAn() {
 		ModReportPayload payload = ModReportPayload.report("Spieler",
 				ModReportPayload.Status.OK, "1.1.9", "26.3",
 				List.of(mod("sodium", "abc", "sodium.jar")),
-				List.of(), "nonce", ModReportProof.compute("nonce",
-						List.of(mod("sodium", "abc", "sodium.jar"))));
+				List.of(), "nonce", proof("nonce", List.of(mod("sodium", "abc", "sodium.jar"))));
 
 		JsonObject report = ClientReport.parse(payload.json());
 
@@ -72,9 +107,9 @@ public class ReportRoundTripTest {
 	@Test
 	public void derBeweisPasstZuDenMods() {
 		List<ModReportPayload.ModInfo> mods = List.of(mod("sodium", "abc", "sodium.jar"));
-		String proof = ModReportProof.compute("nonce", mods);
+		String proof = proof("nonce", mods);
 
-		assertTrue(ModReportProof.matches("nonce", mods, proof), "der Beweis muss passen");
+		assertTrue(matches("nonce", proof, mods), "der Beweis muss passen");
 	}
 
 	@Test
@@ -83,10 +118,9 @@ public class ReportRoundTripTest {
 		List<ModReportPayload.ArtefactInfo> packs = List.of(artefakt("Resource Pack", "pack.zip",
 				"abc", "pack.zip"));
 
-		String proof = ModReportProof.compute("nonce", mods, packs, List.of(), List.of());
+		String proof = proof("nonce", mods, packs);
 
-		assertTrue(ModReportProof.matches("nonce", mods, proof, packs, List.of(), List.of()),
-				"der Beweis muss passen");
+		assertTrue(matches("nonce", proof, mods, packs), "der Beweis muss passen");
 	}
 
 	@Test
@@ -95,13 +129,13 @@ public class ReportRoundTripTest {
 		List<ModReportPayload.ArtefactInfo> packs = List.of(artefakt("Resource Pack", "pack.zip",
 				"abc", "pack.zip"));
 
-		String proof = ModReportProof.compute("nonce", mods, packs, List.of(), List.of());
+		String proof = proof("nonce", mods, packs);
 
 		// Die Liste wurde auf dem Weg geaendert - der Beweis passt nicht mehr.
 		List<ModReportPayload.ArtefactInfo> geaendert = List.of(artefakt("Resource Pack",
 				"pack.zip", "abc", "evil-pack.zip"));
 
-		assertFalse(ModReportProof.matches("nonce", mods, proof, geaendert, List.of(), List.of()),
+		assertFalse(matches("nonce", proof, mods, geaendert),
 				"eine geaenderte Liste darf nicht passen");
 	}
 
@@ -110,12 +144,12 @@ public class ReportRoundTripTest {
 		// Der Server berechnet den Beweis aus dem Report, das er bekommen hat.
 		// Stimmt er nicht, wird der Report nicht angenommen.
 		List<ModReportPayload.ModInfo> mods = List.of(mod("sodium", "abc", "sodium.jar"));
-		String proof = ModReportProof.compute("nonce", mods);
+		String proof = proof("nonce", mods);
 
 		List<ModReportPayload.ArtefactInfo> erfunden = List.of(artefakt("Resource Pack",
 				"evil.zip", "abc", "evil.zip"));
 
-		assertFalse(ModReportProof.matches("nonce", mods, proof, erfunden, List.of(), List.of()),
+		assertFalse(matches("nonce", proof, mods, erfunden),
 				"eine erfundene Liste darf nicht passen");
 	}
 

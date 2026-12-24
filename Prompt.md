@@ -1209,8 +1209,14 @@ und ein Server, der ihn nicht kennt, uebersieht ihn einfach. Der alte Ablauf
   Report nennt jede geladene Mod mit ID, Name, Version, **SHA-256** und dem **Besitzer**
   (`Secure Client`, `Launcher`, `Spieler` oder `Installation`) sowie die Befunde der
   Pruefung.
-* Der Report traegt den **Beweis**: den SHA-256 ueber die Zufallszahl und die Liste der
-  Mods. Der Server rechnet ihn nach und vergleicht.
+* Der Report traegt den **Beweis**: den SHA-256 ueber die Zufallszahl, die Version des
+  Protokolls, den Status der Pruefung, die Version der Mod, die Liste der Mods und die
+  drei Listen fuer die Resource Packs, die Shader und die Injectionen. Der Server rechnet
+  ihn nach und vergleicht. Alles, womit der Server entscheidet, steht damit im Beweis -
+  ein Feld, das nicht im Beweis steht, koennte auf dem Weg geaendert werden: ein uralter
+  Client koennte sich als neuer ausgeben, ein Report, der sagt, dass etwas nicht
+  gesperrt werden konnte, koennte das Gegenteil sagen, und eine falsche Version der Mod
+  koennte durchgehen.
 * Die Zufallszahl gilt **genau einmal**. Ein Report, der eine schon verbrauchte Zahl
   traegt, ist eine Aufzeichnung und wird abgelehnt. Der Server fragt beim Beitreiten und
   dann **alle 30 Sekunden** nach einem neuen Report - so hat der Client immer wieder neu

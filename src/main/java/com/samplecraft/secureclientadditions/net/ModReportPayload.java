@@ -57,7 +57,9 @@ public record ModReportPayload(String json) implements CustomPacketPayload {
 	 * would let a file through that it should not let through.</p>
 	 *
 	 * <p>The version is part of the report and therefore part of the proof: a client
-	 * cannot pretend to speak a newer protocol than it does.</p>
+	 * cannot pretend to speak a newer protocol than it does. A report of an old client
+	 * could be changed on the way so that it looks like a new one - with the version in
+	 * the proof, such a change is noticed.</p>
 	 */
 	public static final String PROTOCOL_VERSION = "2";
 

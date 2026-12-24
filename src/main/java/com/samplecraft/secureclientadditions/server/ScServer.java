@@ -465,12 +465,18 @@ public final class ScServer {
 		String nonce = string(report, "nonce");
 		String proof = string(report, "proof");
 		String status = string(report, "status");
+		String protocol = string(report, "protocol");
+		String modVersion = string(report, "modVersion");
 		List<ModReportPayload.ModInfo> mods = mods(report);
 		List<ModReportPayload.ArtefactInfo> packs = ClientReport.resourcePacks(report);
 		List<ModReportPayload.ArtefactInfo> shaders = ClientReport.shaders(report);
 		List<ModReportPayload.ArtefactInfo> agents = ClientReport.agents(report);
 
-		if (!ModReportProof.matches(nonce, mods, proof, packs, shaders, agents)) {
+		// Der Beweis umfasst die Version des Protokolls, den Status der Pruefung
+		// und die Version der Mod: mit allen dreien entscheidet der Server. Ein
+		// Feld, das nicht im Beweis steht, koennte auf dem Weg geaendert werden.
+		if (!ModReportProof.matches(nonce, proof, protocol, status, modVersion, mods, packs,
+				shaders, agents)) {
 			// The proof does not fit - the report was made up or belongs to another
 			// connection. It is not used.
 			//
@@ -504,7 +510,6 @@ public final class ScServer {
 		state.reportAt = System.currentTimeMillis();
 		state.modInstalled = true;
 
-		String modVersion = string(report, "modVersion");
 		String clientVersion = string(report, "clientVersion");
 
 		if (!modVersion.isBlank()) {

@@ -11,8 +11,8 @@ import java.util.List;
  * The proof that a report belongs to the connection it was sent in.
  *
  * <p>The server sends a random number when the player joins. The client answers with its
- * report and the proof: the hash of the random number together with the list of the mods
- * that are really loaded. The server computes the hash itself and compares it.</p>
+ * report and the proof: the hash of the random number together with everything the
+ * server decides on. The server computes the hash itself and compares it.</p>
  *
  * <p>Two things follow from that:</p>
  *
@@ -20,8 +20,8 @@ import java.util.List;
  *   <li>A report that was recorded cannot be used a second time - the random number of
  *       every connection is different, and the server only accepts the report that answers
  *       the number it has just sent.</li>
- *   <li>The list of the mods belongs to the report: a report whose list was changed after
- *       the fact does not have the right proof any more.</li>
+ *   <li>Everything the server decides on belongs to the report: a report whose list was
+ *       changed after the fact does not have the right proof any more.</li>
  * </ul>
  *
  * <p>What the proof does <em>not</em> do: it does not prove that the client tells the
@@ -46,31 +46,26 @@ public final class ModReportProof {
 	 * proof could be changed on the way, and the server would then check a file that
 	 * the client never reported.</p>
 	 *
-	 * @param nonce the random number of the server
-	 * @param mods the mods that are loaded
-	 * @return the text
-	 */
-	public static String text(String nonce, List<ModReportPayload.ModInfo> mods) {
-		return text(nonce, mods, List.of(), List.of(), List.of());
-	}
-
-	/**
-	 * The text the hash is built from, with the resource packs, the shaders and the
-	 * injections.
-	 *
-	 * <p>The artefacts belong to the proof for the same reason as the file name of a mod:
-	 * the allow list may name a file, and a name that is not covered by the proof could be
-	 * changed on the way. The server would then check a file that the client never
-	 * reported.</p>
+	 * <p>The version of the protocol, the status of the check and the version of the mod
+	 * are part of the text as well. The server decides with all three of them: it lets a
+	 * player play only when the status says that the client passed its own checks, and
+	 * it compares the version of the mod with the one the mod pack wants. A field that
+	 * is not in the proof could be changed on the way - a report of an old client could
+	 * pretend to speak the new protocol, and a report that says that something could not
+	 * be blocked could say the opposite.</p>
 	 *
 	 * @param nonce the random number of the server
+	 * @param protocol the version of the protocol that the client speaks
+	 * @param status the status of the check of the client
+	 * @param modVersion the version of the mod that the player runs
 	 * @param mods the mods that are loaded
 	 * @param resourcePacks the resource packs of the player
 	 * @param shaders the shaders of the player
 	 * @param agents the injections of the player
 	 * @return the text
 	 */
-	public static String text(String nonce, List<ModReportPayload.ModInfo> mods,
+	public static String text(String nonce, String protocol, String status, String modVersion,
+			List<ModReportPayload.ModInfo> mods,
 			List<ModReportPayload.ArtefactInfo> resourcePacks,
 			List<ModReportPayload.ArtefactInfo> shaders,
 			List<ModReportPayload.ArtefactInfo> agents) {
@@ -85,9 +80,12 @@ public final class ModReportProof {
 
 		StringBuilder builder = new StringBuilder();
 		builder.append(nonce == null ? "" : nonce);
+		builder.append("|protocol:").append(protocol == null ? "" : protocol);
+		builder.append("|status:").append(status == null ? "" : status);
+		builder.append("|version:").append(modVersion == null ? "" : modVersion);
 
 		for (ModReportPayload.ModInfo mod : sorted) {
-			builder.append('|').append(mod.id() == null ? "" : mod.id());
+			builder.append("|mod:").append(mod.id() == null ? "" : mod.id());
 			builder.append(':').append(mod.sha256() == null ? "" : mod.sha256());
 			builder.append(':').append(mod.file() == null ? "" : mod.file());
 		}
@@ -124,32 +122,26 @@ public final class ModReportProof {
 	 * The proof of a report.
 	 *
 	 * @param nonce the random number of the server
-	 * @param mods the mods that are loaded
-	 * @return the hash of the text, or an empty string if it could not be computed
-	 */
-	public static String compute(String nonce, List<ModReportPayload.ModInfo> mods) {
-		return compute(nonce, mods, List.of(), List.of(), List.of());
-	}
-
-	/**
-	 * The proof of a report, with the resource packs, the shaders and the injections.
-	 *
-	 * @param nonce the random number of the server
+	 * @param protocol the version of the protocol that the client speaks
+	 * @param status the status of the check of the client
+	 * @param modVersion the version of the mod that the player runs
 	 * @param mods the mods that are loaded
 	 * @param resourcePacks the resource packs of the player
 	 * @param shaders the shaders of the player
 	 * @param agents the injections of the player
-	 * @return the hash of the text
+	 * @return the hash of the text, or an empty string if it could not be computed
 	 */
-	public static String compute(String nonce, List<ModReportPayload.ModInfo> mods,
+	public static String compute(String nonce, String protocol, String status, String modVersion,
+			List<ModReportPayload.ModInfo> mods,
 			List<ModReportPayload.ArtefactInfo> resourcePacks,
 			List<ModReportPayload.ArtefactInfo> shaders,
 			List<ModReportPayload.ArtefactInfo> agents) {
 		try {
 			MessageDigest digest = MessageDigest.getInstance("SHA-256");
 
-			return java.util.HexFormat.of().formatHex(digest.digest(text(nonce, mods,
-					resourcePacks, shaders, agents).getBytes(StandardCharsets.UTF_8)));
+			return java.util.HexFormat.of().formatHex(digest.digest(text(nonce, protocol, status,
+					modVersion, mods, resourcePacks, shaders, agents)
+					.getBytes(StandardCharsets.UTF_8)));
 		} catch (NoSuchAlgorithmException e) {
 			return "";
 		}
@@ -159,27 +151,18 @@ public final class ModReportProof {
 	 * Whether the proof of a report is the right one.
 	 *
 	 * @param nonce the random number the server sent
-	 * @param mods the mods the client reported
 	 * @param proof the proof the client sent
-	 * @return whether the proof fits
-	 */
-	public static boolean matches(String nonce, List<ModReportPayload.ModInfo> mods, String proof) {
-		return matches(nonce, mods, proof, List.of(), List.of(), List.of());
-	}
-
-	/**
-	 * Whether the proof of a report is the right one, with the resource packs, the
-	 * shaders and the injections.
-	 *
-	 * @param nonce the random number the server sent
+	 * @param protocol the version of the protocol that the client named
+	 * @param status the status of the check that the client named
+	 * @param modVersion the version of the mod that the client named
 	 * @param mods the mods the client reported
-	 * @param proof the proof the client sent
 	 * @param resourcePacks the resource packs the client reported
 	 * @param shaders the shaders the client reported
 	 * @param agents the injections the client reported
 	 * @return whether the proof fits
 	 */
-	public static boolean matches(String nonce, List<ModReportPayload.ModInfo> mods, String proof,
+	public static boolean matches(String nonce, String proof, String protocol, String status,
+			String modVersion, List<ModReportPayload.ModInfo> mods,
 			List<ModReportPayload.ArtefactInfo> resourcePacks,
 			List<ModReportPayload.ArtefactInfo> shaders,
 			List<ModReportPayload.ArtefactInfo> agents) {
@@ -187,7 +170,8 @@ public final class ModReportProof {
 			return false;
 		}
 
-		String expected = compute(nonce, mods, resourcePacks, shaders, agents);
+		String expected = compute(nonce, protocol, status, modVersion, mods, resourcePacks,
+				shaders, agents);
 
 		return !expected.isEmpty() && expected.equalsIgnoreCase(proof.trim());
 	}

@@ -603,8 +603,14 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 				config.allowedAgents());
 
 		// Der Beweis umfasst auch die drei Listen: eine Liste, die nicht im Beweis
-		// steht, koennte auf dem Weg geaendert werden.
-		String proof = ModReportProof.compute(number, mods, packs, shaders, agents);
+		// steht, koennte auf dem Weg geaendert werden. Er umfasst ausserdem die
+		// Version des Protokolls, den Status der Pruefung und die Version der Mod -
+		// mit allen dreien entscheidet der Server.
+		ModReportPayload.Status state = statusOf(result);
+		String status = state.id();
+		String modVersion = SecureClientAdditions.version();
+		String proof = ModReportProof.compute(number, ModReportPayload.PROTOCOL_VERSION, status,
+				modVersion, mods, packs, shaders, agents);
 
 		// The number of the server is used once. Two threads could build a report at
 		// the same time - the tick handler and the challenge of the server - and only
@@ -616,11 +622,11 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 			return;
 		}
 
-		ClientPlayNetworking.send(ModReportPayload.report(username, statusOf(result), SecureClientAdditions.version(),
-				clientVersion(), mods, findings, number, proof, packs, shaders, agents));
+		ClientPlayNetworking.send(ModReportPayload.report(username, state, modVersion, clientVersion(),
+				mods, findings, number, proof, packs, shaders, agents));
 
 		SecureClientAdditions.LOGGER.info("The report of the client was sent ({} mods, status {})",
-				mods.size(), statusOf(result));
+				mods.size(), status);
 	}
 
 	/** The mods that are loaded, with the owner of every file. */
