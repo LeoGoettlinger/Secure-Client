@@ -38,8 +38,9 @@ public final class InstalledArtefacts {
 	 *
 	 * <p>Without it every jar of the pack has to be read again for every report and for
 	 * every opening of the admin menu - with fifty mods that takes seconds. The cache
-	 * remembers the hash of a file together with its size and its time, so that a file
-	 * that was not changed does not have to be read again.</p>
+	 * remembers the hash of a file together with its size, its time and a fingerprint
+	 * of its content, so that a file that was not changed does not have to be read
+	 * again - and a file that was replaced does not get the old hash.</p>
 	 */
 	private static HashCache cache;
 

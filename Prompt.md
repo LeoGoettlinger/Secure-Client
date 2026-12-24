@@ -361,6 +361,24 @@ sie selbst eintragt.
   nur die Mods des offiziellen Packs.
 * **Resource Packs und Shader** sind davon nicht betroffen - die kann man frei ergaenzen.
 
+### Der Cache der Hashes
+
+Der Client merkt sich den SHA-256 einer Datei, damit er sie nicht bei jeder Pruefung
+neu lesen muss - ein Pack mit fuenfzig Mods braucht sonst Sekunden, und das Admin-Menue
+waere dann langsam. Der Cache liegt in
+`<gameDir>/secure-client-additions/cache/hashes.json`.
+
+Damit der Cache keine ausgetauschte Datei als erlaubt durchwinkt, merkt er sich zu der
+Groesse und der Zeit der Datei noch einen **Fingerabdruck** des Inhalts: einen Hash
+ueber den Anfang, die Mitte und das Ende der Datei. Eine Datei, die ausgetauscht wurde
+und dabei ihre Groesse und ihre Zeit behaelt, hat trotzdem einen anderen Fingerabdruck -
+bei einer JAR ist das das Verzeichnis am Ende der Datei, in dem die Pruefsummen der
+Eintraege stehen.
+
+Der Fingerabdruck ist eine **Stichprobe, kein Beweis**: wer die Datei und den Cache
+aendern kann, kann auch eine Datei bauen, die die Stichprobe trifft. Der Cache ist eine
+Beschleunigung und keine Entscheidung - die Entscheidung faellt die Allowlist.
+
 ### Die Mod aktualisiert sich selbst
 
 Die Allowlist darf die **Mod selbst** benennen. Dann aktualisiert sich der Client von der

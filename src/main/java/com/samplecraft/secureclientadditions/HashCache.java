@@ -27,10 +27,10 @@ import com.google.gson.JsonParser;
  * the admin menu is opened, and a pack with fifty mods takes seconds - the jar files have
  * to be read completely, and the game waits for it.</p>
  *
- * <p>This cache remembers the hash of a file together with the size and the time of the
- * file. A file that was changed has another size or another time, and then the hash is
- * calculated again. A file that was not changed keeps its hash, and the game does not
- * wait.</p>
+ * <p>This cache remembers the hash of a file together with the size, the time and a
+ * fingerprint of the content of the file. A file that was changed has another size or
+ * another time, and then the hash is calculated again. A file that was not changed keeps
+ * its hash, and the game does not wait.</p>
  *
  * <p>The cache is a speed-up, never a decision. It never says that a file is allowed - that
  * is the job of the allow list and of {@link ArtefactRules}. It only remembers what was
@@ -45,11 +45,11 @@ public final class HashCache {
 	public static final String FILE_NAME = "hashes.json";
 
 	/** The version of the format of the cache. */
-	private static final int FORMAT = 2;
+	private static final int FORMAT = 3;
 
 	/**
-	 * How many bytes of the beginning and of the end of a file belong to the
-	 * fingerprint.
+	 * How many bytes of the beginning, of the middle and of the end of a file belong
+	 * to the fingerprint.
 	 */
 	private static final int FINGERPRINT_BYTES = 4096;
 
@@ -264,11 +264,21 @@ public final class HashCache {
 	 * and the time can be set back. The cache would then answer with the hash of the
 	 * old file - and a cheat would pass the check.</p>
 	 *
-	 * <p>The fingerprint closes that door. It is a hash over the first and the last
-	 * four kilobytes of the file. A file that was replaced has to have the same
-	 * beginning and the same end to be taken for the old one - for a jar that is the
-	 * Verzeichnis am Ende der Datei, und das kann man nicht mit einem anderen Inhalt
-	 * nachbauen.</p>
+	 * <p>The fingerprint closes that door. It is a hash over the first, the middle and
+	 * the last four kilobytes of the file. A file that was replaced has to have the
+	 * same beginning, the same middle and the same end to be taken for the old one -
+	 * for a jar that is the Verzeichnis am Ende der Datei: ein anderes Jar hat ein
+	 * anderes Verzeichnis, weil das Verzeichnis die Pruefsummen der Eintraege
+	 * enthaelt.</p>
+	 *
+	 * <p>Eine Datei bis zu zwanzig Kilobyte wird ganz gelesen - da ist der
+	 * Fingerabdruck der Hash der ganzen Datei.</p>
+	 *
+	 * <p><strong>Der Fingerabdruck ist kein Beweis.</strong> Er ist eine Stichprobe,
+	 * kein Beweis fuer dieselbe Datei: wer die Datei und den Cache aendern kann, kann
+	 * auch eine Datei bauen, die die Stichprobe trifft. Der Cache ist eine
+	 * Beschleunigung und keine Entscheidung - wer eine Datei austauschen kann, kann
+	 * auch die Mod aendern, die den Cache liest.</p>
 	 *
 	 * @param file the file
 	 * @return the fingerprint, or an empty string
@@ -280,45 +290,62 @@ public final class HashCache {
 
 		try {
 			MessageDigest digest = MessageDigest.getInstance("SHA-256");
-			byte[] buffer = new byte[FINGERPRINT_BYTES];
 			long size = Files.size(file);
-			int read;
 
-			try (var stream = Files.newInputStream(file)) {
-				read = stream.read(buffer);
+			if (size <= 5L * FINGERPRINT_BYTES) {
+				// Eine kleine Datei wird ganz gelesen - das ist der Beweis.
+				try (var stream = Files.newInputStream(file)) {
+					byte[] buffer = new byte[16384];
+					int read;
 
-				if (read > 0) {
-					digest.update(buffer, 0, read);
+					while ((read = stream.read(buffer)) > 0) {
+						digest.update(buffer, 0, read);
+					}
 				}
+
+				return HexFormat.of().formatHex(digest.digest());
 			}
 
-			if (size > FINGERPRINT_BYTES) {
-				// Das Ende der Datei gehoert auch zum Fingerabdruck.
-				try (var channel = java.nio.channels.FileChannel.open(file,
-						java.nio.file.StandardOpenOption.READ)) {
-					channel.position(size - FINGERPRINT_BYTES);
-
-					java.nio.ByteBuffer last = java.nio.ByteBuffer.allocate(FINGERPRINT_BYTES);
-					int total = 0;
-
-					while (last.hasRemaining() && total < FINGERPRINT_BYTES) {
-						int count = channel.read(last);
-
-						if (count <= 0) {
-							break;
-						}
-
-						total += count;
-					}
-
-					digest.update(last.array(), 0, total);
-				}
+			try (var channel = java.nio.channels.FileChannel.open(file,
+					java.nio.file.StandardOpenOption.READ)) {
+				// Der Anfang, die Mitte und das Ende der Datei.
+				window(digest, channel, 0);
+				window(digest, channel, (size - FINGERPRINT_BYTES) / 2);
+				window(digest, channel, size - FINGERPRINT_BYTES);
 			}
 
 			return HexFormat.of().formatHex(digest.digest());
 		} catch (IOException | NoSuchAlgorithmException e) {
 			return "";
 		}
+	}
+
+	/**
+	 * Reads a window of the file into the fingerprint.
+	 *
+	 * @param digest the hash
+	 * @param channel the file
+	 * @param at where the window begins
+	 * @throws IOException when the file cannot be read
+	 */
+	private static void window(MessageDigest digest, java.nio.channels.FileChannel channel, long at)
+			throws IOException {
+		channel.position(at);
+
+		java.nio.ByteBuffer buffer = java.nio.ByteBuffer.allocate(FINGERPRINT_BYTES);
+		int total = 0;
+
+		while (buffer.hasRemaining() && total < FINGERPRINT_BYTES) {
+			int count = channel.read(buffer);
+
+			if (count <= 0) {
+				break;
+			}
+
+			total += count;
+		}
+
+		digest.update(buffer.array(), 0, total);
 	}
 
 	/**

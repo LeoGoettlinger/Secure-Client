@@ -135,6 +135,82 @@ public class HashCacheTest {
 				"der Fingerabdruck muss den Wechsel bemerken");
 	}
 
+	/**
+	 * A file whose middle was changed is not the file the cache knows.
+	 *
+	 * <p>The attacker keeps the beginning and the end of the file and changes only the
+	 * middle, so that the file has the same size and the same time. The fingerprint
+	 * takes a sample out of the middle as well - otherwise the cache would answer with
+	 * the hash of the old file and the cheat would pass.</p>
+	 */
+	@Test
+	public void eineDateiMitAnderemInhaltInDerMitteWirdNichtAngenommen() throws Exception {
+		Path file = Files.createTempFile("hash", ".jar");
+
+		byte[] inhalt = new byte[65536];
+		java.util.Arrays.fill(inhalt, 0, 4096, (byte) 'a');
+		java.util.Arrays.fill(inhalt, 4096, 61440, (byte) 'x');
+		java.util.Arrays.fill(inhalt, 61440, 65536, (byte) 'b');
+
+		Files.write(file, inhalt);
+
+		BasicFileAttributes before = attributes(file);
+		HashCache cache = HashCache.read(null);
+
+		cache.remember(file, before, BEKANNT, HashCache.fingerprint(file));
+
+		// Nur die Mitte wird geaendert: Anfang und Ende bleiben gleich.
+		inhalt[30720] = 'y';
+
+		Files.write(file, inhalt);
+		Files.setLastModifiedTime(file, before.lastModifiedTime());
+
+		assertEquals(before.size(), attributes(file).size(), "die Groesse muss gleich sein");
+		assertEquals(before.lastModifiedTime(), attributes(file).lastModifiedTime(),
+				"die Zeit muss gleich sein");
+
+		assertEquals("", cache.cached(file, attributes(file), HashCache.fingerprint(file)),
+				"eine Datei mit anderem Inhalt darf nicht aus dem Cache kommen");
+	}
+
+	/**
+	 * A small file is read completely.
+	 *
+	 * <p>The fingerprint of a small file is the hash of the whole file - there is
+	 * nothing to sample.</p>
+	 */
+	@Test
+	public void derFingerabdruckEinerKleinenDateiIstDerGanzeInhalt() throws Exception {
+		Path file = Files.createTempFile("hash", ".jar");
+
+		Files.writeString(file, "aaaa", StandardCharsets.UTF_8);
+
+		assertEquals(HashCache.hash(file), HashCache.fingerprint(file),
+				"eine kleine Datei wird ganz gelesen");
+	}
+
+	/**
+	 * A cache of the previous format is thrown away.
+	 *
+	 * <p>The fingerprint was extended: the old entries do not have the sample out of
+	 * the middle of the file and must not be used any more.</p>
+	 */
+	@Test
+	public void einCacheDesVorigenFormatsWirdVerworfen() throws Exception {
+		Path cacheFile = Files.createTempFile("hashes", ".json");
+		Path file = Files.createTempFile("hash", ".jar");
+
+		Files.writeString(cacheFile,
+				"{\"format\": 2, \"files\": {\"" + file.toAbsolutePath() + "\": "
+						+ "{\"hash\": \"" + BEKANNT + "\", \"size\": 0, \"time\": 0, "
+						+ "\"fingerprint\": \"abc\"}}}");
+
+		HashCache cache = HashCache.read(cacheFile);
+
+		assertEquals(0, cache.entries(), "ein Cache des vorigen Formats darf nicht benutzt werden");
+		assertEquals("", cache.cached(file, attributes(file), HashCache.fingerprint(file)));
+	}
+
 	@Test
 	public void derCacheUeberlebtDasSchreibenUndLesen() throws Exception {
 		Path cacheFile = Files.createTempFile("hashes", ".json");
