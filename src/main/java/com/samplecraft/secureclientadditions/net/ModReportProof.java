@@ -51,6 +51,29 @@ public final class ModReportProof {
 	 * @return the text
 	 */
 	public static String text(String nonce, List<ModReportPayload.ModInfo> mods) {
+		return text(nonce, mods, List.of(), List.of(), List.of());
+	}
+
+	/**
+	 * The text the hash is built from, with the resource packs, the shaders and the
+	 * injections.
+	 *
+	 * <p>The artefacts belong to the proof for the same reason as the file name of a mod:
+	 * the allow list may name a file, and a name that is not covered by the proof could be
+	 * changed on the way. The server would then check a file that the client never
+	 * reported.</p>
+	 *
+	 * @param nonce the random number of the server
+	 * @param mods the mods that are loaded
+	 * @param resourcePacks the resource packs of the player
+	 * @param shaders the shaders of the player
+	 * @param agents the injections of the player
+	 * @return the text
+	 */
+	public static String text(String nonce, List<ModReportPayload.ModInfo> mods,
+			List<ModReportPayload.ArtefactInfo> resourcePacks,
+			List<ModReportPayload.ArtefactInfo> shaders,
+			List<ModReportPayload.ArtefactInfo> agents) {
 		List<ModReportPayload.ModInfo> sorted = new ArrayList<>();
 
 		if (mods != null) {
@@ -69,7 +92,32 @@ public final class ModReportProof {
 			builder.append(':').append(mod.file() == null ? "" : mod.file());
 		}
 
+		artefacts(builder, "pack", resourcePacks);
+		artefacts(builder, "shader", shaders);
+		artefacts(builder, "agent", agents);
+
 		return builder.toString();
+	}
+
+	/** Writes a list of artefacts into the text of the proof. */
+	private static void artefacts(StringBuilder builder, String what,
+			List<ModReportPayload.ArtefactInfo> artefacts) {
+		List<ModReportPayload.ArtefactInfo> sorted = new ArrayList<>();
+
+		if (artefacts != null) {
+			sorted.addAll(artefacts);
+		}
+
+		sorted.sort(Comparator.comparing(artefact -> artefact.name() == null ? "" : artefact.name(),
+				Comparator.nullsFirst(String::compareTo)));
+
+		for (ModReportPayload.ArtefactInfo artefact : sorted) {
+			builder.append('|').append(what);
+			builder.append(':').append(artefact.name() == null ? "" : artefact.name());
+			builder.append(':').append(artefact.sha256() == null ? "" : artefact.sha256());
+			builder.append(':').append(artefact.version() == null ? "" : artefact.version());
+			builder.append(':').append(artefact.file() == null ? "" : artefact.file());
+		}
 	}
 
 	/**
@@ -80,11 +128,28 @@ public final class ModReportProof {
 	 * @return the hash of the text, or an empty string if it could not be computed
 	 */
 	public static String compute(String nonce, List<ModReportPayload.ModInfo> mods) {
+		return compute(nonce, mods, List.of(), List.of(), List.of());
+	}
+
+	/**
+	 * The proof of a report, with the resource packs, the shaders and the injections.
+	 *
+	 * @param nonce the random number of the server
+	 * @param mods the mods that are loaded
+	 * @param resourcePacks the resource packs of the player
+	 * @param shaders the shaders of the player
+	 * @param agents the injections of the player
+	 * @return the hash of the text
+	 */
+	public static String compute(String nonce, List<ModReportPayload.ModInfo> mods,
+			List<ModReportPayload.ArtefactInfo> resourcePacks,
+			List<ModReportPayload.ArtefactInfo> shaders,
+			List<ModReportPayload.ArtefactInfo> agents) {
 		try {
 			MessageDigest digest = MessageDigest.getInstance("SHA-256");
 
-			return java.util.HexFormat.of().formatHex(
-					digest.digest(text(nonce, mods).getBytes(StandardCharsets.UTF_8)));
+			return java.util.HexFormat.of().formatHex(digest.digest(text(nonce, mods,
+					resourcePacks, shaders, agents).getBytes(StandardCharsets.UTF_8)));
 		} catch (NoSuchAlgorithmException e) {
 			return "";
 		}
@@ -99,11 +164,30 @@ public final class ModReportProof {
 	 * @return whether the proof fits
 	 */
 	public static boolean matches(String nonce, List<ModReportPayload.ModInfo> mods, String proof) {
+		return matches(nonce, mods, proof, List.of(), List.of(), List.of());
+	}
+
+	/**
+	 * Whether the proof of a report is the right one, with the resource packs, the
+	 * shaders and the injections.
+	 *
+	 * @param nonce the random number the server sent
+	 * @param mods the mods the client reported
+	 * @param proof the proof the client sent
+	 * @param resourcePacks the resource packs the client reported
+	 * @param shaders the shaders the client reported
+	 * @param agents the injections the client reported
+	 * @return whether the proof fits
+	 */
+	public static boolean matches(String nonce, List<ModReportPayload.ModInfo> mods, String proof,
+			List<ModReportPayload.ArtefactInfo> resourcePacks,
+			List<ModReportPayload.ArtefactInfo> shaders,
+			List<ModReportPayload.ArtefactInfo> agents) {
 		if (proof == null || proof.isBlank()) {
 			return false;
 		}
 
-		String expected = compute(nonce, mods);
+		String expected = compute(nonce, mods, resourcePacks, shaders, agents);
 
 		return !expected.isEmpty() && expected.equalsIgnoreCase(proof.trim());
 	}

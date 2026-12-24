@@ -1,19 +1,17 @@
 package com.samplecraft.secureclientadditions.client;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
 import com.samplecraft.secureclientadditions.ArtefactOwnership;
 import com.samplecraft.secureclientadditions.ArtefactRules;
+import com.samplecraft.secureclientadditions.HashCache;
 import com.samplecraft.secureclientadditions.JvmInjection;
 import com.samplecraft.secureclientadditions.ModInfo;
 import com.samplecraft.secureclientadditions.ModsFolder;
@@ -34,6 +32,45 @@ import net.fabricmc.loader.api.metadata.ModOrigin;
 public final class InstalledArtefacts {
 	/** Whether the folder with the mods was already written into the log. */
 	private static boolean reported;
+
+	/**
+	 * The cache of the hashes.
+	 *
+	 * <p>Without it every jar of the pack has to be read again for every report and for
+	 * every opening of the admin menu - with fifty mods that takes seconds. The cache
+	 * remembers the hash of a file together with its size and its time, so that a file
+	 * that was not changed does not have to be read again.</p>
+	 */
+	private static HashCache cache;
+
+	/** The cache of the hashes, read when it is needed. */
+	private static synchronized HashCache cache() {
+		if (cache == null) {
+			cache = HashCache.read(cacheFile());
+		}
+
+		return cache;
+	}
+
+	/** The file of the cache of the hashes. */
+	public static Path cacheFile() {
+		return gameDirectory().resolve("secure-client-additions").resolve("cache")
+				.resolve(HashCache.FILE_NAME);
+	}
+
+	/**
+	 * Writes the cache of the hashes.
+	 *
+	 * <p>It is written when the game ends, so that the next start does not have to read
+	 * all the jar files again.</p>
+	 */
+	public static void saveCache() {
+		HashCache current = cache;
+
+		if (current != null) {
+			current.write();
+		}
+	}
 
 	/** A single installed file (mod jar, resource pack, shader pack, agent, ...). */
 	public record Artefact(
@@ -565,26 +602,37 @@ public final class InstalledArtefacts {
 				&& file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar");
 	}
 
-	/** Calculates the SHA-256 hash of a file. */
+	/**
+	 * Calculates the SHA-256 hash of a file.
+	 *
+	 * <p>The cache is asked first. It only answers when the file still has the size and the
+	 * time it had when the hash was calculated - a file that was changed is read again.</p>
+	 *
+	 * @param file the file
+	 * @return the hash, or an empty string
+	 */
 	public static String hash(Path file) {
 		if (file == null || !Files.isRegularFile(file)) {
 			return "";
 		}
 
 		try {
-			MessageDigest digest = MessageDigest.getInstance("SHA-256");
+			BasicFileAttributes attributes = Files.readAttributes(file, BasicFileAttributes.class);
+			HashCache current = cache();
+			String cached = current.cached(file, attributes);
 
-			try (InputStream stream = Files.newInputStream(file)) {
-				byte[] buffer = new byte[16384];
-				int read;
-
-				while ((read = stream.read(buffer)) > 0) {
-					digest.update(buffer, 0, read);
-				}
+			if (!cached.isBlank()) {
+				return cached;
 			}
 
-			return HexFormat.of().formatHex(digest.digest());
-		} catch (IOException | NoSuchAlgorithmException e) {
+			String hash = HashCache.hash(file);
+
+			if (!hash.isBlank()) {
+				current.remember(file, attributes, hash);
+			}
+
+			return hash;
+		} catch (IOException e) {
 			SecureClientAdditions.LOGGER.warn("Could not hash {}: {}", file, e.toString());
 			return "";
 		}

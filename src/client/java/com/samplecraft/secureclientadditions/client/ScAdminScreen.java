@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.samplecraft.secureclientadditions.AllowlistArtefacts;
 import com.samplecraft.secureclientadditions.AllowlistWriter;
 import com.samplecraft.secureclientadditions.FileBlocking;
 import com.samplecraft.secureclientadditions.ModPackCompare;
@@ -162,6 +163,12 @@ public class ScAdminScreen extends Screen {
 	/** How far the text is scrolled down. */
 	private int scroll;
 
+	/** The reading of the artefacts, while it runs. */
+	private java.util.concurrent.CompletableFuture<ScAdminData> pending;
+
+	/** The data that was read, while the screen does not show it yet. */
+	private ScAdminData done;
+
 	public ScAdminScreen() {
 		super(Component.literal("Secure Client - Administration"));
 	}
@@ -182,10 +189,43 @@ public class ScAdminScreen extends Screen {
 		this.rebuild();
 	}
 
+	/**
+	 * Whether the artefacts are still being read.
+	 *
+	 * @return whether the screen is waiting for the files
+	 */
+	private boolean loading() {
+		return this.done == null;
+	}
+
+	/**
+	 * Takes the result of the background work, when it is there.
+	 *
+	 * <p>The reading of the artefacts happens in the background, so that opening the
+	 * menu does not freeze the game. When the result arrives, the page is built
+	 * again.</p>
+	 */
+	private void update() {
+		if (this.done == null && this.pending == null) {
+			this.pending = AdminArtefacts.get().thenApply(data -> {
+				this.done = data;
+				return data;
+			});
+		}
+
+		if (this.pending != null && this.pending.isDone() && this.done != null
+				&& this.data != this.done) {
+			this.data = this.done;
+			this.pending = null;
+			this.rebuild();
+		}
+	}
+
 	/** Builds the lines of the page that is shown. */
 	private void rebuild() {
 		if (this.data == null) {
-			this.data = ScAdminData.collect();
+			// The artefacts are read in the background - the screen opens right away.
+			this.data = AdminArtefacts.current();
 		}
 
 		List<Row> rows = new ArrayList<>();
@@ -208,6 +248,12 @@ public class ScAdminScreen extends Screen {
 	/** The page with the state of the client. */
 	private List<Row> pageOverview() {
 		List<Row> rows = new ArrayList<>();
+
+		if (this.loading()) {
+			rows.add(new Row("Die Dateien werden gelesen ... das dauert einen Moment.",
+					COLOR_TEXT, 0, null));
+			rows.add(new Row("", COLOR_TEXT, 0, null));
+		}
 
 		for (String line : this.data.overview()) {
 			rows.add(new Row(line, colourOfOverview(line), 0, null));
@@ -572,6 +618,8 @@ public class ScAdminScreen extends Screen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+		this.update();
+
 		AdminLayout.Geometry g = geometry();
 
 		int left = g.left();
@@ -846,7 +894,11 @@ public class ScAdminScreen extends Screen {
 	 * pastes the text into the allow list of the mod pack repository.</p>
 	 */
 	private void createDraft() {
-		String text = this.data.allowlistDraft();
+		String text = AllowlistArtefacts.toDraft(
+				this.data.allowlistDraft(),
+				AllowlistArtefacts.toJson(this.data.allowlistDraftResourcePacks()),
+				AllowlistArtefacts.toJson(this.data.allowlistDraftShaders()),
+				AllowlistArtefacts.toJson(this.data.allowlistDraftAgents()));
 		Path file = ScAdminData.allowlistDraftFile();
 
 		try {

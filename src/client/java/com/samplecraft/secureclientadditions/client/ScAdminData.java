@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.samplecraft.secureclientadditions.AllowlistArtefacts;
 import com.samplecraft.secureclientadditions.AllowlistWriter;
 import com.samplecraft.secureclientadditions.ArtefactAction;
 import com.samplecraft.secureclientadditions.ArtefactOwner;
@@ -46,6 +47,19 @@ public final class ScAdminData {
 		this.injections = injections;
 		this.config = config;
 		this.settings = settings;
+	}
+
+	/**
+	 * The empty data of the menu.
+	 *
+	 * <p>This is what the screen shows while the artefacts are read in the background.
+	 * The numbers are zero and the lists are empty - nothing is invented.</p>
+	 *
+	 * @return the empty data
+	 */
+	public static ScAdminData empty() {
+		return new ScAdminData(List.of(), InstalledArtefacts.ownership(), List.of(), List.of(),
+				List.of(), ScConfigService.get().config(), AdminSettings.get());
 	}
 
 	/**
@@ -271,6 +285,61 @@ public final class ScAdminData {
 	public String allowlistDraft() {
 		return AllowlistWriter.toJson(
 				AllowlistWriter.entries(loadedMods(), this.config.allowedMods()));
+	}
+
+	/**
+	 * The entries of the resource packs for the allow list.
+	 *
+	 * @return the entries
+	 */
+	public List<AllowlistArtefacts.Entry> allowlistDraftResourcePacks() {
+		return AllowlistArtefacts.resourcePacks(resourcePackFiles(), this.config.allowedResourcePacks());
+	}
+
+	/**
+	 * The entries of the shaders for the allow list.
+	 *
+	 * @return the entries
+	 */
+	public List<AllowlistArtefacts.Entry> allowlistDraftShaders() {
+		return AllowlistArtefacts.shaders(shaderFiles(), this.config.allowedShaders());
+	}
+
+	/**
+	 * The entries of the injections for the allow list.
+	 *
+	 * @return the entries
+	 */
+	public List<AllowlistArtefacts.Entry> allowlistDraftAgents() {
+		return AllowlistArtefacts.agents(agentFiles(), this.config.allowedAgents());
+	}
+
+	/** The resource packs of the player, as files for the allow list. */
+	private List<AllowlistArtefacts.File> resourcePackFiles() {
+		return files(this.resourcePacks);
+	}
+
+	/** The shaders of the player, as files for the allow list. */
+	private List<AllowlistArtefacts.File> shaderFiles() {
+		return files(this.shaders);
+	}
+
+	/** The injections of the player, as files for the allow list. */
+	private List<AllowlistArtefacts.File> agentFiles() {
+		return files(this.injections);
+	}
+
+	/** The artefacts of the player, as files for the allow list. */
+	private static List<AllowlistArtefacts.File> files(List<InstalledArtefacts.Artefact> artefacts) {
+		List<AllowlistArtefacts.File> files = new ArrayList<>();
+
+		for (InstalledArtefacts.Artefact artefact : artefacts == null
+				? List.<InstalledArtefacts.Artefact>of() : artefacts) {
+			files.add(new AllowlistArtefacts.File(artefact.name(), artefact.sha256(),
+					artefact.fileName()));
+		}
+
+		return files;
 	}
 
 	/**

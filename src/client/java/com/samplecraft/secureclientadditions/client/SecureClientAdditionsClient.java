@@ -26,6 +26,7 @@ import com.samplecraft.secureclientadditions.net.ModReportPayload;
 import com.samplecraft.secureclientadditions.net.ModReportProof;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -68,6 +69,23 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 	 */
 	private static volatile boolean nonceUsed;
 
+	/**
+	 * The thread that reads the files of the player.
+	 *
+	 * <p>Reading the files means hashing dozens of jars - that takes seconds. It
+	 * happens here, so that the game does not freeze while the check runs.</p>
+	 */
+	private static final java.util.concurrent.ExecutorService CHECKER =
+			java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+				Thread thread = new Thread(runnable, "secure-client-check");
+				thread.setDaemon(true);
+				return thread;
+			});
+
+	/** Whether a check is running right now. */
+	private static final java.util.concurrent.atomic.AtomicBoolean checkRunning =
+			new java.util.concurrent.atomic.AtomicBoolean();
+
 	/** The result of the last check - the answer to the challenge of the server. */
 	private static volatile ArtefactChecker.Result lastResult;
 
@@ -87,6 +105,8 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 		registerScreenHooks();
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> onTick(client));
+
+		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> InstalledArtefacts.saveCache());
 
 		SecureClientAdditions.LOGGER.info("Secure Client Additions client initialised");
 	}
@@ -421,7 +441,43 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 	}
 
 	private void runChecks(Minecraft client, ScConfig.Data config) {
-		ArtefactChecker.Result result = ArtefactChecker.check(config);
+		// Das Lesen der Dateien dauert Sekunden - es passiert im Hintergrund,
+		// damit das Spiel nicht einfriert. Das Pruefen der Dateien selbst
+		// braucht kein Minecraft und darf daher im Hintergrund laufen.
+		if (!checkRunning.compareAndSet(false, true)) {
+			SecureClientAdditions.LOGGER.info("A check is already running - it is not started again");
+			return;
+		}
+
+		java.util.concurrent.CompletableFuture
+				.supplyAsync(() -> ArtefactChecker.check(config), CHECKER)
+				.thenAccept(result -> {
+					// Die Dateien werden fuer den Report im Hintergrund gelesen.
+					// Der Report, den der Server anfragt, muss sie nicht mehr hashen.
+					AdminArtefacts.refresh();
+
+					client.execute(() -> applyCheck(client, config, result));
+				})
+				.whenComplete((result, error) -> {
+					checkRunning.set(false);
+
+					if (error != null) {
+						SecureClientAdditions.LOGGER.warn("The check failed: {}", error.toString());
+					}
+				});
+	}
+
+	/**
+	 * Takes the result of the check and does what it says.
+	 *
+	 * @param client the game
+	 * @param config the configuration of the mod pack
+	 * @param result what the check found
+	 */
+	private void applyCheck(Minecraft client, ScConfig.Data config, ArtefactChecker.Result result) {
+		if (result == null) {
+			return;
+		}
 
 		// The result is kept: the answer to the challenge of the server names the
 		// findings of the last check, even when the check ran a while ago.
@@ -486,10 +542,31 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 		List<ModReportPayload.Finding> findings = result == null ? List.of() : reportedFindings(result);
 
 		String username = client.getGameProfile().name();
-		String proof = ModReportProof.compute(number, mods);
+
+		// Der Server soll die ganze Installation des Spielers pruefen koennen, nicht
+		// nur die Mods. Die Packs, die Shader und die Injectionen kommen deshalb mit.
+		//
+		// Die Dateien, die schon im Hintergrund gelesen wurden, werden genommen: das
+		// Hashen von Dutzenden Dateien dauert zu lange fuer den Thread, der das
+		// Spiel zeichnet.
+		ScAdminData known = AdminArtefacts.isReady() ? AdminArtefacts.current() : null;
+
+		List<ModReportPayload.ArtefactInfo> packs = reportedArtefacts(config,
+				known == null ? InstalledArtefacts.resourcePacks() : known.resourcePacks(),
+				config.allowedResourcePacks());
+		List<ModReportPayload.ArtefactInfo> shaders = reportedArtefacts(config,
+				known == null ? InstalledArtefacts.shaders() : known.shaders(),
+				config.allowedShaders());
+		List<ModReportPayload.ArtefactInfo> agents = reportedArtefacts(config,
+				known == null ? InstalledArtefacts.injections() : known.injections(),
+				config.allowedAgents());
+
+		// Der Beweis umfasst auch die drei Listen: eine Liste, die nicht im Beweis
+		// steht, koennte auf dem Weg geaendert werden.
+		String proof = ModReportProof.compute(number, mods, packs, shaders, agents);
 
 		ClientPlayNetworking.send(ModReportPayload.report(username, statusOf(result), SecureClientAdditions.version(),
-				clientVersion(), mods, findings, number, proof));
+				clientVersion(), mods, findings, number, proof, packs, shaders, agents));
 
 		nonceUsed = true;
 
@@ -515,6 +592,35 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 		}
 
 		return mods;
+	}
+
+	/**
+	 * The resource packs, the shaders or the injections, with the owner of every file.
+	 *
+	 * <p>Only the files of the player are reported. A file of the launcher is not his and
+	 * must not be held against him.</p>
+	 *
+	 * @param config the configuration of the mod pack
+	 * @param artefacts the files of the player
+	 * @param allowList the entries of the mod pack for this kind of file
+	 * @return the files for the report
+	 */
+	private static List<ModReportPayload.ArtefactInfo> reportedArtefacts(ScConfig.Data config,
+			List<InstalledArtefacts.Artefact> artefacts, List<ScConfig.AllowedEntry> allowList) {
+		List<ModReportPayload.ArtefactInfo> reported = new ArrayList<>();
+		ArtefactOwnership ownership = InstalledArtefacts.ownership();
+
+		for (InstalledArtefacts.Artefact artefact : artefacts == null
+				? List.<InstalledArtefacts.Artefact>of() : artefacts) {
+			ScConfig.AllowedEntry entry = ArtefactChecker.findEntry(allowList, artefact);
+			ArtefactOwner owner = ArtefactRules.ownerOf(entry, ownership.ownerOf(artefact.file()),
+					false, artefact.fileName());
+
+			reported.add(new ModReportPayload.ArtefactInfo(artefact.kind().label(), artefact.name(),
+					artefact.version(), artefact.sha256(), owner.name(), artefact.fileName()));
+		}
+
+		return reported;
 	}
 
 	/** The findings of the check. */

@@ -76,7 +76,8 @@ src/client/java/com/samplecraft/secureclientadditions/client/ScResetter.java
 src/client/java/com/samplecraft/secureclientadditions/client/ScSelfUpdate.java
 src/client/java/com/samplecraft/secureclientadditions/client/AdminMenuAccess.java
 src/client/java/com/samplecraft/secureclientadditions/client/ScAdminData.java
-src/client/java/com/samplecraft/secureclientadditions/client/ScAdminScreen.java"
+src/client/java/com/samplecraft/secureclientadditions/client/ScAdminScreen.java
+src/client/java/com/samplecraft/secureclientadditions/client/AdminArtefacts.java"
 
 if ! compile "$OUT" "$STUBS/out" \
 	$(find src/main/java/com/samplecraft/secureclientadditions/config -name '*.java') \
@@ -86,6 +87,8 @@ if ! compile "$OUT" "$STUBS/out" \
 	src/main/java/com/samplecraft/secureclientadditions/ArtefactAction.java \
 	src/main/java/com/samplecraft/secureclientadditions/ArtefactOwnership.java \
 	src/main/java/com/samplecraft/secureclientadditions/AllowlistWriter.java \
+	src/main/java/com/samplecraft/secureclientadditions/AllowlistArtefacts.java \
+	src/main/java/com/samplecraft/secureclientadditions/HashCache.java \
 	src/main/java/com/samplecraft/secureclientadditions/ModPackCompare.java \
 	src/main/java/com/samplecraft/secureclientadditions/CleanupHelper.java \
 	src/main/java/com/samplecraft/secureclientadditions/FileBlocking.java \
@@ -106,6 +109,8 @@ if ! compile "$TOUT" "$STUBS/out:$OUT" \
 	$(find src/test/java/com/samplecraft/secureclientadditions/net -name '*.java') \
 	$(find src/test/java/com/samplecraft/secureclientadditions/client -name '*.java') \
 	src/test/java/com/samplecraft/secureclientadditions/ArtefactRulesTest.java \
+	src/test/java/com/samplecraft/secureclientadditions/HashCacheTest.java \
+	src/test/java/com/samplecraft/secureclientadditions/AllowlistArtefactsTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/ArtefactOwnershipTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/AllowlistWriterTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/ModPackCompareTest.java \
@@ -140,6 +145,13 @@ echo "Fuehre die Tests aus ..."
 	com.samplecraft.secureclientadditions.client.ScResetterTest \
 	com.samplecraft.secureclientadditions.client.AdminMenuAccessTest \
 	com.samplecraft.secureclientadditions.ArtefactRulesTest \
+	com.samplecraft.secureclientadditions.HashCacheTest \
+	com.samplecraft.secureclientadditions.AllowlistArtefactsTest \
+	com.samplecraft.secureclientadditions.net.ServerArtefactAuditTest \
+	com.samplecraft.secureclientadditions.net.ServerGateTest \
+	com.samplecraft.secureclientadditions.net.ReportRoundTripTest \
+	com.samplecraft.secureclientadditions.net.ServerReportCompletenessTest \
+	com.samplecraft.secureclientadditions.client.AdminArtefactsTest \
 	com.samplecraft.secureclientadditions.ArtefactOwnershipTest \
 	com.samplecraft.secureclientadditions.AllowlistWriterTest \
 	com.samplecraft.secureclientadditions.ModPackCompareTest \

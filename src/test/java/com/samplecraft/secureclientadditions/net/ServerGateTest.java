@@ -1,0 +1,145 @@
+package com.samplecraft.secureclientadditions.net;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import com.samplecraft.secureclientadditions.config.ScConfig;
+
+/**
+ * Tests the gate of the server: the fallback for everything that cannot be fixed on the
+ * client.
+ */
+public class ServerGateTest {
+	/**
+	 * A configuration with an allow list that names this mod in the given version.
+	 *
+	 * @param version the version the mod pack wants
+	 * @return the configuration
+	 */
+	private static ScConfig.Data config(String version) {
+		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("Secure Client Additions",
+				"secureclientadditions", "", "", version, "", "", "", "modpack", false);
+
+		return new ScConfig.Data(
+				"localhost", 25565, "Secure Client",
+				true, true, true, true, true, true, true,
+				15, 300,
+				false, "", "permanent", false,
+				List.of(entry), List.of(), List.of(), List.of(),
+				List.of(), true,
+				List.of(), List.of(), List.of(), List.of(),
+				true, true, null);
+	}
+
+	@Test
+	public void einSaubererReportIstErlaubt() {
+		ServerGate.Result result = ServerGate.statusOf("checks-ok");
+
+		assertTrue(result.isAllowed(), "ein sauberer Report muss erlaubt sein");
+		assertEquals("", result.message());
+	}
+
+	@Test
+	public void einReportMitGesperrtenDateienIstErlaubt() {
+		// Der Client hat die Datei umbenannt - das Spiel startet neu und die
+		// Datei wird nicht mehr geladen. Das ist kein Grund, den Spieler zu
+		// entfernen.
+		ServerGate.Result result = ServerGate.statusOf("checks-blocked");
+
+		assertTrue(result.isAllowed(), "eine gesperrte Datei ist kein Grund fuer das Gate");
+	}
+
+	@Test
+	public void einClientDerNichtsSperrenKonnteWirdEntfernt() {
+		ServerGate.Result result = ServerGate.statusOf("checks-failed");
+
+		assertFalse(result.isAllowed(), "der Spieler muss entfernt werden");
+		assertEquals(ServerGate.Decision.COULD_NOT_BLOCK, result.decision());
+	}
+
+	@Test
+	public void einFehlenderReportIstNichtErlaubt() {
+		ServerGate.Result result = ServerGate.statusOf("");
+
+		assertFalse(result.isAllowed(), "ohne Report darf der Spieler nicht spielen");
+		assertEquals(ServerGate.Decision.NO_REPORT, result.decision());
+	}
+
+	@Test
+	public void dieRichtigeVersionIstErlaubt() {
+		ServerGate.Result result = ServerGate.versionOf(config("1.1.9"), "1.1.9");
+
+		assertTrue(result.isAllowed(), "die richtige Version muss erlaubt sein");
+	}
+
+	@Test
+	public void eineFalscheVersionIstNichtErlaubt() {
+		ServerGate.Result result = ServerGate.versionOf(config("1.1.9"), "1.1.8");
+
+		assertFalse(result.isAllowed(), "die falsche Version muss verboten sein");
+		assertEquals(ServerGate.Decision.WRONG_VERSION, result.decision());
+	}
+
+	@Test
+	public void ohneVersionInDerAllowlistIstAllesErlaubt() {
+		ServerGate.Result result = ServerGate.versionOf(config(""), "1.1.8");
+
+		assertTrue(result.isAllowed(), "ohne genannte Version gibt es keine Regel");
+	}
+
+	@Test
+	public void ohneAllowlistIstAllesErlaubt() {
+		// Ohne Allowlist darf niemand herausgeworfen werden - das Repository kann
+		// nicht erreichbar sein.
+		ScConfig.Data ohne = new ScConfig.Data(
+				"localhost", 25565, "Secure Client",
+				true, true, true, true, true, true, true,
+				15, 300,
+				false, "", "permanent", false,
+				List.of(), List.of(), List.of(), List.of(),
+				List.of(), true,
+				List.of(), List.of(), List.of(), List.of(),
+				false, true, null);
+
+		ServerGate.Result result = ServerGate.versionOf(ohne, "1.1.8");
+
+		assertTrue(result.isAllowed(), "ohne Allowlist wird niemand herausgeworfen");
+	}
+
+	@Test
+	public void einFehlenderReportNachDerFristIstNichtErlaubt() {
+		ServerGate.Result result = ServerGate.missingReport("no-report", 0, 60_000, 15);
+
+		assertFalse(result.isAllowed(), "nach der Frist muss der Spieler entfernt werden");
+		assertEquals(ServerGate.Decision.NO_REPORT, result.decision());
+	}
+
+	@Test
+	public void einFehlenderReportVorDerFristIstErlaubt() {
+		ServerGate.Result result = ServerGate.missingReport("no-report", 0, 1_000, 15);
+
+		assertTrue(result.isAllowed(), "vor der Frist wartet der Server");
+	}
+
+	@Test
+	public void einAngekommenerReportIstErlaubt() {
+		ServerGate.Result result = ServerGate.missingReport("checks-ok", 500, 60_000, 15);
+
+		assertTrue(result.isAllowed(), "ein angekommener Report zaehlt");
+	}
+
+	@Test
+	public void einAngekommenerReportDerNichtAngenommenWurdeZaehltNicht() {
+		// Ein Report, der nicht angenommen wurde - ein Beweis, der nicht passt,
+		// eine Wiederholung - ist kein Report. Er darf den Spieler nicht
+		// weiterkommen lassen.
+		ServerGate.Result result = ServerGate.missingReport("proof-unfit", 500, 60_000, 15);
+
+		assertFalse(result.isAllowed(), "ein Report, der nicht angenommen wurde, zaehlt nicht");
+	}
+}

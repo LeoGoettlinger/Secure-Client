@@ -1,0 +1,287 @@
+package com.samplecraft.secureclientadditions;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+import com.samplecraft.secureclientadditions.config.ScConfig;
+
+/**
+ * Builds the entries of the resource packs, of the shaders and of the injections for the
+ * allow list.
+ *
+ * <p>The allow list of the mod pack has four lists: {@code mods}, {@code resourcePacks},
+ * {@code shaders} and {@code agents}. The draft of the admin menu wrote only the mods -
+ * the other three lists had to be written by hand. This class builds them the same way the
+ * entries of the mods are built: the files of the player that are not in the allow list
+ * yet are added, the files that are already named keep their entry.</p>
+ *
+ * <p>The rules of the lists are not the same:</p>
+ *
+ * <ul>
+ * <li>The {@code resourcePacks} and the {@code shaders} are <b>positive lists</b>. An empty
+ * list means that nothing of that kind is allowed at all. The draft therefore has to name
+ * every pack and every shader of the player, or the client would block them.</li>
+ * <li>The {@code agents} are the opposite: an empty list means that <b>no</b> injection is
+ * allowed. An injection that is already running cannot be stopped - the game has to be
+ * ended. The draft therefore names every injection, so that the administrator can decide
+ * which of them may be used.</li>
+ * </ul>
+ *
+ * <p>Nothing of the player is lost: the draft is only a proposal. The administrator copies
+ * it into the mod pack repository.</p>
+ */
+public final class AllowlistArtefacts {
+	/** The owner of a file that the player himself put there. */
+	private static final String OWNER_PLAYER = "player";
+
+	/**
+	 * One entry for a file that is not a mod.
+	 *
+	 * @param name the name of the file
+	 * @param sha256 the hash of the file
+	 * @param target the name of the file in the game directory
+	 * @param owner who is in charge of the file
+	 * @param version the version of the file, when it is known
+	 */
+	public record Entry(String name, String sha256, String target, String owner, String version) {
+		/** What the administrator has to do with this entry. */
+		public String hint() {
+			if (OWNER_PLAYER.equals(owner)) {
+				return "Diese Datei gehoert dem Spieler. Sie wird gesperrt, wenn sie nicht "
+						+ "in der Allowlist steht - die Datei selbst bleibt erhalten.";
+			}
+
+			return "Diese Datei gehoert dem ModPack: sie muss im Repository des ModPacks "
+					+ "liegen, sonst laedt der Client sie nicht.";
+		}
+	}
+
+	/** A file that was not written down, with the reason. */
+	public record Skipped(String name, String reason) {
+	}
+
+	private AllowlistArtefacts() {
+	}
+
+	/**
+	 * Builds the entries of the resource packs.
+	 *
+	 * @param packs the packs of the player, with their hash and their file name
+	 * @param allowList the entries of the mod pack
+	 * @return the entries of the new list
+	 */
+	public static List<Entry> resourcePacks(List<File> packs, List<ScConfig.AllowedEntry> allowList) {
+		return entries(packs, allowList, "Resource Pack");
+	}
+
+	/**
+	 * Builds the entries of the shaders.
+	 *
+	 * @param shaders the shaders of the player, with their hash and their file name
+	 * @param allowList the entries of the mod pack
+	 * @return the entries of the new list
+	 */
+	public static List<Entry> shaders(List<File> shaders, List<ScConfig.AllowedEntry> allowList) {
+		return entries(shaders, allowList, "Shader");
+	}
+
+	/**
+	 * Builds the entries of the injections.
+	 *
+	 * @param agents the injections of the player, with their hash and their file name
+	 * @param allowList the entries of the mod pack
+	 * @return the entries of the new list
+	 */
+	public static List<Entry> agents(List<File> agents, List<ScConfig.AllowedEntry> allowList) {
+		return entries(agents, allowList, "Injection");
+	}
+
+	/**
+	 * Builds the entries of one list.
+	 *
+	 * <p>The entries that are already in the allow list stay as they are - they carry the
+	 * path in the repository of the mod pack, and that path cannot be guessed from the
+	 * game of the player. Only the files that are not named yet are added.</p>
+	 *
+	 * @param files the files of the player
+	 * @param allowList the entries of the mod pack
+	 * @param kind what the files are, for the message
+	 * @return the entries of the new list
+	 */
+	public static List<Entry> entries(List<File> files, List<ScConfig.AllowedEntry> allowList,
+			String kind) {
+		List<Entry> entries = new ArrayList<>();
+
+		for (ScConfig.AllowedEntry known : allowList == null ? List.<ScConfig.AllowedEntry>of() : allowList) {
+			entries.add(new Entry(known.name(), known.sha256(), known.target(), known.owner(),
+					known.version()));
+		}
+
+		for (File file : files == null ? List.<File>of() : files) {
+			if (file == null || file.name() == null || file.name().isBlank()) {
+				continue;
+			}
+
+			if (isNamedEntry(entries, file)) {
+				continue;
+			}
+
+			entries.add(new Entry(file.name(), file.sha256(), file.target(), OWNER_PLAYER, ""));
+		}
+
+		return entries;
+	}
+
+	/**
+	 * The files that are not written down, with the reason.
+	 *
+	 * @param files the files of the player
+	 * @param allowList the entries of the mod pack
+	 * @return the files that were not written down
+	 */
+	public static List<Skipped> skipped(List<File> files, List<ScConfig.AllowedEntry> allowList) {
+		List<Skipped> skipped = new ArrayList<>();
+
+		for (File file : files == null ? List.<File>of() : files) {
+			if (file == null || file.name() == null || file.name().isBlank()) {
+				continue;
+			}
+
+			if (isNamedAllowList(allowList, file)) {
+				continue;
+			}
+
+			skipped.add(new Skipped(file.name(),
+					"steht nicht in der Allowlist - der Client wuerde die Datei sperren"));
+		}
+
+		return skipped;
+	}
+
+	/**
+	 * The entries of one list as the text of a JSON file.
+	 *
+	 * @param entries the entries
+	 * @return the text
+	 */
+	public static String toJson(List<Entry> entries) {
+		JsonArray array = new JsonArray();
+
+		for (Entry entry : entries == null ? List.<Entry>of() : entries) {
+			JsonObject object = new JsonObject();
+
+			put(object, "name", entry.name());
+			put(object, "sha256", entry.sha256());
+			put(object, "target", entry.target());
+			put(object, "owner", entry.owner());
+			put(object, "version", entry.version());
+
+			array.add(object);
+		}
+
+		return new com.google.gson.GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create()
+				.toJson(array);
+	}
+
+	/**
+	 * The whole draft of the allow list as the text of a JSON file.
+	 *
+	 * <p>The file has the shape of the allow list of the mod pack: the four lists
+	 * {@code mods}, {@code resourcePacks}, {@code shaders} and {@code agents}. The
+	 * administrator can paste it into the {@code allowlist.json} of the repository - the
+	 * parts that are already there stay as they are, the draft only adds what is missing.</p>
+	 *
+	 * @param mods the entries of the mods
+	 * @param resourcePacks the entries of the resource packs
+	 * @param shaders the entries of the shaders
+	 * @param agents the entries of the injections
+	 * @return the text
+	 */
+	public static String toDraft(String mods, String resourcePacks, String shaders, String agents) {
+		JsonObject root = new JsonObject();
+		root.add("mods", parse(mods));
+		root.add("resourcePacks", parse(resourcePacks));
+		root.add("shaders", parse(shaders));
+		root.add("agents", parse(agents));
+
+		return new com.google.gson.GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create()
+				.toJson(root);
+	}
+
+	/** Reads a list of entries from its text. */
+	private static JsonArray parse(String text) {
+		JsonArray array = new JsonArray();
+
+		if (text == null || text.isBlank()) {
+			return array;
+		}
+
+		try {
+			JsonElement root = com.google.gson.JsonParser.parseString(text);
+
+			if (root.isJsonArray()) {
+				for (JsonElement item : root.getAsJsonArray()) {
+					array.add(item);
+				}
+			}
+		} catch (Exception e) {
+			// Ein kaputter Entwurf ist kein Grund fuer einen Absturz.
+		}
+
+		return array;
+	}
+
+	/** Puts a value into a JSON object, if it is not empty. */
+	private static void put(JsonObject object, String key, String value) {
+		if (value == null || value.isBlank()) {
+			return;
+		}
+
+		object.addProperty(key, value);
+	}
+
+	/** Whether one of the entries names the file. */
+	private static boolean isNamedEntry(List<Entry> entries, File file) {
+		for (Entry entry : entries) {
+			if (sameFile(entry.target(), file.target()) || sameFile(entry.name(), file.name())) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/** Whether the allow list names the file. */
+	private static boolean isNamedAllowList(List<ScConfig.AllowedEntry> allowList, File file) {
+		for (ScConfig.AllowedEntry entry : allowList == null ? List.<ScConfig.AllowedEntry>of() : allowList) {
+			if (sameFile(entry.target(), file.target()) || sameFile(entry.name(), file.name())) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/** Whether two names are the same file. */
+	private static boolean sameFile(String one, String other) {
+		if (one == null || other == null || one.isBlank() || other.isBlank()) {
+			return false;
+		}
+
+		return one.equalsIgnoreCase(other);
+	}
+
+	/**
+	 * One file of the player that is not a mod.
+	 *
+	 * @param name the name of the file
+	 * @param sha256 the hash of the file
+	 * @param target the name of the file in the game directory
+	 */
+	public record File(String name, String sha256, String target) {
+	}
+}

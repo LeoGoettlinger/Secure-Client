@@ -35,6 +35,7 @@ mkdir -p "$SRC"/com/google/gson "$SRC"/org/slf4j/Logger \
     "$SRC"/com/mojang/brigadier/context "$SRC"/com/mojang/brigadier/exceptions \
     "$SRC"/com/mojang/brigadier/arguments \
     "$SRC"/net/fabricmc/fabric/api/event/lifecycle/v1 \
+    "$SRC"/net/fabricmc/fabric/api/client/event/lifecycle/v1 \
     "$SRC"/net/fabricmc/fabric/api/command/v2 \
     "$SRC"/net/minecraft/server/packs/repository \
     "$SRC"/com/samplecraft/secureclientadditions/client \
@@ -79,6 +80,7 @@ public class JsonObject extends JsonElement {
 	public JsonElement get(String key) { return values.get(key); }
 	public boolean has(String key) { return values.containsKey(key); }
 	public void add(String key, JsonElement value) { values.put(key, value); }
+	public JsonElement remove(String key) { return values.remove(key); }
 	public void addProperty(String key, String value) { values.put(key, new JsonPrimitive(value)); }
 	public void addProperty(String key, boolean value) { values.put(key, new JsonPrimitive(value)); }
 	public void addProperty(String key, int value) { values.put(key, new JsonPrimitive(value)); }
@@ -128,6 +130,11 @@ public class Gson {
 		write(element, builder, 0);
 
 		return builder.toString();
+	}
+
+	public void toJson(JsonElement element, java.io.Writer writer) throws java.io.IOException {
+		writer.write(toJson(element));
+		writer.flush();
 	}
 
 	private void write(JsonElement element, StringBuilder builder, int depth) {
@@ -291,6 +298,25 @@ public class JsonParser {
 
 	public static JsonElement parseString(String text, boolean lenient) {
 		return parseString(text);
+	}
+
+	public static JsonElement parseReader(java.io.Reader reader) {
+		if (reader == null) { return null; }
+		try {
+			return parseString(readAll(reader));
+		} catch (java.io.IOException e) {
+			return null;
+		}
+	}
+
+	private static String readAll(java.io.Reader reader) throws java.io.IOException {
+		StringBuilder text = new StringBuilder();
+		char[] buffer = new char[4096];
+		int read;
+		while ((read = reader.read(buffer)) > 0) {
+			text.append(buffer, 0, read);
+		}
+		return text.toString();
 	}
 
 	private static final class Parser {
@@ -518,13 +544,40 @@ cat > "$SRC"/net/fabricmc/loader/api/FabricLoader.java <<'EOF'
 package net.fabricmc.loader.api;
 import java.nio.file.Path;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface FabricLoader {
-	static FabricLoader getInstance() { return null; }
+	/**
+	 * The loader of the game. The stub points at a temporary folder, so that the
+	 * code of the client can be tried out without a running game.
+	 */
+	static FabricLoader getInstance() { return StubLoader.INSTANCE; }
 	Path getGameDir();
 	Optional<ModContainer> getModContainer(String id);
 	Collection<ModContainer> getAllMods();
+
+	/** The stub of the loader. */
+	final class StubLoader implements FabricLoader {
+		/** The one instance of the stub. */
+		static final StubLoader INSTANCE = new StubLoader();
+
+		@Override
+		public Path getGameDir() {
+			return Path.of(System.getProperty("secureclientadditions.stub.gameDir",
+					System.getProperty("java.io.tmpdir")));
+		}
+
+		@Override
+		public Optional<ModContainer> getModContainer(String id) {
+			return Optional.empty();
+		}
+
+		@Override
+		public Collection<ModContainer> getAllMods() {
+			return List.of();
+		}
+	}
 }
 EOF
 
@@ -823,6 +876,46 @@ public class CommandSourceStack {
 	public void sendFailure(net.minecraft.network.chat.Component message) {}
 	public void sendSuccess(java.util.function.Supplier<net.minecraft.network.chat.Component> message,
 			boolean broadcast) {}
+}
+EOF
+
+cat > "$SRC"/net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientLifecycleEvents.java <<'EOF'
+package net.fabricmc.fabric.api.client.event.lifecycle.v1;
+
+import net.minecraft.client.Minecraft;
+
+/** Die Ereignisse des Lebenszyklus des Clients. */
+public final class ClientLifecycleEvents {
+	/** Wird gerufen, wenn das Spiel endet. */
+	public static final Event<Minecraft> CLIENT_STOPPING = new Event<>();
+
+	private ClientLifecycleEvents() {
+	}
+
+	/** Ein Ereignis, dem man sich anmelden kann. */
+	public static final class Event<T> {
+		public void register(java.util.function.Consumer<T> listener) {}
+	}
+}
+EOF
+
+cat > "$SRC"/net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientTickEvents.java <<'EOF'
+package net.fabricmc.fabric.api.client.event.lifecycle.v1;
+
+import net.minecraft.client.Minecraft;
+
+/** Die Ereignisse des Ticks des Clients. */
+public final class ClientTickEvents {
+	/** Wird am Ende jedes Ticks gerufen. */
+	public static final Event<Minecraft> END_CLIENT_TICK = new Event<>();
+
+	private ClientTickEvents() {
+	}
+
+	/** Ein Ereignis, dem man sich anmelden kann. */
+	public static final class Event<T> {
+		public void register(java.util.function.Consumer<T> listener) {}
+	}
 }
 EOF
 
