@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
 
 import com.samplecraft.secureclientadditions.AllowlistArtefacts;
+import com.samplecraft.secureclientadditions.AllowlistWriter;
 import com.samplecraft.secureclientadditions.config.ScConfig;
 
 /**
@@ -33,6 +34,15 @@ public class DraftRoundTripTest {
 			  "blockedKeywords": ["wurst", "meteorclient"],
 			  "restoreMissingFiles": true,
 			  "kickOnNotAllowedMod": false
+			}
+			""";
+
+	/** An allow list with a mod that has no owner. */
+	private static final String ALLOWLIST_MIT_EINER_MOD_OHNE_BESITZER = """
+			{
+			  "mods": [{"id": "eigen", "name": "Eigen", "sha256": "abc",
+			             "file": "files/mods/eigen.jar", "target": "eigen.jar"}],
+			  "resourcePacks": [], "shaders": [], "agents": []
 			}
 			""";
 
@@ -112,6 +122,30 @@ public class DraftRoundTripTest {
 		assertEquals("neu", config.allowedMods().get(0).id(), "die neue Mod steht im Entwurf");
 		assertEquals(List.of("wurst"), config.blockedKeywords(),
 				"die Blockliste steht noch da");
+	}
+
+	@Test
+	public void einEintragOhneBesitzerBleibtDemModPackGehoeren() {
+		// Ein Eintrag ohne Besitzer gehoert dem ModPack - so liest der Client
+		// ihn. Der Entwurf darf daraus keinen Launcher-Eintrag machen: der Client
+		// wuerde die Datei dann nicht mehr installieren und nicht mehr pruefen.
+		String allowlist = ALLOWLIST_MIT_EINER_MOD_OHNE_BESITZER;
+
+		// So geht es im Client: der Entwurf der Mods wird aus der Allowlist
+		// gebaut und ersetzt dann die Liste in der Datei.
+		ScConfig.Data vorher = configOf(allowlist);
+
+		String draft = AllowlistArtefacts.toDraft(allowlist,
+				AllowlistWriter.toJson(AllowlistWriter.entries(List.of(), vorher.allowedMods())),
+				"[]", "[]", "[]");
+
+		ScConfig.Data config = configOf(draft);
+
+		assertEquals(1, config.allowedMods().size(), "die Mod muss erhalten bleiben");
+		assertTrue(config.allowedMods().get(0).isModPackOwned(),
+				"ein Eintrag ohne Besitzer gehoert dem ModPack");
+		assertEquals("files/mods/eigen.jar", config.allowedMods().get(0).file(),
+				"die Datei im Repository muss erhalten bleiben");
 	}
 
 	@Test

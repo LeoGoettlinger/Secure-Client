@@ -1,5 +1,6 @@
 package com.samplecraft.secureclientadditions.client;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -40,16 +41,45 @@ class AdminArtefactsTest {
 		// Und das Ergebnis kommt irgendwann - auch wenn es leer ist.
 		future.get(60, TimeUnit.SECONDS);
 
+		// Wer auf die Aufgabe wartet, findet die Daten danach immer vor: der Cache
+		// wird gefuellt, bevor die Aufgabe sich als fertig meldet.
 		assertTrue(AdminArtefacts.isReady(), "nach dem Lesen sind die Daten da");
+	}
+
+	/**
+	 * A reading that was started before the data was thrown away does not put its
+	 * result into the cache.
+	 *
+	 * <p>The files of the player changed in the meantime - the result belongs to the
+	 * old files and must not be shown as if it were the new state.</p>
+	 */
+	@Test
+	void eineAlteLesearbeitLegtIhrErgebnisNichtMehrAb() throws Exception {
+		AdminArtefacts.invalidate();
+
+		var future = AdminArtefacts.get();
+
+		// Die Verwerfung kommt, waehrend die Aufgabe noch laeuft.
+		AdminArtefacts.invalidate();
+
+		future.get(60, TimeUnit.SECONDS);
+
+		assertFalse(AdminArtefacts.isReady(),
+				"das Ergebnis einer alten Aufgabe gehoert nicht mehr in den Cache");
 	}
 
 	@Test
 	void dasLesenLaeuftNichtDoppelt() throws Exception {
 		AdminArtefacts.invalidate();
 
+		int before = AdminArtefacts.reads();
+
 		var first = AdminArtefacts.get();
 		var second = AdminArtefacts.get();
 
-		assertTrue(first == second, "ein zweites Lesen darf nicht anfangen");
+		first.get(60, TimeUnit.SECONDS);
+
+		assertEquals(before + 1, AdminArtefacts.reads(), "es darf nur einmal gelesen werden");
+		assertEquals(first.get(), second.get(), "beide Aufgaben liefern dieselben Daten");
 	}
 }

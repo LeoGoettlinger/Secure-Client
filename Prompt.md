@@ -192,6 +192,13 @@ Alle Pfade sind **relativ** zu `secure-client/`.
 }
 ```
 
+**Der Besitzer eines Eintrags:** `owner: "launcher"` ist eine Datei des offiziellen
+Launchers, `owner: "player"` eine Datei des Spielers, `owner: "modpack"` - oder ein
+Eintrag **ohne** `owner` - eine Datei des ModPacks. Der Entwurf des Admin-Menues
+aendert den Besitzer eines Eintrags **nicht**: er schreibt ihn unveraendert zurueck.
+Ein Eintrag ohne Besitzer bleibt ohne Besitzer, damit der Client die Datei so
+behandelt, wie es die erzeugte Allowlist tut.
+
 ### Die Allowlist erzeugen
 
 `scripts/generate_allowlist.py` hat zwei Wege:

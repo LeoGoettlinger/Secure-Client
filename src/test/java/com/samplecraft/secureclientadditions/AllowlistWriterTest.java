@@ -345,6 +345,31 @@ class AllowlistWriterTest {
 	}
 
 	/**
+	 * An entry without an owner stays without an owner.
+	 *
+	 * <p>An entry without a named owner belongs to the mod pack - that is how the
+	 * client reads it. The draft must not turn it into a launcher entry: the client
+	 * would then neither install the file nor check it, and the entry would lose
+	 * its file in the repository.</p>
+	 */
+	@Test
+	void anEintragOhneBesitzerBleibtOhneBesitzer() {
+		ScConfig.AllowedEntry known = new ScConfig.AllowedEntry("Waypoints", "waypoints", null,
+				"a".repeat(64), "1.2.3", "files/mods/waypoints-1.2.3.jar", "waypoints-1.2.3.jar",
+				null, "");
+
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(), List.of(known));
+
+		assertEquals("", entries.get(0).owner(), "der Besitzer bleibt, wie er dasteht");
+
+		String text = AllowlistWriter.toJson(entries);
+
+		assertFalse(text.contains("\"owner\""), "der Entwurf erfindet keinen Besitzer");
+		assertTrue(text.contains("\"file\": \"files/mods/waypoints-1.2.3.jar\""),
+				"die Datei des ModPacks bleibt im Entwurf");
+	}
+
+	/**
 	 * The draft never names a file for the launcher or for the player.
 	 *
 	 * <p>The client does not install such a file - a second copy of a mod keeps the game

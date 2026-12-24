@@ -373,7 +373,11 @@ public final class AllowlistArtefacts {
 	 * @return the entry of the draft
 	 */
 	private static Entry fromAllowList(ScConfig.AllowedEntry known) {
-		String owner = known.owner() == null || known.owner().isBlank() ? OWNER_LAUNCHER : known.owner();
+		// Der Besitz bleibt, wie er dasteht. Ein Eintrag ohne Besitzer gehoert dem
+		// ModPack - so liest der Client ihn. Wuerde der Entwurf hier den Launcher
+		// eintragen, wuerde der Client die Datei nicht mehr installieren und nicht
+		// mehr pruefen.
+		String owner = known.owner() == null ? "" : known.owner();
 
 		return new Entry(
 				known.name() == null ? "" : known.name(),

@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
@@ -33,9 +35,31 @@ public final class AdminArtefacts {
 	/** The data that was read already. */
 	private static final AtomicReference<ScAdminData> CACHE = new AtomicReference<>();
 
+	/**
+	 * The number of times the data was thrown away.
+	 *
+	 * <p>A reading that was started before an invalidation must not put its result
+	 * into the cache - the files of the player changed in the meantime.</p>
+	 */
+	private static final AtomicLong GENERATION = new AtomicLong();
+
+	/** Keeps the cache and the number of invalidations in step with each other. */
+	private static final Object LOCK = new Object();
+
 	/** The work that is running already, so that it is not started twice. */
-	private static final AtomicReference<CompletableFuture<ScAdminData>> RUNNING =
-			new AtomicReference<>();
+	private static final AtomicReference<Running> RUNNING = new AtomicReference<>();
+
+	/** How often the artefacts were read. Only the tests are interested in it. */
+	private static final AtomicInteger READS = new AtomicInteger();
+
+	/**
+	 * A reading that is running right now.
+	 *
+	 * @param future the task that the callers wait for
+	 * @param generation the number of invalidations it was started with
+	 */
+	private record Running(CompletableFuture<ScAdminData> future, long generation) {
+	}
 
 	/**
 	 * The data of the admin screen.
@@ -55,38 +79,63 @@ public final class AdminArtefacts {
 		// Nur eine Arbeit zur Zeit: zwei threads, die gleichzeitig anfragen,
 		// bekommen dieselbe Aufgabe und lesen die Dateien nicht zweimal.
 		while (true) {
-			CompletableFuture<ScAdminData> running = RUNNING.get();
+			Running running = RUNNING.get();
+			long generation = GENERATION.get();
 
-			if (running != null) {
-				return running;
+			// Eine laufende Aufgabe gilt nur, wenn sie zur aktuellen Runde gehoert.
+			// Nach einer Verwerfung sind die Dateien neu - ihr Ergebnis waere alt.
+			if (running != null && running.generation() == generation
+					&& !running.future().isDone()) {
+				return running.future();
 			}
 
-			CompletableFuture<ScAdminData> fresh = CompletableFuture
-					.supplyAsync(AdminArtefacts::read, WORKER);
+			CompletableFuture<ScAdminData> fresh = new CompletableFuture<>();
+			Running task = new Running(fresh, generation);
 
-			if (!RUNNING.compareAndSet(null, fresh)) {
+			if (!RUNNING.compareAndSet(running, task)) {
 				// Ein anderer thread war schneller - seine Aufgabe gilt.
 				continue;
 			}
 
-			fresh.whenComplete((data, error) -> {
-				if (error == null && data != null) {
-					CACHE.set(data);
-				} else if (error != null) {
-					SecureClientAdditions.LOGGER.warn(
-							"The installed artefacts could not be read: {}", error.toString());
-				}
-
-				RUNNING.compareAndSet(fresh, null);
-			});
+			WORKER.execute(() -> run(task));
 
 			return fresh;
 		}
 	}
 
-	/** Reads the artefacts. This runs in the background. */
-	private static ScAdminData read() {
-		return ScAdminData.collect();
+	/**
+	 * Reads the artefacts in the background and hands the result over.
+	 *
+	 * <p>The order here matters: the cache is filled first, then the place for the
+	 * running task is freed, and only then the task reports that it is done. A thread
+	 * that waits for the task therefore finds the data in the cache and never starts
+	 * a second reading.</p>
+	 *
+	 * @param task the reading that was started
+	 */
+	private static void run(Running task) {
+		try {
+			READS.incrementAndGet();
+
+			ScAdminData data = ScAdminData.collect();
+
+			synchronized (LOCK) {
+				if (GENERATION.get() == task.generation()) {
+					CACHE.set(data);
+				}
+			}
+
+			RUNNING.compareAndSet(task, null);
+
+			task.future().complete(data);
+		} catch (Throwable t) {
+			RUNNING.compareAndSet(task, null);
+
+			task.future().completeExceptionally(t);
+
+			SecureClientAdditions.LOGGER.warn("The installed artefacts could not be read: {}",
+					t.toString());
+		}
 	}
 
 	/**
@@ -96,7 +145,12 @@ public final class AdminArtefacts {
 	 * the new state.</p>
 	 */
 	public static void invalidate() {
-		CACHE.set(null);
+		synchronized (LOCK) {
+			// Die Nummer steigt, damit eine laufende Aufgabe ihr Ergebnis nicht
+			// mehr in den Cache legt - sie hat die alten Dateien gelesen.
+			GENERATION.incrementAndGet();
+			CACHE.set(null);
+		}
 	}
 
 	/**
@@ -137,5 +191,17 @@ public final class AdminArtefacts {
 	 */
 	public static List<InstalledArtefacts.Artefact> knownMods() {
 		return current().mods();
+	}
+
+	/**
+	 * How often the artefacts were read.
+	 *
+	 * <p>This is here for the tests: they show that a second request does not start
+	 * a second reading.</p>
+	 *
+	 * @return the number of readings
+	 */
+	static int reads() {
+		return READS.get();
 	}
 }

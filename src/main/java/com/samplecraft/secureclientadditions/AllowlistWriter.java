@@ -236,7 +236,13 @@ public final class AllowlistWriter {
 		String id = known.id() == null || known.id().isBlank() ? known.name() : known.id();
 		String sha256 = known.sha256() == null ? "" : known.sha256();
 		String url = known.url() == null ? "" : known.url();
-		String owner = known.owner() == null || known.owner().isBlank() ? OWNER_LAUNCHER : known.owner();
+
+		// Der Besitz bleibt, wie er dasteht. Ein Eintrag ohne Besitzer gehoert dem
+		// ModPack - so liest der Client ihn. Wuerde der Entwurf hier den Launcher
+		// eintragen, wuerde der Client die Datei nicht mehr installieren, nicht
+		// mehr pruefen und nicht mehr sperren - der Entwurf wuerde die Rechte des
+		// Eintrags aendern.
+		String owner = known.owner() == null ? "" : known.owner();
 
 		Entry entry = new Entry(
 				id,
