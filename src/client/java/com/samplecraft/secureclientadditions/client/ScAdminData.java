@@ -383,6 +383,22 @@ public final class ScAdminData {
 	}
 
 	/**
+	 * The allow list of the mod pack, as it was read.
+	 *
+	 * <p>The draft is built from this text: the four lists are replaced, everything
+	 * else stays as it is. Without the text the draft would only carry the four lists
+	 * - and a paste into the repository would throw away the settings of the mod
+	 * pack.</p>
+	 *
+	 * @return the text of the file, or an empty text when it was not read
+	 */
+	public String allowlistText() {
+		String text = ScConfigService.get().allowlistText();
+
+		return text == null ? "" : text;
+	}
+
+	/**
 	 * Whether the allow list of the mod pack was really read.
 	 *
 	 * <p>This is important for the draft: the draft is built from the allow list that

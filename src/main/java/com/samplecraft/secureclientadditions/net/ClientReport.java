@@ -156,17 +156,6 @@ public final class ClientReport {
 	}
 
 	/**
-	 * Reads the findings of the check out of the report.
-	 *
-	 * <p>They say what the client did with every file: a file of the player that is not
-	 * allowed was renamed ({@code BLOCK}), a file that the launcher manages was only
-	 * reported ({@code REPORT}). The server needs that to tell the player the truth: a
-	 * file that was only reported was <em>not</em> blocked.</p>
-	 *
-	 * @param report the report of the client
-	 * @return the findings of the check
-	 */
-	/**
 	 * Reads the resource packs out of the report.
 	 *
 	 * @param report the report of the client
@@ -243,6 +232,17 @@ public final class ClientReport {
 		return artefacts;
 	}
 
+	/**
+	 * Reads the findings of the check out of the report.
+	 *
+	 * <p>They say what the client did with every file: a file of the player that is not
+	 * allowed was renamed ({@code BLOCK}), a file that the launcher manages was only
+	 * reported ({@code REPORT}). The server needs that to tell the player the truth: a
+	 * file that was only reported was <em>not</em> blocked.</p>
+	 *
+	 * @param report the report of the client
+	 * @return the findings of the check
+	 */
 	public static List<ModReportPayload.Finding> findings(JsonObject report) {
 		List<ModReportPayload.Finding> findings = new ArrayList<>();
 

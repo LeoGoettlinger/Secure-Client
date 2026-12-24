@@ -345,6 +345,20 @@ public class ScAdminScreen extends Screen {
 				+ "nicht mehr gestoppt werden, deshalb sperrt der Client die Datei und "
 				+ "beendet das Spiel.", COLOR_DIM, 0, null));
 
+		rows.add(new Row("Der Entwurf ist die ganze allowlist.json des ModPacks: er "
+				+ "ersetzt die vier Listen und laesst alles andere stehen - den Kommentar "
+				+ "der Datei, die Blockliste und die Einstellungen des ModPacks. Er kann "
+				+ "also ueber die Datei im Repository gelegt werden, ohne dass etwas "
+				+ "verloren geht.", COLOR_DIM, 0, null));
+
+		rows.add(new Row("Von Hand bleiben muss der Administrator danach nur das, was "
+				+ "der Entwurf nicht wissen kann: die Datei eines neuen Eintrags gehoert "
+				+ "in das Repository (secure-client/files/mods, /resourcepacks oder "
+				+ "/shaderpacks) oder die Adresse (url) muss eingetragen werden. Ohne "
+				+ "beides kann der Client die Datei nicht wiederherstellen, wenn sie "
+				+ "fehlt. Die JAR einer Mod des Launchers gehoert nicht ins Repository - "
+				+ "sie kommt aus der .noriskpack.", COLOR_DIM, 0, null));
+
 		if (!this.data.allowlistLoaded()) {
 			// Ohne die Allowlist des ModPacks waere der Entwurf unbrauchbar: er
 			// haette nur die Dateien des Spielers. Wird er eingefuegt, verliert
@@ -924,6 +938,7 @@ public class ScAdminScreen extends Screen {
 		}
 
 		String text = AllowlistArtefacts.toDraft(
+				this.data.allowlistText(),
 				this.data.allowlistDraft(),
 				AllowlistArtefacts.toJson(this.data.allowlistDraftResourcePacks()),
 				AllowlistArtefacts.toJson(this.data.allowlistDraftShaders()),

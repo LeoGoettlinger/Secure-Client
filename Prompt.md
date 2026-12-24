@@ -262,10 +262,20 @@ Clients (Minus-Taste) hat dafuer die Seite **"Modpack"**:
 * Ein Knopf **"Allowlist erzeugen"** schreibt die Eintraege der Allowlist als JSON in
   `<gameDir>/secure-client-additions/allowlist-entwurf.json` und legt sie in die
   Zwischenablage. Der Entwurf traegt **alle vier Listen** - `mods`, `resourcePacks`,
-  `shaders` und `agents` - und passt damit als Ganzes in die `allowlist.json` des
-  ModPack-Repos. Der Administrator kopiert ihn dorthin. Unter dem Entwurf stehen die
-  **Hinweise** zu den neuen Eintraegen (was der Administrator noch tun muss) und die
-  Mods, die **nicht eingetragen** wurden und warum.
+  `shaders` und `agents` - **und den Rest der `allowlist.json` des ModPacks dazu**:
+  der Kommentar der Datei, die Blockliste (`blockedKeywords`), `restoreMissingFiles` und
+  `kickOnNotAllowedMod` bleiben stehen, wie sie sind. Der Entwurf kann damit **ueber die
+  Datei im Repository gelegt werden**, ohne dass etwas verloren geht. Ein Entwurf, der nur
+  die vier Listen traegt, wuerde beim Einfuegen die Blockliste und die Einstellungen des
+  ModPacks loeschen - das waere ein stiller Verlust fuer alle Spieler. Unter dem Entwurf
+  stehen die **Hinweise** zu den neuen Eintraegen (was der Administrator noch tun muss)
+  und die Mods, die **nicht eingetragen** wurden und warum.
+* **Von Hand bleibt nur, was der Entwurf nicht wissen kann:** die Datei eines neuen
+  Eintrags gehoert in das Repository (`secure-client/files/mods`, `files/resourcepacks`
+  oder `files/shaderpacks`), oder die Adresse (`url`) muss eingetragen werden. Ohne
+  beides kann der Client die Datei nicht wiederherstellen, wenn sie fehlt oder einen
+  anderen Hash hat. Die JAR einer Mod des Launchers gehoert **nicht** ins Repository -
+  sie kommt aus der `.noriskpack`.
 * Die **drei anderen Listen** werden genauso gebaut wie die der Mods: die Eintraege, die
   schon in der Allowlist stehen, bleiben unveraendert, und die Dateien, die noch nicht
   drin stehen, kommen mit Name, SHA-256 und dem Namen der Datei im Spielverzeichnis

@@ -252,7 +252,34 @@ public final class AllowlistArtefacts {
 	 * @return the text
 	 */
 	public static String toDraft(String mods, String resourcePacks, String shaders, String agents) {
-		JsonObject root = new JsonObject();
+		return toDraft(null, mods, resourcePacks, shaders, agents);
+	}
+
+	/**
+	 * The whole draft of the allow list, based on the allow list that was read.
+	 *
+	 * <p>The draft is the allow list of the mod pack with the four lists replaced by
+	 * the ones that the generator built. Everything else stays as it is: the comment of
+	 * the file, the block list, the setting for the missing files and the setting for
+	 * the players with a not allowed mod. Those are not lists of files - they are the
+	 * rules of the mod pack, and the client cannot rebuild them.</p>
+	 *
+	 * <p>That is what makes the draft a complete {@code allowlist.json}: the
+	 * administrator can paste it over the file in the repository without losing
+	 * anything. Without the text of the allow list only the four lists can be built -
+	 * and a paste would then throw away everything else.</p>
+	 *
+	 * @param allowlistText the allow list of the mod pack, as it was read
+	 * @param mods the entries of the mods
+	 * @param resourcePacks the entries of the resource packs
+	 * @param shaders the entries of the shaders
+	 * @param agents the entries of the injections
+	 * @return the text
+	 */
+	public static String toDraft(String allowlistText, String mods, String resourcePacks,
+			String shaders, String agents) {
+		JsonObject root = object(allowlistText);
+
 		root.add("mods", parse(mods));
 		root.add("resourcePacks", parse(resourcePacks));
 		root.add("shaders", parse(shaders));
@@ -260,6 +287,32 @@ public final class AllowlistArtefacts {
 
 		return new com.google.gson.GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create()
 				.toJson(root);
+	}
+
+	/**
+	 * Reads the allow list of the mod pack as a JSON object.
+	 *
+	 * @param text the text of the file, may be {@code null}
+	 * @return the object - an empty one when the text could not be read
+	 */
+	private static JsonObject object(String text) {
+		if (text == null || text.isBlank()) {
+			return new JsonObject();
+		}
+
+		try {
+			JsonElement root = com.google.gson.JsonParser.parseString(text);
+
+			if (root instanceof JsonObject object) {
+				return object;
+			}
+		} catch (Exception e) {
+			// Eine kaputte Allowlist ist kein Grund fuer einen Absturz. Der Entwurf
+			// enthaelt dann nur die vier Listen - der Administrator sieht das an
+			// der Meldung, die der Bildschirm zeigt.
+		}
+
+		return new JsonObject();
 	}
 
 	/** Reads a list of entries from its text. */

@@ -282,14 +282,20 @@ public final class ServerGate {
 	 * <p>A report that does not fit - a wrong proof or a replay - is not a report. A
 	 * player whose reports never arrive cannot be checked.</p>
 	 *
+	 * <p>The time until the server gives up is measured from the moment the player
+	 * joined - the client needs a moment to answer the first question of the server.
+	 * All the times here are milliseconds since the epoch, the same unit that
+	 * {@link System#currentTimeMillis()} returns.</p>
+	 *
 	 * @param reportStatus the status of the last report
 	 * @param reportAt when the last report arrived
 	 * @param now the current time
+	 * @param joinedAt when the player joined
 	 * @param timeoutSeconds how long the server waits for a report
 	 * @return the result
 	 */
 	public static Result missingReport(String reportStatus, long reportAt, long now,
-			int timeoutSeconds) {
+			long joinedAt, int timeoutSeconds) {
 		if (hasReport(reportStatus) && reportAt > 0) {
 			// There is a report that was accepted - it was checked elsewhere.
 			return new Result(Decision.ALLOW, "");
@@ -302,7 +308,7 @@ public final class ServerGate {
 			return new Result(Decision.NO_REPORT, "Die Secure Client Additions Mod");
 		}
 
-		if (now / 1000L < timeoutSeconds) {
+		if (now - joinedAt < timeoutSeconds * 1000L) {
 			// The server waits for the report - the player is not thrown out yet.
 			return new Result(Decision.ALLOW, "");
 		}

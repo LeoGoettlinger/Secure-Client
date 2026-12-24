@@ -120,7 +120,7 @@ public class ServerReportCompletenessTest {
 		// Ein Spieler, der einmal einen guten Report geschickt hat, darf nicht mit
 		// einem kaputten Report weiterkommen.
 		ServerGate.Result result = ServerGate.missingReport("proof-unfit", System.currentTimeMillis(),
-				System.currentTimeMillis(), 30);
+				System.currentTimeMillis(), System.currentTimeMillis(), 30);
 
 		assertFalse(result.isAllowed(), "ein kaputter Report darf den Zustand nicht behalten");
 	}
@@ -128,7 +128,7 @@ public class ServerReportCompletenessTest {
 	@Test
 	public void eineWiederholungIstKeinReport() {
 		ServerGate.Result result = ServerGate.missingReport("replay", System.currentTimeMillis(),
-				System.currentTimeMillis(), 30);
+				System.currentTimeMillis(), System.currentTimeMillis(), 30);
 
 		assertFalse(result.isAllowed(), "eine Wiederholung darf den Zustand nicht behalten");
 	}
@@ -136,7 +136,7 @@ public class ServerReportCompletenessTest {
 	@Test
 	public void einAngenommenerReportBleibtErlaubt() {
 		ServerGate.Result result = ServerGate.missingReport("checks-ok", System.currentTimeMillis(),
-				System.currentTimeMillis(), 30);
+				System.currentTimeMillis(), System.currentTimeMillis(), 30);
 
 		assertTrue(result.isAllowed(), "ein angenommener Report darf den Spieler behalten");
 	}
@@ -199,7 +199,7 @@ public class ServerReportCompletenessTest {
 		// Der ModPack will bei einem Verstoss nur melden, nicht kicken. Der
 		// Spieler muss dann auch bleiben.
 		ServerGate.Result result = ServerGate.missingReport("violation",
-				System.currentTimeMillis(), System.currentTimeMillis(), 15);
+				System.currentTimeMillis(), System.currentTimeMillis(), System.currentTimeMillis(), 15);
 
 		assertTrue(result.isAllowed(), "ein Verstoss ist kein fehlender Report");
 	}

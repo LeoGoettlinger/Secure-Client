@@ -113,7 +113,8 @@ public class ServerGateTest {
 
 	@Test
 	public void einFehlenderReportNachDerFristIstNichtErlaubt() {
-		ServerGate.Result result = ServerGate.missingReport("no-report", 0, 60_000, 15);
+		// Der Spieler ist vor 60 Sekunden beigetreten, der Server wartet 15 Sekunden.
+		ServerGate.Result result = ServerGate.missingReport("no-report", 0, 60_000, 0, 15);
 
 		assertFalse(result.isAllowed(), "nach der Frist muss der Spieler entfernt werden");
 		assertEquals(ServerGate.Decision.NO_REPORT, result.decision());
@@ -121,14 +122,27 @@ public class ServerGateTest {
 
 	@Test
 	public void einFehlenderReportVorDerFristIstErlaubt() {
-		ServerGate.Result result = ServerGate.missingReport("no-report", 0, 1_000, 15);
+		// Der Spieler ist vor einer Sekunde beigetreten: der Server wartet noch.
+		ServerGate.Result result = ServerGate.missingReport("no-report", 0, 1_000, 0, 15);
 
 		assertTrue(result.isAllowed(), "vor der Frist wartet der Server");
 	}
 
 	@Test
+	public void einFehlenderReportWartetSeitDemBeitreten() {
+		// Die Frist laeuft seit dem Beitreten, nicht seit dem Epoch: ein Spieler,
+		// der gerade beigetreten ist, wird nicht sofort entfernt, auch wenn die
+		// Uhr des Servers schon laenger laeuft.
+		long now = 1_700_000_000_000L;
+
+		ServerGate.Result result = ServerGate.missingReport("no-report", 0, now, now - 1_000L, 15);
+
+		assertTrue(result.isAllowed(), "der Server wartet noch auf den ersten Report");
+	}
+
+	@Test
 	public void einAngekommenerReportIstErlaubt() {
-		ServerGate.Result result = ServerGate.missingReport("checks-ok", 500, 60_000, 15);
+		ServerGate.Result result = ServerGate.missingReport("checks-ok", 500, 60_000, 0, 15);
 
 		assertTrue(result.isAllowed(), "ein angekommener Report zaehlt");
 	}
@@ -138,7 +152,7 @@ public class ServerGateTest {
 		// Ein Report, der nicht angenommen wurde - ein Beweis, der nicht passt,
 		// eine Wiederholung - ist kein Report. Er darf den Spieler nicht
 		// weiterkommen lassen.
-		ServerGate.Result result = ServerGate.missingReport("proof-unfit", 500, 60_000, 15);
+		ServerGate.Result result = ServerGate.missingReport("proof-unfit", 500, 60_000, 0, 15);
 
 		assertFalse(result.isAllowed(), "ein Report, der nicht angenommen wurde, zaehlt nicht");
 	}

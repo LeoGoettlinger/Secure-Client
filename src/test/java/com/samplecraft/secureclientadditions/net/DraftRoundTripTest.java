@@ -22,6 +22,31 @@ import com.samplecraft.secureclientadditions.config.ScConfig;
  * draft loses something on the way, the mod pack is broken for every player.</p>
  */
 public class DraftRoundTripTest {
+	/** An allow list with the settings of the mod pack, as the repository has it. */
+	private static final String ALLOWLIST_MIT_EINSTELLUNGEN = """
+			{
+			  "_comment": ["Allowlist des Secure Client Additions."],
+			  "mods": [],
+			  "resourcePacks": [],
+			  "shaders": [],
+			  "agents": [],
+			  "blockedKeywords": ["wurst", "meteorclient"],
+			  "restoreMissingFiles": true,
+			  "kickOnNotAllowedMod": false
+			}
+			""";
+
+	/** An allow list with one mod in it. */
+	private static final String ALLOWLIST_MIT_EINER_MOD = """
+			{
+			  "mods": [{"id": "alt", "name": "Alt", "sha256": "abc"}],
+			  "resourcePacks": [],
+			  "shaders": [],
+			  "agents": [],
+			  "blockedKeywords": ["wurst"]
+			}
+			""";
+
 	/** A file of the player. */
 	private static AllowlistArtefacts.File datei(String name, String hash) {
 		return new AllowlistArtefacts.File(name, hash, name);
@@ -50,6 +75,43 @@ public class DraftRoundTripTest {
 		assertEquals(1, config.allowedResourcePacks().size(), "der Pack muss in der Allowlist stehen");
 		assertEquals(1, config.allowedShaders().size(), "der Shader muss in der Allowlist stehen");
 		assertEquals(1, config.allowedAgents().size(), "die Injection muss in der Allowlist stehen");
+	}
+
+	@Test
+	public void derEntwurfBehaeltDieEinstellungenDerAllowlist() {
+		// Die Allowlist des ModPacks traegt nicht nur die vier Listen: sie traegt
+		// auch die Blockliste und die Einstellungen des ModPacks. Ein Entwurf, der
+		// nur die vier Listen traegt, wuerde beim Einfuegen alles andere loeschen -
+		// und die Blockliste waere weg.
+		String allowlist = ALLOWLIST_MIT_EINSTELLUNGEN;
+
+		String draft = AllowlistArtefacts.toDraft(allowlist, "[]", "[]", "[]", "[]");
+
+		ScConfig.Data config = configOf(draft);
+
+		assertEquals(List.of("wurst", "meteorclient"), config.blockedKeywords(),
+				"die Blockliste darf nicht verloren gehen");
+		assertTrue(config.restoreMissingFiles(),
+				"die Einstellung fuer die fehlenden Dateien muss bleiben");
+		assertFalse(config.kickOnNotAllowedMod(),
+				"die Einstellung fuer die Spieler mit einem Verstoss muss bleiben");
+		assertTrue(draft.contains("_comment"),
+				"der Kommentar der Datei muss erhalten bleiben");
+	}
+
+	@Test
+	public void derEntwurfErsetztDieVierListenUndLaesstDenRestStehen() {
+		String allowlist = ALLOWLIST_MIT_EINER_MOD;
+
+		String draft = AllowlistArtefacts.toDraft(allowlist,
+				"[{\"id\":\"neu\",\"name\":\"Neu\",\"sha256\":\"def\"}]", "[]", "[]", "[]");
+
+		ScConfig.Data config = configOf(draft);
+
+		assertEquals(1, config.allowedMods().size(), "der Entwurf hat die Mods ersetzt");
+		assertEquals("neu", config.allowedMods().get(0).id(), "die neue Mod steht im Entwurf");
+		assertEquals(List.of("wurst"), config.blockedKeywords(),
+				"die Blockliste steht noch da");
 	}
 
 	@Test

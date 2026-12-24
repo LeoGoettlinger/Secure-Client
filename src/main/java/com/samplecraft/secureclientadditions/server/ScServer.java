@@ -290,7 +290,7 @@ public final class ScServer {
 				// wenn er wirklich angenommen wurde. Ein Report, dessen Beweis
 				// nicht passt, und eine Wiederholung zaehlen nicht.
 				ServerGate.Result report = ServerGate.missingReport(state.reportStatus(),
-						state.reportAt(), now, (int) (timeout / 1000L));
+						state.reportAt(), now, state.joinTime(), (int) (timeout / 1000L));
 
 				if (report.isAllowed()) {
 					// Ein alter Report gilt nicht mehr: der Client muss auf jede
