@@ -45,7 +45,13 @@ public final class HashCache {
 	public static final String FILE_NAME = "hashes.json";
 
 	/** The version of the format of the cache. */
-	private static final int FORMAT = 1;
+	private static final int FORMAT = 2;
+
+	/**
+	 * How many bytes of the beginning and of the end of a file belong to the
+	 * fingerprint.
+	 */
+	private static final int FINGERPRINT_BYTES = 4096;
 
 	/** The cache of the hashes, by the path of the file. */
 	private final Map<String, Entry> entries = new LinkedHashMap<>();
@@ -108,10 +114,19 @@ public final class HashCache {
 					continue;
 				}
 
+				if (!entry.has("fingerprint")) {
+					// Eine Datei ohne Fingerabdruck stammt aus einer aelteren
+					// Fassung des Caches. Ohne den Fingerabdruck kann der Cache
+					// nicht wissen, ob die Datei noch dieselbe ist - er wird
+					// verworfen, und die Hashes werden neu berechnet.
+					continue;
+				}
+
 				cache.entries.put(item.getKey(), new Entry(
 						entry.get("hash").getAsString(),
 						entry.get("size").getAsLong(),
-						entry.get("time").getAsLong()));
+						entry.get("time").getAsLong(),
+						entry.get("fingerprint").getAsString()));
 			}
 		} catch (Exception e) {
 			// A broken cache is no reason to stop. The hashes are calculated again.
@@ -139,10 +154,11 @@ public final class HashCache {
 	 *
 	 * @param path the file
 	 * @param attributes the attributes of the file
+	 * @param fingerprint the fingerprint of the content of the file
 	 * @return the hash, or an empty string
 	 */
-	public synchronized String cached(Path path, BasicFileAttributes attributes) {
-		if (path == null || attributes == null) {
+	public synchronized String cached(Path path, BasicFileAttributes attributes, String fingerprint) {
+		if (path == null || attributes == null || fingerprint == null || fingerprint.isBlank()) {
 			return "";
 		}
 
@@ -156,6 +172,13 @@ public final class HashCache {
 			return "";
 		}
 
+		if (!entry.fingerprint().equals(fingerprint)) {
+			// Die Datei ist ausgetauscht worden, ohne dass ihre Groesse und ihre
+			// Zeit sich geaendert haben. Der Cache darf die alte Antwort nicht
+			// mehr geben - sonst wuerde ein Cheat durchgehen.
+			return "";
+		}
+
 		return entry.hash();
 	}
 
@@ -165,14 +188,18 @@ public final class HashCache {
 	 * @param path the file
 	 * @param attributes the attributes of the file
 	 * @param hash the hash of the file
+	 * @param fingerprint the fingerprint of the content of the file
 	 */
-	public synchronized void remember(Path path, BasicFileAttributes attributes, String hash) {
-		if (path == null || attributes == null || hash == null || hash.isBlank()) {
+	public synchronized void remember(Path path, BasicFileAttributes attributes, String hash,
+			String fingerprint) {
+		if (path == null || attributes == null || hash == null || hash.isBlank()
+				|| fingerprint == null || fingerprint.isBlank()) {
 			return;
 		}
 
 		String key = key(path);
-		Entry entry = new Entry(hash, attributes.size(), attributes.lastModifiedTime().toMillis());
+		Entry entry = new Entry(hash, attributes.size(), attributes.lastModifiedTime().toMillis(),
+				fingerprint);
 		Entry old = this.entries.get(key);
 
 		if (old == null || !old.equals(entry)) {
@@ -202,6 +229,7 @@ public final class HashCache {
 			entry.addProperty("hash", item.getValue().hash());
 			entry.addProperty("size", item.getValue().size());
 			entry.addProperty("time", item.getValue().time());
+			entry.addProperty("fingerprint", item.getValue().fingerprint());
 			files.add(item.getKey(), entry);
 		}
 
@@ -225,6 +253,71 @@ public final class HashCache {
 		} catch (IOException e) {
 			// The cache is a speed-up. If it cannot be written, the game still works.
 			return false;
+		}
+	}
+
+	/**
+	 * A short fingerprint of the content of a file.
+	 *
+	 * <p>The cache remembers the hash of a file together with its size and its time.
+	 * That is not enough on its own: a file can be replaced by one of the same size,
+	 * and the time can be set back. The cache would then answer with the hash of the
+	 * old file - and a cheat would pass the check.</p>
+	 *
+	 * <p>The fingerprint closes that door. It is a hash over the first and the last
+	 * four kilobytes of the file. A file that was replaced has to have the same
+	 * beginning and the same end to be taken for the old one - for a jar that is the
+	 * Verzeichnis am Ende der Datei, und das kann man nicht mit einem anderen Inhalt
+	 * nachbauen.</p>
+	 *
+	 * @param file the file
+	 * @return the fingerprint, or an empty string
+	 */
+	public static String fingerprint(Path file) {
+		if (file == null || !Files.isRegularFile(file)) {
+			return "";
+		}
+
+		try {
+			MessageDigest digest = MessageDigest.getInstance("SHA-256");
+			byte[] buffer = new byte[FINGERPRINT_BYTES];
+			long size = Files.size(file);
+			int read;
+
+			try (var stream = Files.newInputStream(file)) {
+				read = stream.read(buffer);
+
+				if (read > 0) {
+					digest.update(buffer, 0, read);
+				}
+			}
+
+			if (size > FINGERPRINT_BYTES) {
+				// Das Ende der Datei gehoert auch zum Fingerabdruck.
+				try (var channel = java.nio.channels.FileChannel.open(file,
+						java.nio.file.StandardOpenOption.READ)) {
+					channel.position(size - FINGERPRINT_BYTES);
+
+					java.nio.ByteBuffer last = java.nio.ByteBuffer.allocate(FINGERPRINT_BYTES);
+					int total = 0;
+
+					while (last.hasRemaining() && total < FINGERPRINT_BYTES) {
+						int count = channel.read(last);
+
+						if (count <= 0) {
+							break;
+						}
+
+						total += count;
+					}
+
+					digest.update(last.array(), 0, total);
+				}
+			}
+
+			return HexFormat.of().formatHex(digest.digest());
+		} catch (IOException | NoSuchAlgorithmException e) {
+			return "";
 		}
 	}
 
@@ -267,6 +360,6 @@ public final class HashCache {
 	}
 
 	/** One entry of the cache. */
-	private record Entry(String hash, long size, long time) {
+	private record Entry(String hash, long size, long time, String fingerprint) {
 	}
 }

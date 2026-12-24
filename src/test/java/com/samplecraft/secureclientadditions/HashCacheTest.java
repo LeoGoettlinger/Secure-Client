@@ -2,6 +2,7 @@ package com.samplecraft.secureclientadditions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
@@ -29,14 +30,15 @@ public class HashCacheTest {
 		HashCache cache = HashCache.read(null);
 		java.nio.file.attribute.BasicFileAttributes attrs = attributes(file);
 		String hash = HashCache.hash(file);
+		String fingerprint = HashCache.fingerprint(file);
 
 		java.util.List<Thread> threads = new java.util.ArrayList<>();
 
 		for (int i = 0; i < 8; i++) {
 			Thread thread = new Thread(() -> {
 				for (int run = 0; run < 200; run++) {
-					cache.remember(file, attrs, hash);
-					cache.cached(file, attrs);
+					cache.remember(file, attrs, hash, fingerprint);
+					cache.cached(file, attrs, fingerprint);
 					cache.entries();
 				}
 			});
@@ -49,7 +51,7 @@ public class HashCacheTest {
 			thread.join(30_000);
 		}
 
-		assertEquals(hash, cache.cached(file, attrs), "der Hash muss noch da sein");
+		assertEquals(hash, cache.cached(file, attrs, fingerprint), "der Hash muss noch da sein");
 		assertEquals(1, cache.entries(), "der Cache darf nicht kaputtgehen");
 	}
 
@@ -58,7 +60,7 @@ public class HashCacheTest {
 		Path file = Files.createTempFile("hash", ".jar");
 		HashCache cache = HashCache.read(null);
 
-		assertEquals("", cache.cached(file, attributes(file)));
+		assertEquals("", cache.cached(file, attributes(file), HashCache.fingerprint(file)));
 	}
 
 	@Test
@@ -73,9 +75,9 @@ public class HashCacheTest {
 		Path file = Files.createTempFile("hash", ".jar");
 		HashCache cache = HashCache.read(null);
 
-		cache.remember(file, attributes(file), BEKANNT);
+		cache.remember(file, attributes(file), BEKANNT, HashCache.fingerprint(file));
 
-		assertEquals(BEKANNT, cache.cached(file, attributes(file)));
+		assertEquals(BEKANNT, cache.cached(file, attributes(file), HashCache.fingerprint(file)));
 	}
 
 	@Test
@@ -83,13 +85,54 @@ public class HashCacheTest {
 		Path file = Files.createTempFile("hash", ".jar");
 		HashCache cache = HashCache.read(null);
 
-		cache.remember(file, attributes(file), BEKANNT);
+		cache.remember(file, attributes(file), BEKANNT, HashCache.fingerprint(file));
 
 		// Die Datei bekommt einen anderen Inhalt. Der Hash muss neu berechnet
 		// werden - sonst wuerde eine ausgetauschte Datei durchgehen.
-		Files.writeString(file, "anderer Inhalt", StandardCharsets.UTF_8);
+		Files.writeString(file, "bbbb", StandardCharsets.UTF_8);
 
-		assertEquals("", cache.cached(file, attributes(file)));
+		assertEquals("", cache.cached(file, attributes(file), HashCache.fingerprint(file)));
+	}
+
+	@Test
+	public void eineAusgetauschteDateiMitGleicherGroesseUndGleicherZeitWirdNichtAngenommen()
+			throws Exception {
+		// Das ist der Fall, der ohne den Fingerabdruck durchgeht: die Datei wird
+		// durch eine andere mit derselben Groesse ersetzt, und die Zeit wird
+		// zurueckgesetzt. Der Cache darf die alte Antwort nicht mehr geben -
+		// sonst waere ein ausgetauschtes Mod erlaubt.
+		Path file = Files.createTempFile("hash", ".jar");
+
+		Files.writeString(file, "aaaa", StandardCharsets.UTF_8);
+
+		BasicFileAttributes before = attributes(file);
+		HashCache cache = HashCache.read(null);
+
+		cache.remember(file, before, BEKANNT, HashCache.fingerprint(file));
+
+		Files.writeString(file, "bbbb", StandardCharsets.UTF_8);
+		Files.setLastModifiedTime(file, before.lastModifiedTime());
+
+		assertEquals(before.size(), attributes(file).size(), "die Groesse muss gleich sein");
+		assertEquals(before.lastModifiedTime(), attributes(file).lastModifiedTime(),
+				"die Zeit muss gleich sein");
+
+		assertEquals("", cache.cached(file, attributes(file), HashCache.fingerprint(file)),
+				"eine ausgetauschte Datei darf nicht aus dem Cache kommen");
+	}
+
+	@Test
+	public void derFingerabdruckEinerAusgetauschtenDateiIstAnder() throws Exception {
+		Path file = Files.createTempFile("hash", ".jar");
+
+		Files.writeString(file, "aaaa", StandardCharsets.UTF_8);
+
+		String before = HashCache.fingerprint(file);
+
+		Files.writeString(file, "bbbb", StandardCharsets.UTF_8);
+
+		assertNotEquals(before, HashCache.fingerprint(file),
+				"der Fingerabdruck muss den Wechsel bemerken");
 	}
 
 	@Test
@@ -98,13 +141,31 @@ public class HashCacheTest {
 		Path file = Files.createTempFile("hash", ".jar");
 
 		HashCache cache = HashCache.read(cacheFile);
-		cache.remember(file, attributes(file), BEKANNT);
+		cache.remember(file, attributes(file), BEKANNT, HashCache.fingerprint(file));
 
 		assertTrue(cache.write(), "der Cache muss geschrieben werden");
 
 		HashCache again = HashCache.read(cacheFile);
 
-		assertEquals(BEKANNT, again.cached(file, attributes(file)));
+		assertEquals(BEKANNT, again.cached(file, attributes(file), HashCache.fingerprint(file)));
+	}
+
+	@Test
+	public void einAlterCacheOhneFingerabdruckWirdVerworfen() throws Exception {
+		// Ein Cache aus einer aelteren Fassung kennt keinen Fingerabdruck. Er
+		// darf nicht benutzt werden - sonst wuerde eine ausgetauschte Datei
+		// durchgehen.
+		Path cacheFile = Files.createTempFile("hashes", ".json");
+		Path file = Files.createTempFile("hash", ".jar");
+
+		Files.writeString(cacheFile,
+				"{\"format\": 1, \"files\": {\"" + file.toAbsolutePath() + "\": "
+						+ "{\"hash\": \"" + BEKANNT + "\", \"size\": 0, \"time\": 0}}}");
+
+		HashCache cache = HashCache.read(cacheFile);
+
+		assertEquals(0, cache.entries(), "ein alter Cache darf keine Eintraege behalten");
+		assertEquals("", cache.cached(file, attributes(file), HashCache.fingerprint(file)));
 	}
 
 	@Test
@@ -127,7 +188,7 @@ public class HashCacheTest {
 
 		HashCache cache = HashCache.read(cacheFile);
 
-		assertEquals("", cache.cached(file, attributes(file)));
+		assertEquals("", cache.cached(file, attributes(file), HashCache.fingerprint(file)));
 	}
 
 	@Test
@@ -136,7 +197,7 @@ public class HashCacheTest {
 		Path file = Files.createTempFile("hash", ".jar");
 
 		HashCache cache = HashCache.read(cacheFile);
-		cache.remember(file, attributes(file), BEKANNT);
+		cache.remember(file, attributes(file), BEKANNT, HashCache.fingerprint(file));
 
 		assertTrue(cache.write(), "der erste Schreibvorgang muss schreiben");
 		assertFalse(cache.write(), "der zweite Schreibvorgang darf nichts aendern");

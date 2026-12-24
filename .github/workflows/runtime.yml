@@ -43,7 +43,25 @@ jobs:
         run: |
           set -o pipefail
 
-          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+          # Die Tests laufen im Build-Workflow. Sie werden hier nicht wiederholt:
+          # zehn Jobs, die gleichzeitig bauen, machen den Lauf unzuverlaessig, und
+          # der Build-Workflow prueft die Tests ohnehin.
+          #
+          # Der Build wird zweimal versucht: ein Fehler im Netz - beim Download
+          # einer Abhaengigkeit - darf den Test nicht kippen.
+          BUILT=0
+
+          for ATTEMPT in 1 2; do
+            if ./gradlew build -x test --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              BUILT=1
+              break
+            fi
+
+            echo "::warning title=Gradle::Der Build ist beim Versuch ${ATTEMPT} fehlgeschlagen - er wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$BUILT" -ne 1 ]; then
             {
               echo "### Build log"
               echo
@@ -52,7 +70,10 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
-            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            # Die Annotation nennt den Grund des Fehlschlags - nicht nur den
+            # Stacktrace, der am Ende des Logs steht.
+            echo "::error title=Gradle::$(grep -A 25 'What went wrong' "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
+            echo "::error title=Gradle-Ende::$(tail -c 2000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
             exit 1
           fi
 
@@ -314,7 +335,25 @@ jobs:
         run: |
           set -o pipefail
 
-          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+          # Die Tests laufen im Build-Workflow. Sie werden hier nicht wiederholt:
+          # zehn Jobs, die gleichzeitig bauen, machen den Lauf unzuverlaessig, und
+          # der Build-Workflow prueft die Tests ohnehin.
+          #
+          # Der Build wird zweimal versucht: ein Fehler im Netz - beim Download
+          # einer Abhaengigkeit - darf den Test nicht kippen.
+          BUILT=0
+
+          for ATTEMPT in 1 2; do
+            if ./gradlew build -x test --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              BUILT=1
+              break
+            fi
+
+            echo "::warning title=Gradle::Der Build ist beim Versuch ${ATTEMPT} fehlgeschlagen - er wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$BUILT" -ne 1 ]; then
             {
               echo "### Build log"
               echo
@@ -323,7 +362,10 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
-            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            # Die Annotation nennt den Grund des Fehlschlags - nicht nur den
+            # Stacktrace, der am Ende des Logs steht.
+            echo "::error title=Gradle::$(grep -A 25 'What went wrong' "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
+            echo "::error title=Gradle-Ende::$(tail -c 2000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
             exit 1
           fi
 
@@ -510,7 +552,25 @@ jobs:
         run: |
           set -o pipefail
 
-          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+          # Die Tests laufen im Build-Workflow. Sie werden hier nicht wiederholt:
+          # zehn Jobs, die gleichzeitig bauen, machen den Lauf unzuverlaessig, und
+          # der Build-Workflow prueft die Tests ohnehin.
+          #
+          # Der Build wird zweimal versucht: ein Fehler im Netz - beim Download
+          # einer Abhaengigkeit - darf den Test nicht kippen.
+          BUILT=0
+
+          for ATTEMPT in 1 2; do
+            if ./gradlew build -x test --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              BUILT=1
+              break
+            fi
+
+            echo "::warning title=Gradle::Der Build ist beim Versuch ${ATTEMPT} fehlgeschlagen - er wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$BUILT" -ne 1 ]; then
             {
               echo "### Build log"
               echo
@@ -519,7 +579,10 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
-            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            # Die Annotation nennt den Grund des Fehlschlags - nicht nur den
+            # Stacktrace, der am Ende des Logs steht.
+            echo "::error title=Gradle::$(grep -A 25 'What went wrong' "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
+            echo "::error title=Gradle-Ende::$(tail -c 2000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
             exit 1
           fi
 
@@ -798,7 +861,25 @@ jobs:
         run: |
           set -o pipefail
 
-          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+          # Die Tests laufen im Build-Workflow. Sie werden hier nicht wiederholt:
+          # zehn Jobs, die gleichzeitig bauen, machen den Lauf unzuverlaessig, und
+          # der Build-Workflow prueft die Tests ohnehin.
+          #
+          # Der Build wird zweimal versucht: ein Fehler im Netz - beim Download
+          # einer Abhaengigkeit - darf den Test nicht kippen.
+          BUILT=0
+
+          for ATTEMPT in 1 2; do
+            if ./gradlew build -x test --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              BUILT=1
+              break
+            fi
+
+            echo "::warning title=Gradle::Der Build ist beim Versuch ${ATTEMPT} fehlgeschlagen - er wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$BUILT" -ne 1 ]; then
             {
               echo "### Build log"
               echo
@@ -807,7 +888,10 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
-            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            # Die Annotation nennt den Grund des Fehlschlags - nicht nur den
+            # Stacktrace, der am Ende des Logs steht.
+            echo "::error title=Gradle::$(grep -A 25 'What went wrong' "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
+            echo "::error title=Gradle-Ende::$(tail -c 2000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
             exit 1
           fi
 
@@ -1025,7 +1109,25 @@ jobs:
         run: |
           set -o pipefail
 
-          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+          # Die Tests laufen im Build-Workflow. Sie werden hier nicht wiederholt:
+          # zehn Jobs, die gleichzeitig bauen, machen den Lauf unzuverlaessig, und
+          # der Build-Workflow prueft die Tests ohnehin.
+          #
+          # Der Build wird zweimal versucht: ein Fehler im Netz - beim Download
+          # einer Abhaengigkeit - darf den Test nicht kippen.
+          BUILT=0
+
+          for ATTEMPT in 1 2; do
+            if ./gradlew build -x test --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              BUILT=1
+              break
+            fi
+
+            echo "::warning title=Gradle::Der Build ist beim Versuch ${ATTEMPT} fehlgeschlagen - er wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$BUILT" -ne 1 ]; then
             {
               echo "### Build log"
               echo
@@ -1034,7 +1136,10 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
-            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            # Die Annotation nennt den Grund des Fehlschlags - nicht nur den
+            # Stacktrace, der am Ende des Logs steht.
+            echo "::error title=Gradle::$(grep -A 25 'What went wrong' "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
+            echo "::error title=Gradle-Ende::$(tail -c 2000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
             exit 1
           fi
 
@@ -1354,7 +1459,25 @@ jobs:
         run: |
           set -o pipefail
 
-          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+          # Die Tests laufen im Build-Workflow. Sie werden hier nicht wiederholt:
+          # zehn Jobs, die gleichzeitig bauen, machen den Lauf unzuverlaessig, und
+          # der Build-Workflow prueft die Tests ohnehin.
+          #
+          # Der Build wird zweimal versucht: ein Fehler im Netz - beim Download
+          # einer Abhaengigkeit - darf den Test nicht kippen.
+          BUILT=0
+
+          for ATTEMPT in 1 2; do
+            if ./gradlew build -x test --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              BUILT=1
+              break
+            fi
+
+            echo "::warning title=Gradle::Der Build ist beim Versuch ${ATTEMPT} fehlgeschlagen - er wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$BUILT" -ne 1 ]; then
             {
               echo "### Build log"
               echo
@@ -1363,7 +1486,10 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
-            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            # Die Annotation nennt den Grund des Fehlschlags - nicht nur den
+            # Stacktrace, der am Ende des Logs steht.
+            echo "::error title=Gradle::$(grep -A 25 'What went wrong' "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
+            echo "::error title=Gradle-Ende::$(tail -c 2000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
             exit 1
           fi
 
@@ -1743,7 +1869,25 @@ jobs:
         run: |
           set -o pipefail
 
-          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+          # Die Tests laufen im Build-Workflow. Sie werden hier nicht wiederholt:
+          # zehn Jobs, die gleichzeitig bauen, machen den Lauf unzuverlaessig, und
+          # der Build-Workflow prueft die Tests ohnehin.
+          #
+          # Der Build wird zweimal versucht: ein Fehler im Netz - beim Download
+          # einer Abhaengigkeit - darf den Test nicht kippen.
+          BUILT=0
+
+          for ATTEMPT in 1 2; do
+            if ./gradlew build -x test --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              BUILT=1
+              break
+            fi
+
+            echo "::warning title=Gradle::Der Build ist beim Versuch ${ATTEMPT} fehlgeschlagen - er wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$BUILT" -ne 1 ]; then
             {
               echo "### Build log"
               echo
@@ -1752,7 +1896,10 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
-            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            # Die Annotation nennt den Grund des Fehlschlags - nicht nur den
+            # Stacktrace, der am Ende des Logs steht.
+            echo "::error title=Gradle::$(grep -A 25 'What went wrong' "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
+            echo "::error title=Gradle-Ende::$(tail -c 2000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
             exit 1
           fi
 
@@ -1931,7 +2078,25 @@ jobs:
         run: |
           set -o pipefail
 
-          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+          # Die Tests laufen im Build-Workflow. Sie werden hier nicht wiederholt:
+          # zehn Jobs, die gleichzeitig bauen, machen den Lauf unzuverlaessig, und
+          # der Build-Workflow prueft die Tests ohnehin.
+          #
+          # Der Build wird zweimal versucht: ein Fehler im Netz - beim Download
+          # einer Abhaengigkeit - darf den Test nicht kippen.
+          BUILT=0
+
+          for ATTEMPT in 1 2; do
+            if ./gradlew build -x test --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              BUILT=1
+              break
+            fi
+
+            echo "::warning title=Gradle::Der Build ist beim Versuch ${ATTEMPT} fehlgeschlagen - er wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$BUILT" -ne 1 ]; then
             {
               echo "### Build log"
               echo
@@ -1940,7 +2105,10 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
-            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            # Die Annotation nennt den Grund des Fehlschlags - nicht nur den
+            # Stacktrace, der am Ende des Logs steht.
+            echo "::error title=Gradle::$(grep -A 25 'What went wrong' "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
+            echo "::error title=Gradle-Ende::$(tail -c 2000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
             exit 1
           fi
 
@@ -2159,7 +2327,25 @@ jobs:
         run: |
           set -o pipefail
 
-          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+          # Die Tests laufen im Build-Workflow. Sie werden hier nicht wiederholt:
+          # zehn Jobs, die gleichzeitig bauen, machen den Lauf unzuverlaessig, und
+          # der Build-Workflow prueft die Tests ohnehin.
+          #
+          # Der Build wird zweimal versucht: ein Fehler im Netz - beim Download
+          # einer Abhaengigkeit - darf den Test nicht kippen.
+          BUILT=0
+
+          for ATTEMPT in 1 2; do
+            if ./gradlew build -x test --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              BUILT=1
+              break
+            fi
+
+            echo "::warning title=Gradle::Der Build ist beim Versuch ${ATTEMPT} fehlgeschlagen - er wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$BUILT" -ne 1 ]; then
             {
               echo "### Build log"
               echo
@@ -2168,7 +2354,10 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
-            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            # Die Annotation nennt den Grund des Fehlschlags - nicht nur den
+            # Stacktrace, der am Ende des Logs steht.
+            echo "::error title=Gradle::$(grep -A 25 'What went wrong' "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
+            echo "::error title=Gradle-Ende::$(tail -c 2000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
             exit 1
           fi
 

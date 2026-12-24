@@ -658,7 +658,14 @@ public final class InstalledArtefacts {
 		try {
 			BasicFileAttributes attributes = Files.readAttributes(file, BasicFileAttributes.class);
 			HashCache current = cache();
-			String cached = current.cached(file, attributes);
+
+			// Der Fingerabdruck kommt vor dem Hash: der Cache merkt sich damit
+			// einen Hash und einen Fingerabdruck, die zur selben Fassung der Datei
+			// gehoeren. Wird die Datei zwischen den beiden Schritten gewechselt,
+			// passt der Fingerabdruck nicht mehr - der Cache antwortet dann nicht
+			// und der Hash wird neu berechnet.
+			String fingerprint = HashCache.fingerprint(file);
+			String cached = current.cached(file, attributes, fingerprint);
 
 			if (!cached.isBlank()) {
 				return cached;
@@ -667,7 +674,7 @@ public final class InstalledArtefacts {
 			String hash = HashCache.hash(file);
 
 			if (!hash.isBlank()) {
-				current.remember(file, attributes, hash);
+				current.remember(file, attributes, hash, fingerprint);
 			}
 
 			return hash;
