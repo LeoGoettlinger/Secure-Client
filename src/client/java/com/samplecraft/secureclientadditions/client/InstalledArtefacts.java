@@ -122,22 +122,30 @@ public final class InstalledArtefacts {
 		List<Artefact> artefacts = new ArrayList<>();
 
 		for (ModContainer container : modContainers()) {
-			if (isNested(container)) {
-				continue;
+			// Eine kaputte Datei darf die ganze Liste nicht zerstoeren: die anderen
+			// Mods muessen weiterhin geprueft werden. Sonst wuerde ein einziges
+			// unlesbares Jar die Pruefung beenden - und der Spieler behielte einen
+			// Client, den niemand mehr sieht.
+			try {
+				if (isNested(container)) {
+					continue;
+				}
+
+				ModMetadata metadata = container.getMetadata();
+				Path file = modFile(container);
+				Artefact artefact = new Artefact(
+						Kind.MOD,
+						metadata.getName(),
+						metadata.getId(),
+						metadata.getVersion().getFriendlyString(),
+						file == null ? "" : hash(file),
+						file
+				);
+
+				artefacts.add(artefact);
+			} catch (Throwable t) {
+				SecureClientAdditions.LOGGER.warn("A mod could not be read: {}", t.toString(), t);
 			}
-
-			ModMetadata metadata = container.getMetadata();
-			Path file = modFile(container);
-			Artefact artefact = new Artefact(
-					Kind.MOD,
-					metadata.getName(),
-					metadata.getId(),
-					metadata.getVersion().getFriendlyString(),
-					file == null ? "" : hash(file),
-					file
-			);
-
-			artefacts.add(artefact);
 		}
 
 		return artefacts;

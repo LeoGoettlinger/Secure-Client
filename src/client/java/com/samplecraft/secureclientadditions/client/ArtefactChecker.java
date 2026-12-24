@@ -103,9 +103,25 @@ public final class ArtefactChecker {
 	private ArtefactChecker() {
 	}
 
-	/** Checks all installed artefacts against the allow list. */
+	/**
+	 * Checks all installed artefacts against the allow list.
+	 *
+	 * <p>The check always gives a result back, also when the files could not be read.
+	 * An error that ends the whole check would leave every file of the player
+	 * unchecked - and the player would keep a cheat that nobody looked at. The error
+	 * goes into the log with its stack trace, so that the cause is visible.</p>
+	 *
+	 * @param config the configuration of the mod pack
+	 * @return the result of the check
+	 */
 	public static Result check(ScConfig.Data config) {
-		return check(config, InstalledArtefacts.ownership());
+		try {
+			return check(config, InstalledArtefacts.ownership());
+		} catch (Throwable t) {
+			SecureClientAdditions.LOGGER.error(
+					"The installed artefacts could not be read: {}", t.toString(), t);
+			return new Result(List.of(), List.of());
+		}
 	}
 
 	/**
@@ -133,7 +149,7 @@ public final class ArtefactChecker {
 		// would not be able to play at all - and the check would not have found a cheat,
 		// it would have broken the game.
 		if (ArtefactRules.checksMods(config)) {
-			checkMods(config, ownership, blocked, violations, allowed);
+			safely("mods", () -> checkMods(config, ownership, blocked, violations, allowed));
 		} else if (config.modCheckEnabled()) {
 			SecureClientAdditions.LOGGER.warn("The mod allow list is empty - no mod is checked");
 		}
@@ -145,8 +161,9 @@ public final class ArtefactChecker {
 		// cannot be reached must not take the shader of the player away.
 		if (config.resourcePackCheckEnabled()) {
 			if (ArtefactRules.checksResourcePacks(config)) {
-				checkArtefacts(config, ownership, blocked, config.allowedResourcePacks(),
-						InstalledArtefacts.resourcePacks(), violations, allowed);
+				safely("resource packs", () -> checkArtefacts(config, ownership, blocked,
+						config.allowedResourcePacks(), InstalledArtefacts.resourcePacks(),
+						violations, allowed));
 			} else {
 				SecureClientAdditions.LOGGER.warn("The allow list was not read - no resource pack is checked");
 			}
@@ -154,8 +171,8 @@ public final class ArtefactChecker {
 
 		if (config.shaderCheckEnabled()) {
 			if (ArtefactRules.checksShaders(config)) {
-				checkArtefacts(config, ownership, blocked, config.allowedShaders(),
-						InstalledArtefacts.shaders(), violations, allowed);
+				safely("shaders", () -> checkArtefacts(config, ownership, blocked,
+						config.allowedShaders(), InstalledArtefacts.shaders(), violations, allowed));
 			} else {
 				SecureClientAdditions.LOGGER.warn("The allow list was not read - no shader is checked");
 			}
@@ -166,11 +183,30 @@ public final class ArtefactChecker {
 		// case when the mod pack cannot be reached: the agent is the one threat that is
 		// found from the outside, so it is assumed to be there when nothing is known.
 		if (config.injectionCheckEnabled()) {
-			checkArtefacts(config, ownership, blocked, config.allowedAgents(),
-					InstalledArtefacts.injections(), violations, allowed);
+			safely("injections", () -> checkArtefacts(config, ownership, blocked,
+					config.allowedAgents(), InstalledArtefacts.injections(), violations, allowed));
 		}
 
 		return new Result(List.copyOf(violations), List.copyOf(allowed));
+	}
+
+	/**
+	 * Runs one part of the check without letting it end the whole check.
+	 *
+	 * <p>A single broken file must not take the whole check with it: the other files
+	 * would then not be checked at all, and the player would keep a cheat that the
+	 * check did not look at. The error goes into the log with its stack trace, so that
+	 * the cause is visible.</p>
+	 *
+	 * @param what the name of the part of the check
+	 * @param work the work
+	 */
+	private static void safely(String what, Runnable work) {
+		try {
+			work.run();
+		} catch (Throwable t) {
+			SecureClientAdditions.LOGGER.error("The {} could not be checked: {}", what, t.toString(), t);
+		}
 	}
 
 	private static void checkMods(ScConfig.Data config, ArtefactOwnership ownership,

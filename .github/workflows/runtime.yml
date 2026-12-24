@@ -416,6 +416,9 @@ jobs:
             echo "NO_GAME_PID" > "$RUNNER_TEMP/attach.txt"
           fi
 
+          # Der Zustand des Spiels wird festgehalten, bevor es beendet wird:
+          bash scripts/runtime_diagnose.sh client.log diagnosis.txt || true
+
           pkill -f KnotClient || true
           pkill -f runClient || true
           kill "$RUN_PID" 2>/dev/null || true
@@ -642,6 +645,9 @@ jobs:
 
             # Dem Logger noch einen Moment geben, die letzten Zeilen zu schreiben.
             sleep 5
+
+            # Der Zustand des Spiels wird festgehalten, bevor es beendet wird:
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt || true
 
             pkill -f KnotClient || true
             pkill -f runClient || true
@@ -904,6 +910,9 @@ jobs:
             sleep 5
           done
 
+          # Der Zustand des Spiels wird festgehalten, bevor es beendet wird:
+          bash scripts/runtime_diagnose.sh client.log diagnosis.txt || true
+
           pkill -f KnotClient || true
           pkill -f runClient || true
           kill "$RUN_PID" 2>/dev/null || true
@@ -924,6 +933,7 @@ jobs:
 
           if [ "$FOUND" -ne 1 ]; then
             echo "::error title=Injection::The game was not stopped, although an agent was loaded"
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt annotate || true
             grep -E "Not allowed|could not be blocked|Exception" client.log | head -30
             exit 1
           fi
@@ -1170,6 +1180,9 @@ jobs:
             sleep 5
           done
 
+          # Der Zustand des Spiels wird festgehalten, bevor es beendet wird:
+          bash scripts/runtime_diagnose.sh client.log diagnosis.txt || true
+
           pkill -f KnotClient || true
           pkill -f runClient || true
           kill "$RUN_PID" 2>/dev/null || true
@@ -1190,6 +1203,7 @@ jobs:
 
           if [ "$FOUND" -ne 1 ]; then
             echo "::error title=NoRisk-Layout::Der Hack Client wurde nicht entfernt"
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt annotate || true
             grep -E "Not allowed|Blocked not allowed|Exception" client.log | head -30
             exit 1
           fi
@@ -1266,6 +1280,7 @@ jobs:
           # die Mod ihre Mods sucht.
           if ! grep -q "The mods of the game are in .*profiles/Fabric 26.3/mods/nrc-26.3-fabric" client.log; then
             echo "::error title=NoRisk-Layout::Die Mod prueft nicht den Ordner des Launchers"
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt annotate || true
             grep -E "The mods of the game are in" client.log | head -5
             exit 1
           fi
@@ -1282,6 +1297,7 @@ jobs:
           # seine Mods liest.
           if grep -q "The mod is not a file that the loader reads" client.log; then
             echo "::error title=NoRisk-Layout::Das Selbst-Update benutzt den Ordner des Spiels statt den des Launchers"
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt annotate || true
             grep -E "The mod is not a file that the loader reads|not updated" client.log | head -5
             exit 1
           fi
@@ -1438,6 +1454,9 @@ jobs:
             sleep 5
           done
 
+          # Der Zustand des Spiels wird festgehalten, bevor es beendet wird:
+          bash scripts/runtime_diagnose.sh client.log diagnosis.txt || true
+
           pkill -f KnotClient || true
           pkill -f runClient || true
           kill "$RUN_PID" 2>/dev/null || true
@@ -1458,6 +1477,7 @@ jobs:
 
           if [ "$FOUND" -ne 1 ]; then
             echo "::error title=Resource Packs::Der nicht erlaubte Resource Pack oder Shader wurde nicht gesperrt"
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt annotate || true
             grep -E "Not allowed|Blocked not allowed|Exception" client.log | head -30
             exit 1
           fi
@@ -1633,6 +1653,9 @@ jobs:
 
           sleep 20
 
+          # Der Zustand des Spiels wird festgehalten, bevor es beendet wird:
+          bash scripts/runtime_diagnose.sh client.log diagnosis.txt || true
+
           pkill -f KnotClient || true
           pkill -f runClient || true
           kill "$RUN_PID" 2>/dev/null || true
@@ -1804,6 +1827,9 @@ jobs:
 
           sleep 20
 
+          # Der Zustand des Spiels wird festgehalten, bevor es beendet wird:
+          bash scripts/runtime_diagnose.sh client.log diagnosis.txt || true
+
           pkill -f KnotClient || true
           pkill -f runClient || true
           kill "$RUN_PID" 2>/dev/null || true
@@ -1852,6 +1878,7 @@ jobs:
           # Der Client muss melden, dass er das Ziel nicht benutzen kann.
           if ! grep -q "has no usable target name" client.log; then
             echo "::error title=Pfad::Der Client hat das unbrauchbare Ziel nicht gemeldet"
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt annotate || true
             grep -E "target|installed" client.log | head -10
             exit 1
           fi
@@ -2029,6 +2056,9 @@ jobs:
             sleep 5
           done
 
+          # Der Zustand des Spiels wird festgehalten, bevor es beendet wird:
+          bash scripts/runtime_diagnose.sh client.log diagnosis.txt || true
+
           pkill -f KnotClient || true
           pkill -f runClient || true
           kill "$RUN_PID" 2>/dev/null || true
@@ -2049,6 +2079,7 @@ jobs:
 
           if [ "$FOUND" -ne 1 ]; then
             echo "::error title=Gleicher Name::Die nicht erlaubte Mod wurde nicht entfernt"
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt annotate || true
             grep -E "Not allowed|Blocked not allowed|Exception" client.log | head -30
             exit 1
           fi
@@ -2073,6 +2104,7 @@ jobs:
           # Und es muss genau die Datei der Verletzung entfernt worden sein.
           if ! grep -q "Blocked not allowed Mod:.*zzz-sc-test-falsch.jar" client.log; then
             echo "::error title=Gleicher Name::Es wurde nicht die Datei der Verletzung gesperrt"
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt annotate || true
             grep -E "Blocked not allowed" client.log | head -10
             exit 1
           fi
@@ -2226,6 +2258,9 @@ jobs:
 
           sleep 20
 
+          # Der Zustand des Spiels wird festgehalten, bevor es beendet wird:
+          bash scripts/runtime_diagnose.sh client.log diagnosis.txt || true
+
           pkill -f KnotClient || true
           pkill -f runClient || true
           kill "$RUN_PID" 2>/dev/null || true
@@ -2263,6 +2298,7 @@ jobs:
 
           if ! grep -q "The mod allow list is empty - no mod is checked" client.log; then
             echo "::error title=Offline::Der Client hat nicht gemeldet, dass die Allowlist leer ist"
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt annotate || true
             grep -E "allow list" client.log | head -10
             exit 1
           fi

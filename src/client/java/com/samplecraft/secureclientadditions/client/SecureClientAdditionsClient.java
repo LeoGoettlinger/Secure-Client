@@ -67,7 +67,8 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 	 * already answered with this number - a second report with the same number would be
 	 * a replay and the server would reject it.</p>
 	 */
-	private static volatile boolean nonceUsed;
+	private static final java.util.concurrent.atomic.AtomicBoolean nonceUsed =
+			new java.util.concurrent.atomic.AtomicBoolean();
 
 	/**
 	 * The thread that reads the files of the player.
@@ -82,9 +83,22 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 				return thread;
 			});
 
-	/** Whether a check is running right now. */
-	private static final java.util.concurrent.atomic.AtomicBoolean checkRunning =
-			new java.util.concurrent.atomic.AtomicBoolean();
+	/**
+	 * The moment the check of the installed artefacts started, or zero when no check
+	 * runs right now.
+	 *
+	 * <p>The time is used instead of a simple flag: a check that hangs would keep the
+	 * flag set for ever, and no further check would ever run. A player who installs a
+	 * cheat while the game runs would then never be caught. A check that runs longer
+	 * than {@link #CHECK_TIMEOUT_MILLIS} is therefore treated as if it had ended -
+	 * the thread that hangs cannot be stopped safely, but the next check runs
+	 * anyway.</p>
+	 */
+	private static final java.util.concurrent.atomic.AtomicLong checkStarted =
+			new java.util.concurrent.atomic.AtomicLong();
+
+	/** How long a check may run before it is treated as if it had ended. */
+	private static final long CHECK_TIMEOUT_MILLIS = 60_000L;
 
 	/** The result of the last check - the answer to the challenge of the server. */
 	private static volatile ArtefactChecker.Result lastResult;
@@ -283,7 +297,7 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 			// random number belongs to this connection - the report answers it. Every
 			// number is used once, so the client answers a new number only once.
 			nonce = payload.nonce() == null ? "" : payload.nonce();
-			nonceUsed = false;
+			nonceUsed.set(false);
 
 			SecureClientAdditions.LOGGER.info("The server asked for the report of the client");
 
@@ -444,10 +458,29 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 		// Das Lesen der Dateien dauert Sekunden - es passiert im Hintergrund,
 		// damit das Spiel nicht einfriert. Das Pruefen der Dateien selbst
 		// braucht kein Minecraft und darf daher im Hintergrund laufen.
-		if (!checkRunning.compareAndSet(false, true)) {
-			SecureClientAdditions.LOGGER.info("A check is already running - it is not started again");
-			return;
+		long now = System.currentTimeMillis();
+		long running = checkStarted.get();
+
+		if (running != 0) {
+			if (now - running < CHECK_TIMEOUT_MILLIS) {
+				SecureClientAdditions.LOGGER.info("A check is already running - it is not started again");
+				return;
+			}
+
+			// Der Thread der letzten Pruefung haengt. Er wird nicht beendet - ein
+			// Thread laesst sich nicht sicher beenden - aber die Pruefung laeuft
+			// weiter, sonst wuerde ein haengender Check die Spieler fuer immer
+			// ungeschuetzt lassen.
+			SecureClientAdditions.LOGGER.error(
+					"The check of the installed artefacts still runs after {} ms - it is started again",
+					now - running);
 		}
+
+		checkStarted.set(now);
+
+		long started = now;
+
+		SecureClientAdditions.LOGGER.info("The check of the installed artefacts starts");
 
 		java.util.concurrent.CompletableFuture
 				.supplyAsync(() -> ArtefactChecker.check(config), CHECKER)
@@ -456,13 +489,24 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 					// Der Report, den der Server anfragt, muss sie nicht mehr hashen.
 					AdminArtefacts.refresh();
 
-					client.execute(() -> applyCheck(client, config, result));
+					// Das Ergebnis wird hier verarbeitet, nicht ueber client.execute:
+					// das Sperren der Dateien ist eine Arbeit auf der Platte, und
+					// der Bildschirm wird von ScResetter selbst ueber client.execute
+					// bedient. So passiert genau das, was vorher passiert ist -
+					// nur ohne, dass der Thread, der das Spiel zeichnet, darauf
+					// warten muss.
+					applyCheck(client, config, result);
 				})
 				.whenComplete((result, error) -> {
-					checkRunning.set(false);
+					checkStarted.compareAndSet(started, 0L);
 
 					if (error != null) {
-						SecureClientAdditions.LOGGER.warn("The check failed: {}", error.toString());
+						SecureClientAdditions.LOGGER.error(
+								"The check failed after {} ms: {}", System.currentTimeMillis() - started,
+								error.toString(), error);
+					} else {
+						SecureClientAdditions.LOGGER.info("The check of the installed artefacts took {} ms",
+								System.currentTimeMillis() - started);
 					}
 				});
 	}
@@ -490,6 +534,9 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 			sendReport(client, config, result);
 			return;
 		}
+
+		SecureClientAdditions.LOGGER.info("The check found {} not allowed artefacts - they are blocked now",
+				result.violations().size());
 
 		for (ArtefactChecker.Violation violation : result.violations()) {
 			SecureClientAdditions.LOGGER.warn("Not allowed {}: {}", violation.kind().label(), violation);
@@ -521,12 +568,6 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 
 		if (number.isEmpty()) {
 			// The server did not ask - there is nothing to answer.
-			return;
-		}
-
-		if (nonceUsed) {
-			// The number was already used for a report. The server uses every number
-			// once, so a second report with it would be a replay.
 			return;
 		}
 
@@ -565,10 +606,18 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 		// steht, koennte auf dem Weg geaendert werden.
 		String proof = ModReportProof.compute(number, mods, packs, shaders, agents);
 
+		// The number of the server is used once. Two threads could build a report at
+		// the same time - the tick handler and the challenge of the server - and only
+		// one of them may send it: a second report with the same number would be a
+		// replay, and the server would throw the report of the player away.
+		if (!nonceUsed.compareAndSet(false, true)) {
+			// The number was already used for a report. The server uses every number
+			// once, so a second report with it would be a replay.
+			return;
+		}
+
 		ClientPlayNetworking.send(ModReportPayload.report(username, statusOf(result), SecureClientAdditions.version(),
 				clientVersion(), mods, findings, number, proof, packs, shaders, agents));
-
-		nonceUsed = true;
 
 		SecureClientAdditions.LOGGER.info("The report of the client was sent ({} mods, status {})",
 				mods.size(), statusOf(result));
