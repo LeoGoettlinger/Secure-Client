@@ -470,13 +470,6 @@ public final class AllowlistArtefacts {
 		return null;
 	}
 
-	/** Reads a list of entries from its text. */
-	private static JsonArray parse(String text) {
-		JsonArray array = readArray(text);
-
-		return array == null ? new JsonArray() : array;
-	}
-
 	/**
 	 * Reads a list of entries from its text.
 	 *
