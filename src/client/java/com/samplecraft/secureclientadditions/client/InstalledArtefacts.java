@@ -121,7 +121,7 @@ public final class InstalledArtefacts {
 	public static List<Artefact> mods() {
 		List<Artefact> artefacts = new ArrayList<>();
 
-		for (ModContainer container : FabricLoader.getInstance().getAllMods()) {
+		for (ModContainer container : modContainers()) {
 			if (isNested(container)) {
 				continue;
 			}
@@ -179,7 +179,7 @@ public final class InstalledArtefacts {
 	 * checked like every other one.</p>
 	 */
 	public static List<Artefact> resourcePacks() {
-		return resourcePacksIn(FabricLoader.getInstance().getGameDir().resolve("resourcepacks"));
+		return resourcePacksIn(gameDirectory().resolve("resourcepacks"));
 	}
 
 	/**
@@ -220,7 +220,7 @@ public final class InstalledArtefacts {
 
 	/** Returns every shader pack that is installed. */
 	public static List<Artefact> shaders() {
-		return shadersIn(FabricLoader.getInstance().getGameDir().resolve("shaderpacks"));
+		return shadersIn(gameDirectory().resolve("shaderpacks"));
 	}
 
 	/**
@@ -340,6 +340,37 @@ public final class InstalledArtefacts {
 	}
 
 	/**
+	 * The mods that the loader knows.
+	 *
+	 * <p>The loader is not always ready - before the game starts it throws. Then
+	 * there are no mods, and the check finds nothing. That is better than a crash
+	 * in the middle of the menu.</p>
+	 *
+	 * @return the mods of the loader
+	 */
+	private static List<ModContainer> modContainers() {
+		try {
+			return new ArrayList<>(FabricLoader.getInstance().getAllMods());
+		} catch (Exception e) {
+			return List.of();
+		}
+	}
+
+	/**
+	 * The mod with the given id.
+	 *
+	 * @param id the id of the mod
+	 * @return the mod, or nothing when the loader does not know it
+	 */
+	private static Optional<ModContainer> modContainer(String id) {
+		try {
+			return FabricLoader.getInstance().getModContainer(id);
+		} catch (Exception e) {
+			return Optional.empty();
+		}
+	}
+
+	/**
 	 * Returns the jar of the mod with the given id.
 	 *
 	 * @param id the id of the mod
@@ -347,7 +378,7 @@ public final class InstalledArtefacts {
 	 */
 	public static Path modJar(String id) {
 		try {
-			Optional<ModContainer> container = FabricLoader.getInstance().getModContainer(id);
+			Optional<ModContainer> container = modContainer(id);
 
 			if (container.isEmpty()) {
 				return null;
@@ -418,7 +449,7 @@ public final class InstalledArtefacts {
 	public static Path modsDirectory() {
 		Path folder = ModsFolder.resolve(System.getProperty(ModsFolder.PROPERTY),
 				System.getProperty(ModsFolder.PROPERTY_FORGE),
-				FabricLoader.getInstance().getGameDir());
+				gameDirectory());
 
 		if (!reported && folder != null) {
 			reported = true;
@@ -557,7 +588,7 @@ public final class InstalledArtefacts {
 		}
 
 		try {
-			Path game = FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
+			Path game = gameDirectory();
 
 			return ArtefactRules.isPlayerModFile(file, modsDirectory(), game.resolve("mods"));
 		} catch (Exception e) {

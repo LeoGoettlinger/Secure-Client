@@ -549,10 +549,19 @@ import java.util.Optional;
 
 public interface FabricLoader {
 	/**
-	 * The loader of the game. The stub points at a temporary folder, so that the
-	 * code of the client can be tried out without a running game.
+	 * The loader of the game.
+	 *
+	 * <p>Der echte Loader wirft, solange er nicht bereit ist. Der Stub macht das
+	 * genauso: sonst merkt der lokale Testlauf nicht, dass der Code den Loader
+	 * zu frue benutzt - und der Aerger faellt dann erst in der CI auf.</p>
 	 */
-	static FabricLoader getInstance() { return StubLoader.INSTANCE; }
+	static FabricLoader getInstance() {
+		if (StubLoader.READY) {
+			return StubLoader.INSTANCE;
+		}
+
+		throw new IllegalStateException("Call this after the loader is initialized");
+	}
 	Path getGameDir();
 	Optional<ModContainer> getModContainer(String id);
 	Collection<ModContainer> getAllMods();
@@ -561,6 +570,14 @@ public interface FabricLoader {
 	final class StubLoader implements FabricLoader {
 		/** The one instance of the stub. */
 		static final StubLoader INSTANCE = new StubLoader();
+
+		/**
+		 * Whether the loader is ready.
+		 *
+		 * <p>Der Test kann den Loader bereit machen, damit der Code, der den
+		 * Spielordner braucht, mit einem echten Ordner laeuft.</p>
+		 */
+		public static boolean READY = false;
 
 		@Override
 		public Path getGameDir() {
