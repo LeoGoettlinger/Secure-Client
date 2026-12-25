@@ -103,6 +103,13 @@ public final class OfficialPack {
 
 		Map<String, String> repositories = repositories(repositoriesJson);
 		Map<String, JsonObject> mods = resolveMods(packJsonById, packId, new LinkedHashSet<>());
+		Set<String> excluded = new LinkedHashSet<>();
+
+		collectExcluded(packJsonById, packId, excluded);
+
+		for (String excludedMod : excluded) {
+			mods.remove(excludedMod);
+		}
 		List<Entry> entries = new ArrayList<>();
 
 		for (JsonObject mod : mods.values()) {
@@ -171,11 +178,53 @@ public final class OfficialPack {
 			}
 		}
 
-		for (String excluded : stringsOf(pack, "excludeMods")) {
-			resolved.remove(excluded);
+		// No exclusion here: an exclusion in one parent pack applies to the whole
+		// tree, even to a mod another parent brings in. The exclusions are applied
+		// once, at the end (see {@link #collectExcluded}).
+		return resolved;
+	}
+
+	/**
+	 * The mod ids that a pack excludes over its whole inheritance tree.
+	 *
+	 * <p>An exclusion in one parent pack applies to the whole tree - even to a mod a
+	 * sibling pack brings in. That is why the exclusions are applied once, at the end
+	 * of the whole tree, and not inside one parent.</p>
+	 *
+	 * @param packJsonById the texts of the pack files, by the id of the pack
+	 * @param packId the pack to collect the exclusions of
+	 * @param excluded the collected exclusions
+	 */
+	private static void collectExcluded(Map<String, String> packJsonById, String packId,
+			Set<String> excluded) {
+		collectExcluded(packJsonById, packId, excluded, new LinkedHashSet<>());
+	}
+
+	/**
+	 * The exclusions of one pack and of its parents, collected once per pack.
+	 *
+	 * @param packJsonById the texts of the pack files, by the id of the pack
+	 * @param packId the pack to collect the exclusions of
+	 * @param excluded the collected exclusions
+	 * @param visited the packs already seen, against a pack tree that loops
+	 */
+	private static void collectExcluded(Map<String, String> packJsonById, String packId,
+			Set<String> excluded, Set<String> visited) {
+		if (packId == null || !visited.add(packId)) {
+			return;
 		}
 
-		return resolved;
+		JsonObject pack = parseObject(packJsonById.get(packId));
+
+		if (pack == null) {
+			return;
+		}
+
+		excluded.addAll(stringsOf(pack, "excludeMods"));
+
+		for (String parent : stringsOf(pack, "inheritsFrom")) {
+			collectExcluded(packJsonById, parent, excluded, visited);
+		}
 	}
 
 	/**

@@ -432,6 +432,31 @@ def load_pack(configs_url: str, pack_id: str) -> tuple[dict[str, dict], dict[str
     return packs, repositories
 
 
+def mods_excluded_by(packs: dict[str, dict], pack_id: str,
+                     visited: frozenset[str] = frozenset()) -> set[str]:
+    """Die Mod-IDs, die ein Pack ueber seinen ganzen Vererbungsbaum ausschliesst.
+
+    Ein Ausschluss in einem Elternpack gilt fuer den ganzen Baum: auch eine
+    Mod, die ein Geschwisterpack mitbringt, ist ausgeschlossen. Deshalb werden
+    die Ausschluesse erst am Ende angewendet.
+
+    ``visited`` ist der Vererbungspfad: ein Pack, das schon auf dem Pfad
+    steht, wird nicht noch einmal gegangen - der Baum bleibt endlich, auch
+    wenn ein Pack von sich selbst erbt.
+    """
+    if pack_id in visited:
+        return set()
+
+    visited = visited | {pack_id}
+    pack = packs.get(pack_id) or {}
+    excluded = set(pack.get("excludeMods") or [])
+
+    for parent_id in pack.get("inheritsFrom") or []:
+        excluded.update(mods_excluded_by(packs, parent_id, visited))
+
+    return excluded
+
+
 def resolve_pack_mods(packs: dict[str, dict], pack_id: str) -> list[dict]:
     """Mods eines Packs inklusive Vererbung und Ausschluessen.
 
@@ -447,14 +472,22 @@ def resolve_pack_mods(packs: dict[str, dict], pack_id: str) -> list[dict]:
         base = packs[current]
         resolved: dict[str, dict] = {}
 
-        for parent in base.get("inheritsFrom") or []:
-            resolved.update(resolve(parent, visited))
+        # Die Ausschluesse der Elternpacks gelten auch fuer die Mods der
+        # Geschwister: ein Pack, das eine Mod ausschliesst, schliesst sie aus
+        # dem ganzen Baum aus. Deshalb gelten sie erst am Ende.
+        excluded: set[str] = set()
+
+        for parent_id in base.get("inheritsFrom") or []:
+            resolved.update(resolve(parent_id, visited))
+            excluded.update(mods_excluded_by(packs, parent_id, visited))
 
         for mod in base.get("mods") or []:
             resolved[mod["id"]] = mod
 
-        for excluded in base.get("excludeMods") or []:
-            resolved.pop(excluded, None)
+        excluded.update(base.get("excludeMods") or [])
+
+        for excluded_mod in excluded:
+            resolved.pop(excluded_mod, None)
 
         return resolved
 
