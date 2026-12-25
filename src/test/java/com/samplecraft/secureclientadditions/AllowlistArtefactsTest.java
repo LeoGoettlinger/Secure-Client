@@ -28,13 +28,55 @@ public class AllowlistArtefactsTest {
 
 	@Test
 	public void eineDateiDieNichtInDerAllowlistIstKommtRein() {
+		// Ein neuer Resource Pack wird eine Datei des ModPacks: der Eintrag nennt
+		// die Datei im Repository, und der Client liefert sie jedem Spieler aus.
 		List<AllowlistArtefacts.Entry> entries = AllowlistArtefacts.resourcePacks(
 				List.of(datei("evil-pack.zip", "abc")), List.of());
 
 		assertEquals(1, entries.size());
 		assertEquals("evil-pack.zip", entries.get(0).name());
 		assertEquals("abc", entries.get(0).sha256());
-		assertEquals("player", entries.get(0).owner());
+		assertEquals("modpack", entries.get(0).owner());
+		assertEquals("files/resourcepacks/evil-pack.zip", entries.get(0).file());
+	}
+
+	@Test
+	public void einShaderWirdEineDateiDesModPacks() {
+		List<AllowlistArtefacts.Entry> entries = AllowlistArtefacts.shaders(
+				List.of(datei("Complementary.zip", "def")), List.of());
+
+		assertEquals(1, entries.size());
+		assertEquals("modpack", entries.get(0).owner());
+		assertEquals("files/shaders/Complementary.zip", entries.get(0).file());
+	}
+
+	@Test
+	public void eineDateiOhneHashOderOhneDateinamenKommtNichtRein() {
+		// Ohne SHA-256 wuerde der Eintrag jede Datei dieses Namens erlauben.
+		// Bei einer Injection waere das die Injection selbst.
+		List<AllowlistArtefacts.Entry> entries = AllowlistArtefacts.agents(
+				List.of(new AllowlistArtefacts.File("agent.jar", "", "agent.jar"),
+						new AllowlistArtefacts.File("agent2.jar", "abc", "")),
+				List.of());
+
+		assertEquals(0, entries.size(), "ohne Hash oder ohne Dateinamen kein Eintrag");
+
+		List<AllowlistArtefacts.Skipped> skipped = AllowlistArtefacts.skipped(
+				List.of(new AllowlistArtefacts.File("agent.jar", "", "agent.jar"),
+						new AllowlistArtefacts.File("agent2.jar", "abc", "")),
+				List.of());
+
+		assertEquals(2, skipped.size(), "beide Dateien werden als nicht eingetragen gemeldet");
+	}
+
+	@Test
+	public void eineEintragbareDateiWirdNichtAlsFehlendGemeldet() {
+		// Eine Datei mit Hash und Dateiname bekommt einen Eintrag - sie fehlt
+		// nicht im Entwurf und darf nicht in der Liste der Fehlenden stehen.
+		List<AllowlistArtefacts.Skipped> skipped = AllowlistArtefacts.skipped(
+				List.of(datei("gut.zip", "abc")), List.of());
+
+		assertEquals(0, skipped.size());
 	}
 
 	@Test
@@ -212,9 +254,10 @@ public class AllowlistArtefactsTest {
 	@Test
 	public void einEintragDesSpielersNenntKeineDateiImRepo() {
 		// Der Client laedt eine Datei des Spielers nicht - ein Eintrag, der eine
-		// Datei im Repository nennt, waere ein Fehler.
-		List<AllowlistArtefacts.Entry> entries = AllowlistArtefacts.resourcePacks(
-				List.of(datei("evil.zip", "abc")), List.of());
+		// Datei im Repository nennt, waere ein Fehler. Injectionen bleiben beim
+		// Spieler: sie laufen schon und koennen nicht ausgeliefert werden.
+		List<AllowlistArtefacts.Entry> entries = AllowlistArtefacts.agents(
+				List.of(datei("evil-agent.jar", "abc")), List.of());
 
 		String json = AllowlistArtefacts.toJson(entries);
 
@@ -236,8 +279,10 @@ public class AllowlistArtefactsTest {
 
 	@Test
 	public void eineDateiDieNichtGenanntWirdWirdGemeldet() {
+		// Eine Datei ohne Hash bekommt keinen Eintrag - sie wird gemeldet, damit
+		// der Administrator sie sieht, statt dass sie still erlaubt waere.
 		List<AllowlistArtefacts.Skipped> skipped = AllowlistArtefacts.skipped(
-				List.of(datei("evil.zip", "abc")), List.of());
+				List.of(new AllowlistArtefacts.File("evil.zip", "", "evil.zip")), List.of());
 
 		assertEquals(1, skipped.size());
 		assertEquals("evil.zip", skipped.get(0).name());

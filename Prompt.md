@@ -283,22 +283,31 @@ Clients (Minus-Taste) hat dafuer die Seite **"Modpack"**:
   leere Liste: das waere ein stiller Verlust, den niemand sieht. Die Liste muss im
   Repository repariert werden. Ist die ganze `allowlist.json` nicht lesbar, gibt es
   keinen Entwurf - der Knopf bleibt verschwunden, und der Bildschirm sagt, warum.
-* **Von Hand bleibt nur, was der Entwurf nicht wissen kann:** die Datei eines neuen
-  Eintrags gehoert in das Repository (`secure-client/files/mods`, `files/resourcepacks`
-  oder `files/shaderpacks`), oder die Adresse (`url`) muss eingetragen werden. Ohne
-  beides kann der Client die Datei nicht wiederherstellen, wenn sie fehlt oder einen
-  anderen Hash hat. Die JAR einer Mod des Launchers gehoert **nicht** ins Repository -
-  sie kommt aus der `.noriskpack`.
+* **Von Hand bleibt nur, was der Entwurf nicht wissen kann:** die **Datei** eines neuen
+  Resource Packs oder Shaders muss in das Repository kopiert werden - der Eintrag nennt
+  sie schon (`files/resourcepacks/...` bzw. `files/shaderpacks/...`) und gehoert dem
+  ModPack, also liefert der Client sie jedem Spieler aus. Ohne die Datei kann er sie
+  nicht wiederherstellen, wenn sie fehlt. Und die **Adresse** (`url`) einer Mod des
+  offiziellen Packs muss aus dem offiziellen Pack uebernommen werden. Die JAR einer Mod
+  des Launchers gehoert **nicht** ins Repository - sie kommt aus der `.noriskpack`.
 * Die **drei anderen Listen** werden genauso gebaut wie die der Mods: die Eintraege, die
   schon in der Allowlist stehen, bleiben unveraendert, und die Dateien, die noch nicht
   drin stehen, kommen mit Name, SHA-256 und dem Namen der Datei im Spielverzeichnis
-  dazu. Fuer die **Resource Packs** und die **Shader** ist die Liste eine Positivliste:
+  dazu. Neue **Resource Packs** und **Shader** werden dabei Dateien des ModPacks
+  (`owner: "modpack"` mit `file` auf `files/resourcepacks/...` bzw.
+  `files/shaderpacks/...`) - der Client liefert sie aus dem Repository nach, der
+  Administrator kopiert nur die Datei dorthin. Neue **Injectionen** bleiben beim
+  Spieler (`owner: "player"`): sie laufen schon und koennen nicht ausgeliefert werden.
+  Eine Datei **ohne SHA-256 oder ohne Dateinamen** bekommt **keinen** Eintrag - ein
+  Eintrag ohne Hash wuerde jede Datei dieses Namens erlauben. Solche Dateien stehen
+  unter **"Nicht eingetragen"** und bleiben nicht erlaubt. Fuer die **Resource Packs**
+  und die **Shader** ist die Liste eine Positivliste:
   eine leere Liste heisst, dass nichts von der Art erlaubt ist. Fuer die **Injectionen**
   ist sie eine Negativliste: eine leere Liste heisst, dass keine Injection erlaubt ist -
   eine Injection laeuft bereits, wenn der Client startet, und kann nicht mehr gestoppt
   werden.
 
-**Drei Regeln fuer den Entwurf - sie sind wichtig:**
+**Die Regeln fuer den Entwurf - sie sind wichtig:**
 
 * **Der Entwurf ist die Allowlist, wie sie ist, plus die Mods, die noch nicht drin
   stehen.** Die Reihenfolge der Allowlist bleibt erhalten, damit der Unterschied beim
@@ -319,6 +328,23 @@ Clients (Minus-Taste) hat dafuer die Seite **"Modpack"**:
   als Launcher-Mod nennt** (`owner: "launcher"`) - der offizielle Launcher laedt die Mods
   des offiziellen Packs in seinen Mod-Cache und die Mods, die der Spieler mit dem
   eingebauten Mod-Downloader installiert, in denselben Cache.
+* **Der Entwurf nennt die ganze Instanz - auch die JARs, die nicht geladen sind.**
+  Er liest nicht nur die Mods, die der Loader geladen hat, sondern jede JAR, die der
+  Loader bekommen hat: aus dem Mods-Ordner des Loaders, aus `<Instanz>/mods` und aus
+  der Liste des Launchers (`fabric.addMods`). Eine JAR, die gerade nicht laeuft (fuer
+  eine andere Spielversion, eine andere Loaderart oder abgeschaltet), bekommt ihren
+  Eintrag mit dem Hinweis, dass sie nicht geladen ist - der Administrator entscheidet,
+  ob sie erlaubt sein soll. JARs ohne `fabric.mod.json` oder ohne Mod-ID und Mods ohne
+  Datei oder ohne SHA-256 werden **nicht** eingetragen und stehen unter
+  **"Nicht eingetragen"** - ein Eintrag ohne Hash waere eine Erlaubnis fuer jeden
+  gleichnamigen File.
+* **Die `.noriskpack` im Spielverzeichnis ist der Beleg fuer den Besitzer.** Liegt die
+  exportierte `.noriskpack` des Administrators im Spielverzeichnis, liest der Entwurf
+  die Dateinamen aus `overrides/mods/` - genau wie `scripts/generate_allowlist.py
+  --noriskpack`. Eine Mod, deren Datei dort steht, liefert der Launcher: ihr Eintrag
+  bekommt `owner: "launcher"` gleich mit. Ohne die Datei im Spielverzeichnis bleibt es
+  beim Pfad allein, und eine Mod aus dem Mods-Ordner bekommt den Spieler als Besitzer
+  mit dem Hinweis, die `.noriskpack` zu pruefen.
 * **Eine eigene Mod des Administrators wird festgenagelt.** Sie liegt in `mods/` der
   Instanz, weil der Import der `.noriskpack` sie dorthin entpackt, und der Launcher
   liefert sie. Ihr Eintrag bekommt ihren SHA-256 und ihre Version aus dem JAR und nennt
@@ -327,20 +353,31 @@ Clients (Minus-Taste) hat dafuer die Seite **"Modpack"**:
   darf deshalb **kein** `file` nennen: ihre JAR gehoert in die `.noriskpack`, nicht ins
   ModPack-Repository.
 
-**Und eine Mod, die der Launcher nur geholt hat, wird gar nicht eingetragen.** Der
-offizielle Launcher legt die Mods des offiziellen Packs in seinen Mod-Cache - und die
-Mods, die der Spieler mit dem eingebauten Mod-Downloader installiert, in denselben Cache.
-Der Pfad allein kann die beiden nicht unterscheiden; nur die Allowlist kann es, weil sie
-die Mods des offiziellen Packs als `owner: "launcher"` nennt. Eine Mod aus dem Cache,
-die die Allowlist **nicht** nennt, ist keine Mod des ModPacks: der Spieler wollte sie
-haben, der Launcher hat sie nur geholt. Sie wird **nicht** in die Allowlist geschrieben -
-die Allowlist ist die Erlaubnisliste des ModPacks, und ein Eintrag wuerde die Mod allen
-Spielern erlauben. Sie bleibt, was sie ist: eine Mod des **Spielers**, und damit eine
-Meldung im Report, aber kein Eintrag.
+**Eine Mod aus dem Cache des Launchers, die die Allowlist noch nicht nennt, wird
+festgenagelt eingetragen - und als nicht fertig markiert.** Der Entwurf wird in der
+Instanz des Administrators gebaut, und sie laeuft dort. Sie wegzulassen waere eine
+unvollstaendige Allowlist. Also bekommt sie einen Eintrag mit `owner: "launcher"`,
+SHA-256 und Version aus genau dieser Instanz - und einen Hinweis, der sagt, was der
+Administrator zu pruefen hat, bevor der Eintrag bleiben darf:
 
-Der Entwurf nennt solche Mods unter der Ueberschrift **"Nicht eingetragen"**, damit der
-Administrator sieht, dass sie fehlen - und er bleibt bei ihnen, bis der Administrator
-sie selbst eintragt.
+* Ist es eine **eigene Mod aus der `.noriskpack`**, bleibt der Eintrag so - festgenagelt,
+  ohne `file`, weil der Launcher sie liefert. (Ist die `.noriskpack` im Spielverzeichnis,
+  hat der Entwurf das schon erkannt und der Eintrag ist fertig.)
+* Ist es eine **Mod des offiziellen Packs**, gehoert die Adresse aus dem offiziellen Pack
+  in den Eintrag - und SHA-256 und Version werden **entfernt**, weil der Launcher die Mod
+  fuer jeden Loader und jede Spielversion in einer anderen Baustufe liefert. Ein Hash aus
+  dem Build des Administrators wuerde bei jedem anderen Spieler eine Meldung erzeugen.
+* Ist es eine **Mod, die nur ein Spieler geholt hat** (der offizielle Launcher legt die
+  Mods des offiziellen Packs in seinen Mod-Cache - und die Mods, die der Spieler mit dem
+  eingebauten Mod-Downloader installiert, in denselben Cache; der Pfad kann die beiden
+  nicht unterscheiden), wird der Eintrag **geloescht**. Die Allowlist bleibt die
+  Erlaubnisliste des ModPacks: was dort steht, ist fuer alle Spieler erlaubt.
+
+Der Unterschied zur Pruefung bleibt: **fuer den Checker** gehoert eine Datei, die die
+Allowlist nicht nennt, dem Spieler - der Pfad allein macht keine Launcher-Mod. Der
+Entwurf ist kein Checker, er ist der Vorschlag des Administrators aus seiner eigenen
+Instanz. Deshalb darf er die Mod festnageln - aber nur mit dem Hinweis, der die
+Entscheidung sichtbar macht. Stillschweigend duerfte er das nicht.
 
 ### Was der Checker verlangt
 
@@ -803,11 +840,14 @@ Deshalb gibt es zwei Wege, und der zweite ist der belegte:
 | Weg | Was er tut | Wann |
 | --- | --- | --- |
 | `scripts/generate_allowlist.py --noriskpack <datei>` | liest `overrides/mods/` aus dem Archiv, markiert die Mods **dieser** Namen als `"owner": "launcher"` und alle anderen Mods des Mods-Ordners als `"owner": "player"` | der Administrator hat die `.noriskpack` |
-| die Seite **"Modpack"** im Admin-Menue (Minus-Taste) | schreibt `"owner": "player"` und sagt im Hinweis, dass der Besitzer auf `launcher` zu setzen ist, wenn es die eigene Mod aus der `.noriskpack` ist | der Administrator arbeitet im Spiel |
+| die Seite **"Modpack"** im Admin-Menue (Minus-Taste), **mit** der `.noriskpack` im Spielverzeichnis | liest `overrides/mods/` aus dem Archiv und markiert die Mods **dieser** Namen als `"owner": "launcher"`, festgenagelt mit SHA-256 und Version | der Administrator legt seinen Export in den Spielordner und erzeugt den Entwurf im Spiel |
+| die Seite **"Modpack"** im Admin-Menue (Minus-Taste), **ohne** die `.noriskpack` | schreibt `"owner": "player"` und sagt im Hinweis, dass der Besitzer auf `launcher` zu setzen ist, wenn es die eigene Mod aus der `.noriskpack` ist | der Administrator arbeitet im Spiel, hat das Archiv nicht zur Hand |
 
 Ohne den Beleg wird **nicht** geraten: der Entwurf nennt den Spieler als Besitzer und
 weist den Administrator darauf hin, was er zu pruefen hat. Eine Mod des Spielers, die so
-eingetragen wird, wird gesperrt - das ist die sichere Richtung.
+eingetragen wird, wird gesperrt - das ist die sichere Richtung. Der Beleg kann im Spiel
+entstehen: wer die `.noriskpack` in das Spielverzeichnis legt, bekommt im Entwurf
+dieselben `launcher`-Eintraege wie mit `scripts/generate_allowlist.py --noriskpack`.
 
 ### Mods ohne `sha256`
 

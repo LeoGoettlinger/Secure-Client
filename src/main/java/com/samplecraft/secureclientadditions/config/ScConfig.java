@@ -185,7 +185,10 @@ public final class ScConfig {
 		}
 
 		public boolean matchesName(String other) {
-			if (other == null) {
+			// Eine leere Angabe benennt keine Mod. Ohne diese Regel wuerde eine
+			// leere ID auf jeden Eintrag mit leerer modId passen - also auf
+			// fast jeden Eintrag - und eine Datei ohne ID gaelte als benannt.
+			if (other == null || other.isBlank()) {
 				return false;
 			}
 

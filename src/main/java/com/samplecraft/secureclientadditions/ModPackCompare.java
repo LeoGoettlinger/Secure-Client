@@ -40,9 +40,30 @@ public final class ModPackCompare {
 	 * @param launcherOwned whether the allow list names the mod as a mod of the launcher
 	 * @param playerFile whether the file lies where the player could have put a mod
 	 * @param pathOwner who owns the file according to its path
+	 * @param loaded whether the loader loaded the mod - a jar of the instance that
+	 *     the loader was handed, but did not load, is not loaded. The comparison only
+	 *     judges the mods that run; the draft of the allow list writes the others down
+	 *     as well, because they lie in the instance.
 	 */
 	public record LoadedMod(String id, String name, String version, String sha256, String fileName,
-			boolean launcherOwned, boolean playerFile, ArtefactOwner pathOwner) {
+			boolean launcherOwned, boolean playerFile, ArtefactOwner pathOwner, boolean loaded) {
+
+		/**
+		 * A mod that the loader loaded.
+		 *
+		 * @param id the fabric id of the mod
+		 * @param name the display name of the mod
+		 * @param version the version from the {@code fabric.mod.json} of the mod
+		 * @param sha256 the hash of the file the mod was loaded from
+		 * @param fileName the name of the file the mod was loaded from
+		 * @param launcherOwned whether the allow list names the mod as a mod of the launcher
+		 * @param playerFile whether the file lies where the player could have put a mod
+		 * @param pathOwner who owns the file according to its path
+		 */
+		public LoadedMod(String id, String name, String version, String sha256, String fileName,
+				boolean launcherOwned, boolean playerFile, ArtefactOwner pathOwner) {
+			this(id, name, version, sha256, fileName, launcherOwned, playerFile, pathOwner, true);
+		}
 
 		/**
 		 * Whether the file comes from the launcher of the player.
@@ -159,7 +180,12 @@ public final class ModPackCompare {
 		List<Finding> findings = new ArrayList<>();
 
 		for (LoadedMod mod : mods == null ? List.<LoadedMod>of() : mods) {
-			findings.add(compareOne(mod, allowList, blockedKeywords));
+			// Eine JAR, die in der Instanz liegt, aber nicht geladen wurde, ist
+			// kein Befund: sie laeuft nicht im Spiel. Der Entwurf der Allowlist
+			// nimmt sie trotzdem auf - die Pruefung hier nur die laufenden Mods.
+			if (mod != null && mod.loaded()) {
+				findings.add(compareOne(mod, allowList, blockedKeywords));
+			}
 		}
 
 		return new Report(List.copyOf(findings), notLoaded(mods, allowList));
@@ -243,7 +269,9 @@ public final class ModPackCompare {
 			boolean found = false;
 
 			for (LoadedMod mod : mods == null ? List.<LoadedMod>of() : mods) {
-				if (matches(entry, mod)) {
+				// Zaehlt nur, was geladen ist: eine Datei, die in der Instanz
+				// liegt, aber nicht laeuft, macht den Eintrag nicht "geladen".
+				if (mod != null && mod.loaded() && matches(entry, mod)) {
 					found = true;
 					break;
 				}

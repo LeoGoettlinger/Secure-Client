@@ -13,12 +13,14 @@ import com.samplecraft.secureclientadditions.config.ScConfig;
 /**
  * Tests the entries of an allow list that are built from the loaded mods.
  *
- * <p>The administrator of a mod pack uses them to name the own mods of his players. Three
- * things must not go wrong: an entry that is named already keeps its hash - the hash is
- * the proof that the file was not exchanged - a mod of the launcher gets no hash, because
- * the launcher delivers it in a different build for every player, and a mod that the
- * launcher only fetched does not get an entry at all, because the allow list is the
- * permission list of the mod pack.</p>
+ * <p>The administrator of a mod pack uses them to turn the whole instance of his game
+ * into the allow list. Four things must not go wrong: an entry that is named already
+ * keeps its hash - the hash is the proof that the file was not exchanged - a mod of the
+ * launcher that the allow list already names gets no new hash, because the launcher
+ * delivers it in a different build for every player, a mod of the launcher cache that
+ * the allow list does not name yet is pinned from this instance and marked as not
+ * finished, and a mod that cannot be pinned at all (no file, no hash, no id) is not
+ * written down but named in the skipped list.</p>
  */
 class AllowlistWriterTest {
 	/**
@@ -76,52 +78,70 @@ class AllowlistWriterTest {
 	}
 
 	/**
-	 * A mod that the launcher only fetched is not a mod of the mod pack.
+	 * A mod of the launcher cache that the allow list does not name yet.
 	 *
-	 * <p>The official launcher puts the mods of the official pack into its mod cache - and
-	 * the mods that the player installs with the built-in mod downloader into the very same
-	 * cache. Only the allow list tells the two apart: a mod that it does not name is not an
-	 * official mod and must not be written down as one.</p>
-	 *
-	 * <p>It must not be written down at all: an entry in the allow list is a permission.
-	 * A cheat mod of the administrator would be allowed for every player.</p>
+	 * <p>It runs in the game of the administrator - leaving it out would make the draft
+	 * incomplete. So it is pinned with the hash and the version of this instance, as a
+	 * launcher entry that is not finished: the administrator has to decide whether it
+	 * is his own mod from the {@code .noriskpack} (the pin is right then), a mod of the
+	 * official pack (then the address belongs into the entry instead of the hash), or a
+	 * mod that a player only fetched (then the entry has to go). The hint says all
+	 * three - writing the mod down silently would allow it for every player.</p>
 	 */
 	@Test
-	void aModOfTheLauncherThatIsNotNamedIsNotWrittenDown() {
-		// Die Mod liegt im Cache des Launchers, die Allowlist nennt sie aber nicht:
-		// der Spieler hat sie ueber den eingebauten Mod-Downloader installiert.
+	void aModOfTheLauncherThatIsNotNamedIsPinnedFromThisInstance() {
+		// Die Mod liegt im Cache des Launchers, die Allowlist nennt sie aber nicht.
 		ModPackCompare.LoadedMod cheat = launcherCacheMod("hackclient", "Hack Client", "1.0.0",
 				"f".repeat(64), "hackclient-1.0.0.jar");
 
 		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(cheat), List.of());
 
-		assertTrue(entries.isEmpty(), "sie ist keine Mod des ModPacks und wird nicht eingetragen");
+		assertEquals(1, entries.size(), "sie laeuft in der Instanz und wird eingetragen");
 
-		List<AllowlistWriter.Skipped> skipped = AllowlistWriter.skipped(List.of(cheat), List.of());
+		AllowlistWriter.Entry entry = entries.get(0);
 
-		assertEquals(1, skipped.size(), "der Administrator sieht, dass sie fehlt");
-		assertEquals("hackclient", skipped.get(0).id());
-		assertFalse(skipped.get(0).reason().isEmpty());
+		assertEquals("launcher", entry.owner(), "die Datei liefert der Launcher");
+		assertEquals("f".repeat(64), entry.sha256(), "festgenagelt aus dieser Instanz");
+		assertEquals("1.0.0", entry.version());
+		assertTrue(entry.versionFromJar(), "die Version kommt aus der JAR");
+		assertEquals("", entry.file(), "eine Datei des Launchers gehoert nicht ins Repository");
+		assertFalse(entry.complete(), "die Adresse fehlt - der Eintrag ist nicht fertig");
+
+		String hint = entry.hint();
+		assertTrue(hint.contains("Cache des Launchers"), "der Hinweis nennt den Cache: " + hint);
+		assertTrue(hint.contains("offiziellen Packs"), "der Hinweis nennt das offizielle Pack: " + hint);
+		assertTrue(hint.contains("loesche"), "der Hinweis sagt, dass der Eintrag zu loeschen sein kann: " + hint);
+
+		assertTrue(AllowlistWriter.skipped(List.of(cheat), List.of()).isEmpty(),
+				"sie steht im Entwurf und wird nicht als fehlend gemeldet");
 	}
 
 	/**
-	 * A mod of the official pack that the allow list does not name yet.
+	 * A mod of the launcher cache that the allow list does not name yet.
 	 *
-	 * <p>The official launcher delivers it in a different build for every loader and every
-	 * version of the game. A hash or a version from this one build would be a complaint at
-	 * every player. Its address comes from the official pack - until then the entry is not
-	 * finished.</p>
+	 * <p>Der Hash dieser einen Baustufe wuerde bei jedem Spieler mit einer anderen
+	 * Baustufe eine Meldung erzeugen - darum ist der Eintrag als nicht fertig
+	 * markiert, und der Hinweis sagt, dass die Adresse aus dem offiziellen Pack an
+	 * die Stelle von Hash und Version gehoert. Weglassen duerfte der Entwurf die
+	 * Mod nicht: sie laeuft im Spiel des Administrators.</p>
 	 */
 	@Test
-	void aModOfTheOfficialPackIsNotPinned() {
+	void aModOfTheLauncherCacheIsPinnedButNotFinished() {
 		ModPackCompare.LoadedMod sodium = new ModPackCompare.LoadedMod("sodium", "Sodium",
 				"0.6.0+mc26.3", "b".repeat(64), "sodium-WpLMZKBh.jar", false, false,
 				ArtefactOwner.LAUNCHER);
 
 		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(sodium), List.of());
 
-		assertTrue(entries.isEmpty(), "eine offizielle Mod wird nicht eingetragen - sie steht "
-				+ "nicht in der .noriskpack des Administrators");
+		assertEquals(1, entries.size(), "die laufende Mod wird eingetragen");
+
+		AllowlistWriter.Entry entry = entries.get(0);
+
+		assertEquals("launcher", entry.owner());
+		assertEquals("b".repeat(64), entry.sha256(), "aus dieser Instanz festgenagelt");
+		assertEquals("", entry.url(), "die Adresse kennt der Entwurf nicht");
+		assertEquals("", entry.file());
+		assertFalse(entry.complete(), "ohne Adresse ist der Eintrag nicht fertig");
 	}
 
 	/**
@@ -212,10 +232,15 @@ class AllowlistWriterTest {
 		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(sodium),
 				List.of(mini, standalone));
 
-		assertEquals(2, entries.size(), "die beiden Nightly-Packs bleiben stehen");
+		assertEquals(3, entries.size(), "die beiden Nightly-Packs bleiben stehen - und die "
+				+ "laufende Sodium aus dem Cache des Launchers kommt festgenagelt dazu, "
+				+ "weil die Allowlist sie noch nicht nennt");
 
 		assertEquals("nrc-mini", entries.get(0).id());
 		assertEquals("nrc-standalone", entries.get(1).id());
+		assertEquals("sodium", entries.get(2).id());
+		assertEquals("launcher", entries.get(2).owner());
+		assertFalse(entries.get(2).complete(), "die Adresse der Sodium fehlt noch");
 		assertEquals("https://example.invalid/nrc-mini.jar", entries.get(0).url(),
 				"die Adresse der Nightly-Packs bleibt stehen");
 	}
@@ -311,6 +336,125 @@ class AllowlistWriterTest {
 				+ "Client installiert die Mod des Launchers nicht");
 		assertTrue(text.contains("\"versionFromJar\": true"), "die Version kommt aus dem JAR");
 		assertFalse(text.contains("\"url\""), "eine eigene Mod hat keine Adresse");
+	}
+
+	/**
+	 * A jar of the instance that the loader did not load.
+	 *
+	 * <p>It lies in the mods folder and belongs to the instance, even though it does
+	 * not run right now - the draft of the whole instance names it, and the hint says
+	 * that it is not loaded, so that the administrator decides whether it may be used.</p>
+	 */
+	@Test
+	void aJarThatIsNotLoadedGetsAnEntryWithAWarning() {
+		ModPackCompare.LoadedMod asleep = new ModPackCompare.LoadedMod("waypoints2", "Waypoints 2",
+				"2.0.0", "e".repeat(64), "waypoints2-2.0.0.jar", false, true,
+				ArtefactOwner.PLAYER, false);
+
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(asleep), List.of());
+
+		assertEquals(1, entries.size(), "die JAR der Instanz wird eingetragen, auch ohne Laden");
+		assertFalse(entries.get(0).loaded());
+		assertTrue(entries.get(0).hint().contains("nicht geladen"),
+				"der Hinweis sagt, dass sie nicht laeuft: " + entries.get(0).hint());
+	}
+
+	/**
+	 * The {@code .noriskpack} of the administrator is the proof for the owner.
+	 *
+	 * <p>A mod whose file the pack names under {@code overrides/mods/} is delivered by
+	 * the launcher - the entry is a finished launcher entry, pinned with hash and
+	 * version, exactly as the script writes it. Without the pack the same file would
+	 * stay a player entry.</p>
+	 */
+	@Test
+	void aModOfTheNoriskpackIsALauncherMod() {
+		ModPackCompare.LoadedMod own = instanceMod("waypoints", "Waypoints", "1.2.3",
+				"a".repeat(64), "waypoints-1.2.3.jar");
+
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(own), List.of(),
+				java.util.Set.of("waypoints-1.2.3.jar"));
+
+		assertEquals(1, entries.size());
+
+		AllowlistWriter.Entry entry = entries.get(0);
+
+		assertEquals("launcher", entry.owner(), "die .noriskpack belegt den Launcher");
+		assertEquals("a".repeat(64), entry.sha256());
+		assertEquals("", entry.file());
+		assertTrue(entry.complete(), "der Eintrag ist fertig - er braucht keine Adresse");
+		assertTrue(entry.hint().contains(".noriskpack"), "der Hinweis nennt die .noriskpack");
+	}
+
+	/**
+	 * A mod without a hash cannot be pinned.
+	 *
+	 * <p>An entry without a SHA-256 would allow every file of that name. The mod gets
+	 * no entry and stands in the skipped list with the reason - visible instead of
+	 * silently allowed.</p>
+	 */
+	@Test
+	void aModWithoutAHashIsSkippedWithAReason() {
+		ModPackCompare.LoadedMod unreadable = instanceMod("broken", "Broken", "1.0.0", "",
+				"broken-1.0.0.jar");
+
+		assertTrue(AllowlistWriter.entries(List.of(unreadable), List.of()).isEmpty(),
+				"ohne Hash kein Eintrag");
+
+		List<AllowlistWriter.Skipped> skipped = AllowlistWriter.skipped(List.of(unreadable),
+				List.of());
+
+		assertEquals(1, skipped.size());
+		assertTrue(skipped.get(0).reason().contains("SHA-256"),
+				"der Grund nennt den Hash: " + skipped.get(0).reason());
+	}
+
+	/**
+	 * A jar without a mod id cannot be pinned either.
+	 *
+	 * <p>That is a jar without a {@code fabric.mod.json} (or without an id in it) -
+	 * the instance scan hands it over with an empty id, and the draft must not invent
+	 * an entry for it.</p>
+	 */
+	@Test
+	void aJarWithoutAModIdIsSkippedWithAReason() {
+		ModPackCompare.LoadedMod nameless = instanceMod("", "some-library.jar", "", "a".repeat(64),
+				"some-library.jar");
+
+		// Die Allowlist enthaelt einen Eintrag ohne modId: eine leere ID darf
+		// darauf nicht als "schon benannt" passen - sonst faellt die JAR aus
+		// der Liste der nicht eingetragenen heraus, ohne eingetragen zu sein.
+		ScConfig.AllowedEntry sodium = new ScConfig.AllowedEntry("Sodium", "sodium", "", "",
+				"", "", "sodium.jar", "https://example.invalid/sodium.jar", "launcher", false);
+
+		List<AllowlistWriter.Skipped> skipped = AllowlistWriter.skipped(List.of(nameless),
+				List.of(sodium));
+
+		assertEquals(1, skipped.size());
+		assertTrue(skipped.get(0).reason().contains("Mod-ID"),
+				"der Grund nennt die fehlende ID: " + skipped.get(0).reason());
+	}
+
+	/**
+	 * The new entries are sorted and written down once.
+	 *
+	 * <p>Der Entwurf muss bei jedem Lauf gleich aussehen - sonst kann der
+	 * Administrator den Unterschied nicht pruefen. Und dieselbe Mod kommt nur
+	 * einmal vor, auch wenn der Loader sie zweimal meldet.</p>
+	 */
+	@Test
+	void theNewEntriesAreSortedAndNotDuplicated() {
+		ModPackCompare.LoadedMod zeta = instanceMod("zeta", "Zeta", "1.0", "a".repeat(64),
+				"zeta.jar");
+		ModPackCompare.LoadedMod alpha = instanceMod("alpha", "Alpha", "1.0", "b".repeat(64),
+				"alpha.jar");
+
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(
+				List.of(zeta, alpha, zeta), List.of());
+
+		assertEquals(2, entries.size(), "dieselbe Mod kommt nicht doppelt vor");
+		assertEquals("Alpha", entries.get(0).name());
+		assertEquals("Zeta", entries.get(1).name());
 	}
 
 	@Test

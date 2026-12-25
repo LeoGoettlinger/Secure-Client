@@ -31,6 +31,18 @@ import com.samplecraft.secureclientadditions.config.ScConfig;
  * which of them may be used.</li>
  * </ul>
  *
+ * <p>New resource packs and shaders become files of the mod pack: the entry names
+ * {@code files/resourcepacks/<name>} or {@code files/shaders/<name>} and the client
+ * delivers the file to every player - the administrator copies the file into the
+ * repository, exactly as {@code scripts/generate_allowlist.py} does with an installed
+ * instance. An injection cannot be delivered that way: its entry stays with the player
+ * as the owner, and the entry only allows the file.</p>
+ *
+ * <p><strong>A file without a hash or without a file name gets no entry.</strong> Such
+ * an entry would allow every file of that name - for an injection that means the
+ * injection itself. Files that cannot be pinned are named in the skipped list instead
+ * and stay forbidden.</p>
+ *
  * <p>Nothing of the player is lost: the draft is only a proposal. The administrator copies
  * it into the mod pack repository.</p>
  *
@@ -109,7 +121,7 @@ public final class AllowlistArtefacts {
 	 * @return the entries of the new list
 	 */
 	public static List<Entry> resourcePacks(List<File> packs, List<ScConfig.AllowedEntry> allowList) {
-		return entries(packs, allowList, "Resource Pack");
+		return entries(packs, allowList, "Resource Pack", "files/resourcepacks");
 	}
 
 	/**
@@ -120,7 +132,7 @@ public final class AllowlistArtefacts {
 	 * @return the entries of the new list
 	 */
 	public static List<Entry> shaders(List<File> shaders, List<ScConfig.AllowedEntry> allowList) {
-		return entries(shaders, allowList, "Shader");
+		return entries(shaders, allowList, "Shader", "files/shaders");
 	}
 
 	/**
@@ -131,7 +143,9 @@ public final class AllowlistArtefacts {
 	 * @return the entries of the new list
 	 */
 	public static List<Entry> agents(List<File> agents, List<ScConfig.AllowedEntry> allowList) {
-		return entries(agents, allowList, "Injection");
+		// Eine Injection liefert der Client nicht aus - sie laeuft bereits, wenn
+		// das Spiel startet. Ihr Eintrag erlaubt sie nur.
+		return entries(agents, allowList, "Injection", "");
 	}
 
 	/**
@@ -141,6 +155,16 @@ public final class AllowlistArtefacts {
 	 * path in the repository of the mod pack, and that path cannot be guessed from the
 	 * game of the player. Only the files that are not named yet are added.</p>
 	 *
+	 * <p>A new file of a list with a repository folder ({@code files/resourcepacks} or
+	 * {@code files/shaders}) becomes a file of the mod pack: the entry names the file in
+	 * the repository, and the client delivers it. A file without a repository folder
+	 * (the injections) stays with the player as the owner - the client cannot deliver
+	 * an injection that is already running.</p>
+	 *
+	 * <p>A file without a hash or without a file name gets no entry - see
+	 * {@link #skipped(List, List)}. The new entries are sorted by name and written down
+	 * once, so that the draft is the same at every run.</p>
+	 *
 	 * @param files the files of the player
 	 * @param allowList the entries of the mod pack
 	 * @param kind what the files are, for the message
@@ -148,11 +172,31 @@ public final class AllowlistArtefacts {
 	 */
 	public static List<Entry> entries(List<File> files, List<ScConfig.AllowedEntry> allowList,
 			String kind) {
+		return entries(files, allowList, kind, "");
+	}
+
+	/**
+	 * Builds the entries of one list, with the folder of the mod pack repository for
+	 * the new entries.
+	 *
+	 * @param files the files of the player
+	 * @param allowList the entries of the mod pack
+	 * @param kind what the files are, for the message
+	 * @param repoFolder the folder in the repository of the mod pack, or an empty
+	 *     text when the file cannot be delivered (the injections)
+	 * @return the entries of the new list
+	 */
+	public static List<Entry> entries(List<File> files, List<ScConfig.AllowedEntry> allowList,
+			String kind, String repoFolder) {
 		List<Entry> entries = new ArrayList<>();
 
 		for (ScConfig.AllowedEntry known : allowList == null ? List.<ScConfig.AllowedEntry>of() : allowList) {
-			entries.add(fromAllowList(known));
+			if (known != null) {
+				entries.add(fromAllowList(known));
+			}
 		}
+
+		List<Entry> added = new ArrayList<>();
 
 		for (File file : files == null ? List.<File>of() : files) {
 			if (file == null || file.name() == null || file.name().isBlank()) {
@@ -165,15 +209,51 @@ public final class AllowlistArtefacts {
 				continue;
 			}
 
-			entries.add(new Entry(file.name(), "", "", file.sha256(), "", file.target(), "", "",
-					OWNER_PLAYER, false));
+			if (file.sha256() == null || file.sha256().isBlank()
+					|| file.target() == null || file.target().isBlank()) {
+				// Ohne Hash und Dateinamen wuerde der Eintrag jede Datei dieses
+				// Namens erlauben - bei einer Injection die Injection selbst.
+				// Die Datei steht in der Liste der nicht eingetragenen.
+				continue;
+			}
+
+			boolean deliverable = repoFolder != null && !repoFolder.isBlank();
+			String owner = deliverable ? "modpack" : OWNER_PLAYER;
+			String path = deliverable ? repoFolder + "/" + file.target() : "";
+
+			added.add(new Entry(file.name(), "", "", file.sha256(), "", file.target(), path, "",
+					owner, false));
+		}
+
+		added.sort(java.util.Comparator
+				.comparing((Entry entry) -> entry.name() == null ? "" : entry.name()
+						.toLowerCase(java.util.Locale.ROOT))
+				.thenComparing(entry -> entry.target() == null ? "" : entry.target()
+						.toLowerCase(java.util.Locale.ROOT)));
+
+		java.util.Set<String> seen = new java.util.HashSet<>();
+
+		for (Entry entry : added) {
+			String key = (entry.name() == null ? "" : entry.name().toLowerCase(java.util.Locale.ROOT))
+					+ "\n" + (entry.target() == null ? "" : entry.target()
+						.toLowerCase(java.util.Locale.ROOT));
+
+			if (seen.add(key)) {
+				entries.add(entry);
+			}
 		}
 
 		return entries;
 	}
 
 	/**
-	 * The files that are not written down, with the reason.
+	 * The files that are present but are not written down, with the reason.
+	 *
+	 * <p>Those are the files that cannot be pinned: without a SHA-256 or without a
+	 * file name an entry would allow every file of that name. A named file is never
+	 * skipped - its entry stands in the allow list already, whatever it says. A file
+	 * that gets an entry is not skipped either: this list is what the draft does
+	 * <em>not</em> contain, so that the administrator sees the whole instance.</p>
 	 *
 	 * @param files the files of the player
 	 * @param allowList the entries of the mod pack
@@ -181,9 +261,10 @@ public final class AllowlistArtefacts {
 	 */
 	public static List<Skipped> skipped(List<File> files, List<ScConfig.AllowedEntry> allowList) {
 		List<Skipped> skipped = new ArrayList<>();
+		java.util.Set<String> seen = new java.util.HashSet<>();
 
 		for (File file : files == null ? List.<File>of() : files) {
-			if (file == null || file.name() == null || file.name().isBlank()) {
+			if (file == null) {
 				continue;
 			}
 
@@ -191,8 +272,22 @@ public final class AllowlistArtefacts {
 				continue;
 			}
 
-			skipped.add(new Skipped(file.name(),
-					"steht nicht in der Allowlist - der Client wuerde die Datei sperren"));
+			boolean hash = file.sha256() != null && !file.sha256().isBlank();
+			boolean target = file.target() != null && !file.target().isBlank();
+
+			if (hash && target) {
+				// Die Datei bekommt einen Eintrag - sie fehlt nicht im Entwurf.
+				continue;
+			}
+
+			String name = file.name() != null && !file.name().isBlank() ? file.name()
+					: (file.target() == null ? "?" : file.target());
+
+			if (seen.add(name.toLowerCase(java.util.Locale.ROOT))) {
+				skipped.add(new Skipped(name,
+						"kein SHA-256 oder kein Dateiname - die Datei kann nicht eingetragen "
+								+ "werden und bleibt nicht erlaubt"));
+			}
 		}
 
 		return skipped;

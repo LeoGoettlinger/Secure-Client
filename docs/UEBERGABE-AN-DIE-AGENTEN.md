@@ -148,15 +148,18 @@ Allowlist passt. Beides gibt es jetzt im Admin-Menue (Minus-Taste), auf der neue
 * Die Eintraege der Allowlist, die **nicht geladen** sind, werden genannt. Das ist **kein
   Fehler**: `nrc-mini` und `nrc-standalone` sind Alternativen zum Produktionspack und
   werden bei `norisk-prod` nie geladen.
-* Der Knopf **"Allowlist erzeugen"** schreibt die Eintraege der geladenen Mods als JSON
-  nach `<gameDir>/secure-client-additions/allowlist-entwurf.json` und legt sie in die
-  Zwischenablage. Unter dem Entwurf stehen die **Hinweise** zu den neuen Eintraegen (was
-  der Administrator noch tun muss) und die Mods, die **nicht eingetragen** wurden.
+* Der Knopf **"Allowlist erzeugen"** schreibt die Eintraege der **ganzen Instanz** als
+  JSON nach `<gameDir>/secure-client-additions/allowlist-entwurf.json` und legt sie in die
+  Zwischenablage: die geladenen Mods und die JARs aus den Mods-Ordnern, die der Loader
+  bekommen hat (auch die, die gerade nicht geladen sind), dazu alle vier Listen der
+  Allowlist. Unter dem Entwurf stehen die **Hinweise** zu den neuen Eintraegen (was der
+  Administrator noch tun muss) und die Dateien, die **nicht eingetragen** wurden.
 
 **Zwei Regeln, die dabei gelten — beide stehen in der `Prompt.md`:**
 
-1. **Der Entwurf ist die Allowlist, wie sie ist, plus die Mods, die gerade laufen und die
-   Allowlist noch nicht nennt.** Die Reihenfolge der Allowlist bleibt erhalten, damit der
+1. **Der Entwurf ist die Allowlist, wie sie ist, plus die Mods der Instanz, die die
+   Allowlist noch nicht nennt - geladen oder nicht.** Die Reihenfolge der Allowlist
+   bleibt erhalten, damit der
    Unterschied beim Einfuegen klein bleibt. **Die Eintraege, die nicht geladen sind, bleiben
    auch stehen** — bei `norisk-prod` werden `nrc-mini` und `nrc-standalone` nie geladen
    (sie sind Alternativen zum Produktionspack). Ein Entwurf nur aus den geladenen Mods
@@ -173,27 +176,42 @@ Allowlist passt. Beides gibt es jetzt im Admin-Menue (Minus-Taste), auf der neue
    `Prompt.md` dokumentiert werden. **Offiziell ist eine Mod nur, wenn die Allowlist sie
    als Launcher-Mod nennt** (`owner: "launcher"`) - siehe Abschnitt 1.4c.
 
-Eine Mod des Spielers - auch eine aus dem Mod-Installer des Launchers und auch eine aus dem
-Mod-Cache des Launchers - bekommt dagegen ihren SHA-256 und ihre Version aus dem JAR,
-gehoert dem **Launcher** (`owner: "launcher"`) und nennt **keinen** Pfad im
-ModPack-Repository: der Client installiert sie nicht, sonst laeuft die Mod zweimal im
-Spiel und das Spiel startet nicht. Ihre JAR gehoert in die `.noriskpack` des
-Administrators.
+Eine Mod des Spielers - auch eine aus dem Mod-Installer des Launchers - bekommt ihren
+SHA-256 und ihre Version aus dem JAR und gehoert dem **Spieler** (`owner: "player"`),
+solange nichts anderes belegt ist: der Pfad kann die eigenen Mods des Administrators aus
+der `.noriskpack` nicht von den Mods eines Spielers unterscheiden, und der Besitzer
+`launcher` waere eine Vermutung in der gefaehrlichen Richtung (eine Launcher-Datei wird
+nie gesperrt und nie gemeldet). Zwei Belege heben das auf: die `.noriskpack`, die der
+Administrator in das **Spielverzeichnis** legt (der Entwurf liest `overrides/mods/` daraus
+und traegt diese Mods gleich als `launcher` ein), und der Skript-Lauf mit `--noriskpack`.
+Eine Launcher-Mod nennt **keinen** Pfad im ModPack-Repository: der Client installiert sie
+nicht, sonst laeuft die Mod zweimal im Spiel und das Spiel startet nicht. Ihre JAR gehoert
+in die `.noriskpack` des Administrators.
 
 **Das ist die Antwort auf die Frage nach der lokalen Mod, die nicht auf Modrinth oder
 Curseforge liegt:** sie landet im `mods/`-Ordner der Instanz, der Generator
 (`scripts/generate_allowlist.py`) nimmt sie mit Hash und Version auf, und ab jetzt auch das
 Admin-Menue im Spiel.
 
-**Und eine Mod, die der Launcher nur geholt hat, wird gar nicht eingetragen.** Der
-offizielle Launcher legt die Mods des offiziellen Packs in seinen Mod-Cache **und** die
-Mods, die der Spieler mit dem eingebauten Mod-Downloader installiert, in denselben Cache
-und in dieselbe Listendatei. Eine Mod aus dem Cache, die die Allowlist **nennt**
-(`owner: "launcher"`), ist eine offizielle Mod des Launchers. Eine, die sie **nicht**
-nennt, ist eine Mod des Spielers - und die Allowlist ist die Erlaubnisliste des ModPacks:
-ein Eintrag wuerde sie allen Spielern erlauben. Der Entwurf traegt sie deshalb **nicht**
-ein, sondern nennt sie unter „Nicht eingetragen", damit der Administrator sie sieht. Sie
-bleibt eine Meldung (siehe Abschnitt 1.4c).
+**Eine Mod aus dem Cache des Launchers, die die Allowlist noch nicht nennt, wird
+festgenagelt eingetragen - und als nicht fertig markiert.** Der Entwurf entsteht in der
+Instanz des Administrators, und die Mod laeuft dort: sie wegzulassen waere eine
+unvollstaendige Allowlist. Sie bekommt `owner: "launcher"` mit SHA-256 und Version aus
+genau dieser Instanz, und der Hinweis sagt dem Administrator, was zu pruefen ist: eigene
+Mod aus der `.noriskpack` (Eintrag bleibt so), Mod des offiziellen Packs (Adresse aus dem
+offiziellen Pack statt Hash und Version eintragen, sonst meldet jede andere Baustufe einen
+Verstoss) oder eine Mod, die nur ein Spieler geholt hat (Eintrag loeschen - die Allowlist
+ist die Erlaubnisliste des ModPacks). Unveraendert bleibt die Regel fuer den **Checker**:
+eine Datei, die die Allowlist nicht nennt, gehoert fuer die Pruefung dem Spieler (siehe
+Abschnitt 1.4c) - der Entwurf ist ein Vorschlag des Administrators, kein Checker.
+
+Was gar nicht eingetragen wird, sind die Dateien, die nicht festgenagelt werden koennen:
+eine Mod ohne Datei, ohne SHA-256 oder ohne Mod-ID (kein `fabric.mod.json`) und eine
+Injection ohne Datei. Sie stehen unter **"Nicht eingetragen"** - ein Eintrag ohne Hash
+wuerde jede Datei dieses Namens erlauben. Neue Resource Packs und Shader werden dagegen
+Dateien des ModPacks (`owner: "modpack"`, `file` auf `files/resourcepacks/...` bzw.
+`files/shaderpacks/...`); die Dateien kopiert der Administrator ins Repository, genau wie
+beim Skript-Lauf.
 
 ### 1.4c Der eingebaute Mod-Downloader des Launchers — die Luecke, die gefunden wurde
 
@@ -250,7 +268,7 @@ nicht installiert.
 | `src/main/java/.../ModPackCompare.java` | der Vergleich der geladenen Mods mit der Allowlist (rein, ohne Spiel) |
 | `src/main/java/.../AllowlistWriter.java` | baut die Eintraege der Allowlist aus den geladenen Mods (rein) |
 | `src/test/java/.../ModPackCompareTest.java` | 12 Tests des Vergleichs |
-| `src/test/java/.../AllowlistWriterTest.java` | 8 Tests des Entwurfs |
+| `src/test/java/.../AllowlistWriterTest.java` | 21 Tests des Entwurfs |
 
 Die beiden Klassen liegen in `src/main`, damit sie **ohne laufendes Spiel** geprueft werden
 koennen - wie `ArtefactRules` und `ArtefactOwnership`. Die CI fuehrt die Tests der Mod jetzt

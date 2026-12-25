@@ -12,6 +12,8 @@ import com.google.gson.JsonObject;
 
 import com.samplecraft.secureclientadditions.AllowlistArtefacts;
 import com.samplecraft.secureclientadditions.AllowlistWriter;
+import com.samplecraft.secureclientadditions.ArtefactOwner;
+import com.samplecraft.secureclientadditions.ModPackCompare;
 import com.samplecraft.secureclientadditions.config.ScConfig;
 
 /**
@@ -324,5 +326,101 @@ public class DraftRoundTripTest {
 				List.of(), List.of());
 
 		assertFalse(result.isClean(), "ein fremder Pack muss gefunden werden");
+	}
+	/**
+	 * The whole instance in one draft.
+	 *
+	 * <p>The administrator builds the allow list from his running game: the mods of the
+	 * official pack that the allow list already names, his own mods from the mods
+	 * folder, a mod of the launcher cache that the allow list does not name yet, a jar
+	 * that is not loaded, a mod that the {@code .noriskpack} in the game directory
+	 * proves as a launcher mod - plus a resource pack, a shader and the injections.
+	 * Every file of the instance stands in the draft afterwards, with the owner the
+	 * instance proves - except the injection without a file, which cannot be pinned
+	 * and therefore stays forbidden.</p>
+	 */
+	@Test
+	public void derEntwurfAusDerGanzenInstanz() {
+		String allowlist = """
+				{
+				  "mods": [{"id": "sodium", "name": "Sodium", "target": "sodium-WpLMZKBh.jar",
+				              "url": "https://example.invalid/sodium.jar", "owner": "launcher"}],
+				  "resourcePacks": [], "shaders": [], "agents": [],
+				  "blockedKeywords": ["wurst"]
+				}
+				""";
+
+		List<ModPackCompare.LoadedMod> instanz = List.of(
+				new ModPackCompare.LoadedMod("sodium", "Sodium", "0.6.0", "a".repeat(64),
+						"sodium-WpLMZKBh.jar", true, false, ArtefactOwner.LAUNCHER),
+				new ModPackCompare.LoadedMod("eigen", "Eigen", "1.0", "b".repeat(64),
+						"eigen-1.0.jar", false, true, ArtefactOwner.PLAYER),
+				new ModPackCompare.LoadedMod("cachemod", "CacheMod", "2.0", "c".repeat(64),
+						"cachemod-2.0.jar", false, false, ArtefactOwner.LAUNCHER),
+				new ModPackCompare.LoadedMod("schlafend", "Schlafend", "3.0", "d".repeat(64),
+						"schlafend-3.0.jar", false, true, ArtefactOwner.PLAYER, false),
+				new ModPackCompare.LoadedMod("norisk", "NoRisk Eigen", "4.0", "e".repeat(64),
+						"norisk-4.0.jar", false, true, ArtefactOwner.PLAYER));
+
+		List<ScConfig.AllowedEntry> bisher = configOf(allowlist).allowedMods();
+
+		String mods = AllowlistWriter.toJson(AllowlistWriter.entries(instanz, bisher,
+				java.util.Set.of("norisk-4.0.jar")));
+		String packs = AllowlistArtefacts.toJson(AllowlistArtefacts.resourcePacks(
+				List.of(datei("gut.zip", "hash-pack")), List.of()));
+		String shaders = AllowlistArtefacts.toJson(AllowlistArtefacts.shaders(
+				List.of(datei("gut-shader.zip", "hash-shader")), List.of()));
+		String agents = AllowlistArtefacts.toJson(AllowlistArtefacts.agents(
+				List.of(datei("gut-agent.jar", "hash-agent"),
+						new AllowlistArtefacts.File("JDK_JAVA_OPTIONS", "", "")),
+				List.of()));
+
+		String draft = AllowlistArtefacts.toDraft(allowlist, mods, packs, shaders, agents);
+		ScConfig.Data config = configOf(draft);
+
+		assertEquals(5, config.allowedMods().size(),
+				"die vorhandene Sodium und die vier Mods der Instanz: " + draft);
+		assertEquals(List.of("wurst"), config.blockedKeywords(), "die Blockliste bleibt");
+
+		ScConfig.AllowedEntry sodium = config.allowedMods().stream()
+				.filter(entry -> "sodium".equals(entry.id())).findFirst().orElseThrow();
+		assertEquals("https://example.invalid/sodium.jar", sodium.url(),
+				"der vorhandene Eintrag bleibt unveraendert");
+
+		ScConfig.AllowedEntry eigen = config.allowedMods().stream()
+				.filter(entry -> "eigen".equals(entry.id())).findFirst().orElseThrow();
+		assertTrue(eigen.isPlayerOwned(), "die Mod aus dem Mods-Ordner gehoert dem Spieler");
+		assertEquals("b".repeat(64), eigen.sha256());
+
+		ScConfig.AllowedEntry cachemod = config.allowedMods().stream()
+				.filter(entry -> "cachemod".equals(entry.id())).findFirst().orElseThrow();
+		assertTrue(cachemod.isLauncherOwned(), "die Mod aus dem Cache gehoert dem Launcher");
+		assertEquals("c".repeat(64), cachemod.sha256(), "festgenagelt aus der Instanz");
+
+		ScConfig.AllowedEntry norisk = config.allowedMods().stream()
+				.filter(entry -> "norisk".equals(entry.id())).findFirst().orElseThrow();
+		assertTrue(norisk.isLauncherOwned(),
+				"die .noriskpack belegt die eigene Mod als Launcher-Mod");
+
+		assertEquals(1, config.allowedResourcePacks().size());
+		assertEquals("files/resourcepacks/gut.zip", config.allowedResourcePacks().get(0).file(),
+				"der neue Pack wird eine Datei des ModPacks");
+		assertEquals(1, config.allowedShaders().size());
+		assertEquals("files/shaders/gut-shader.zip", config.allowedShaders().get(0).file());
+
+		assertEquals(1, config.allowedAgents().size(),
+				"nur die Injection mit Datei steht in der Allowlist");
+
+		// Der Server: die Injection mit Datei ist erlaubt, die ohne Datei nicht.
+		assertTrue(ServerArtefactAudit.agents(
+				List.of(new ModReportPayload.ArtefactInfo("Injection", "gut-agent.jar", "",
+						"hash-agent", "player", "gut-agent.jar")),
+				config.allowedAgents()).isClean());
+
+		assertFalse(ServerArtefactAudit.agents(
+				List.of(new ModReportPayload.ArtefactInfo("Injection", "JDK_JAVA_OPTIONS", "",
+						"", "player", "")),
+				config.allowedAgents()).isClean(),
+				"die Injection ohne Datei bleibt ein Verstoss");
 	}
 }

@@ -3,7 +3,11 @@ package com.samplecraft.secureclientadditions.client;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 import com.samplecraft.secureclientadditions.AllowlistArtefacts;
 import com.samplecraft.secureclientadditions.AllowlistWriter;
@@ -30,21 +34,27 @@ public final class ScAdminData {
 	}
 
 	private final List<InstalledArtefacts.Artefact> mods;
+	private final List<InstalledArtefacts.Artefact> instanceMods;
 	private final ArtefactOwnership ownership;
 	private final List<InstalledArtefacts.Artefact> resourcePacks;
 	private final List<InstalledArtefacts.Artefact> shaders;
 	private final List<InstalledArtefacts.Artefact> injections;
+	private final Set<String> noriskpackFiles;
 	private final ScConfig.Data config;
 	private final AdminSettings settings;
 
-	private ScAdminData(List<InstalledArtefacts.Artefact> mods, ArtefactOwnership ownership,
+	private ScAdminData(List<InstalledArtefacts.Artefact> mods,
+			List<InstalledArtefacts.Artefact> instanceMods, ArtefactOwnership ownership,
 			List<InstalledArtefacts.Artefact> resourcePacks, List<InstalledArtefacts.Artefact> shaders,
-			List<InstalledArtefacts.Artefact> injections, ScConfig.Data config, AdminSettings settings) {
+			List<InstalledArtefacts.Artefact> injections, Set<String> noriskpackFiles,
+			ScConfig.Data config, AdminSettings settings) {
 		this.mods = mods;
+		this.instanceMods = instanceMods;
 		this.ownership = ownership;
 		this.resourcePacks = resourcePacks;
 		this.shaders = shaders;
 		this.injections = injections;
+		this.noriskpackFiles = noriskpackFiles;
 		this.config = config;
 		this.settings = settings;
 	}
@@ -58,8 +68,9 @@ public final class ScAdminData {
 	 * @return the empty data
 	 */
 	public static ScAdminData empty() {
-		return new ScAdminData(List.of(), InstalledArtefacts.ownership(), List.of(), List.of(),
-				List.of(), ScConfigService.get().config(), AdminSettings.get());
+		return new ScAdminData(List.of(), List.of(), InstalledArtefacts.ownership(), List.of(),
+				List.of(), List.of(), Set.of(), ScConfigService.get().config(),
+				AdminSettings.get());
 	}
 
 	/**
@@ -70,10 +81,24 @@ public final class ScAdminData {
 	public static ScAdminData collect() {
 		ArtefactOwnership ownership = InstalledArtefacts.ownership();
 
-		return new ScAdminData(safe(InstalledArtefacts::mods), ownership,
+		return new ScAdminData(safe(InstalledArtefacts::mods),
+				safe(InstalledArtefacts::instanceMods), ownership,
 				safe(InstalledArtefacts::resourcePacks), safe(InstalledArtefacts::shaders),
-				safe(InstalledArtefacts::injections), ScConfigService.get().config(),
-				AdminSettings.get());
+				safe(InstalledArtefacts::injections), safeNoriskpack(),
+				ScConfigService.get().config(), AdminSettings.get());
+	}
+
+	/** The file names of the {@code .noriskpack} in the game directory, if there is one. */
+	private static Set<String> safeNoriskpack() {
+		try {
+			Set<String> files = InstalledArtefacts.noriskpackModFiles();
+
+			return files == null ? Set.of() : files;
+		} catch (Throwable t) {
+			SecureClientAdditions.LOGGER.warn("The .noriskpack could not be read: {}",
+					t.toString());
+			return Set.of();
+		}
 	}
 
 	/** Reads a list of artefacts without ending the game in an error. */
@@ -239,6 +264,10 @@ public final class ScAdminData {
 	 * built-in mod downloader into the very same cache. Only the allow list knows which of
 	 * the two a mod is: an official mod is named there with the owner {@code launcher}.</p>
 	 *
+	 * <p>The list also carries the jars of the instance that the loader did not load
+	 * ({@code loaded() == false}): the comparison judges only the running mods, the
+	 * draft writes the whole instance down.</p>
+	 *
 	 * <p>The owner of the path says something else: it says who delivers the file. A file
 	 * of the mod cache of the launcher comes from the launcher, a file in the mods folder
 	 * of the instance is the own mod of the administrator - the launcher delivers it out of
@@ -249,22 +278,64 @@ public final class ScAdminData {
 	 */
 	public List<ModPackCompare.LoadedMod> loadedMods() {
 		List<ModPackCompare.LoadedMod> mods = new ArrayList<>();
+		Map<String, Boolean> seen = new LinkedHashMap<>();
 
 		for (InstalledArtefacts.Artefact artefact : this.mods) {
 			ScConfig.AllowedEntry entry = ArtefactChecker.findEntry(this.config.allowedMods(), artefact);
+			seen.put(keyOf(artefact), Boolean.TRUE);
 
-			mods.add(new ModPackCompare.LoadedMod(
-					artefact.id(),
-					artefact.name(),
-					artefact.version(),
-					artefact.sha256(),
-					artefact.fileName(),
-					entry != null && entry.isLauncherOwned(),
-					InstalledArtefacts.isPlayerModFile(artefact.file()),
-					this.ownership.ownerOf(artefact.file())));
+			mods.add(loadedMod(artefact, entry, true));
+		}
+
+		// Die JARs der Instanz, die der Loader nicht geladen hat: sie gehoeren zur
+		// Instanz und damit in den Entwurf - die Pruefung oben ("Geladene Mods")
+		// sieht nur die laufenden. Gemischt wird ueber den Pfad der Datei, damit
+		// eine geladene Mod nicht zweimal steht.
+		for (InstalledArtefacts.Artefact artefact : this.instanceMods) {
+			if (seen.containsKey(keyOf(artefact))) {
+				continue;
+			}
+
+			seen.put(keyOf(artefact), Boolean.TRUE);
+			ScConfig.AllowedEntry entry = ArtefactChecker.findEntry(this.config.allowedMods(), artefact);
+
+			mods.add(loadedMod(artefact, entry, false));
 		}
 
 		return mods;
+	}
+
+	/** The key that tells the loaded mod and its jar in the instance apart. */
+	private static String keyOf(InstalledArtefacts.Artefact artefact) {
+		if (artefact.file() != null) {
+			return artefact.file().toAbsolutePath().normalize().toString()
+					.toLowerCase(Locale.ROOT);
+		}
+
+		String id = artefact.id() == null ? "" : artefact.id().toLowerCase(Locale.ROOT);
+		String name = artefact.name() == null ? "" : artefact.name().toLowerCase(Locale.ROOT);
+
+		return "ohne-datei:" + id + ":" + name;
+	}
+
+	/** One artefact of the instance as a loaded mod - or as a jar that is not loaded. */
+	private ModPackCompare.LoadedMod loadedMod(InstalledArtefacts.Artefact artefact,
+			ScConfig.AllowedEntry entry, boolean loaded) {
+		return new ModPackCompare.LoadedMod(
+				artefact.id(),
+				artefact.name(),
+				artefact.version(),
+				artefact.sha256(),
+				artefact.fileName(),
+				entry != null && entry.isLauncherOwned(),
+				InstalledArtefacts.isPlayerModFile(artefact.file()),
+				this.ownership.ownerOf(artefact.file()),
+				loaded);
+	}
+
+	/** The file names that the {@code .noriskpack} in the game directory names. */
+	public Set<String> noriskpackModFiles() {
+		return this.noriskpackFiles == null ? Set.of() : this.noriskpackFiles;
 	}
 
 	/**
@@ -284,7 +355,7 @@ public final class ScAdminData {
 	 */
 	public String allowlistDraft() {
 		return AllowlistWriter.toJson(
-				AllowlistWriter.entries(loadedMods(), this.config.allowedMods()));
+				AllowlistWriter.entries(loadedMods(), this.config.allowedMods(), noriskpackModFiles()));
 	}
 
 	/**
@@ -356,7 +427,7 @@ public final class ScAdminData {
 		List<String> hints = new ArrayList<>();
 
 		for (AllowlistWriter.Entry entry : AllowlistWriter.newEntries(loadedMods(),
-				this.config.allowedMods())) {
+				this.config.allowedMods(), noriskpackModFiles())) {
 			String hint = entry.hint();
 
 			if (hint.isEmpty()) {
@@ -370,16 +441,42 @@ public final class ScAdminData {
 	}
 
 	/**
-	 * The loaded mods that the draft does not write into the allow list.
+	 * The mods of the instance that the draft does not write into the allow list.
 	 *
-	 * <p>They come from the mod cache of the launcher and are not mods of the mod pack:
-	 * the launcher only fetched them. They stay outside of the allow list, so that they
-	 * remain a report and not a permission.</p>
+	 * <p>Those are the mods that cannot be pinned: the mod itself, a mod without a
+	 * file or without a hash, a mod without an id, and the mods of the installation.
+	 * Everything else stands in the draft - the mods of the launcher cache that the
+	 * allow list does not name yet as pinned launcher entries that are not finished,
+	 * and the jars that are not loaded with the hint that they do not run.</p>
 	 *
 	 * @return the mods that were not written down
 	 */
 	public List<AllowlistWriter.Skipped> allowlistDraftSkipped() {
-		return AllowlistWriter.skipped(loadedMods(), this.config.allowedMods());
+		return AllowlistWriter.skipped(loadedMods(), this.config.allowedMods(), noriskpackModFiles());
+	}
+
+	/**
+	 * The resource packs, shaders and injections that are present in the instance but
+	 * are not written into the draft - the ones that cannot be pinned.
+	 *
+	 * @return the artefacts that were not written down, with the kind in the name
+	 */
+	public List<AllowlistArtefacts.Skipped> allowlistDraftSkippedArtefacts() {
+		List<AllowlistArtefacts.Skipped> skipped = new ArrayList<>();
+
+		addSkipped(skipped, "Resource Pack", resourcePackFiles(), this.config.allowedResourcePacks());
+		addSkipped(skipped, "Shader", shaderFiles(), this.config.allowedShaders());
+		addSkipped(skipped, "Injection", agentFiles(), this.config.allowedAgents());
+
+		return skipped;
+	}
+
+	/** Adds the files of one list that stay out of the draft. */
+	private static void addSkipped(List<AllowlistArtefacts.Skipped> skipped, String kind,
+			List<AllowlistArtefacts.File> files, List<ScConfig.AllowedEntry> allowList) {
+		for (AllowlistArtefacts.Skipped file : AllowlistArtefacts.skipped(files, allowList)) {
+			skipped.add(new AllowlistArtefacts.Skipped(kind + ": " + file.name(), file.reason()));
+		}
 	}
 
 	/**
@@ -419,7 +516,8 @@ public final class ScAdminData {
 	 * @return the number of new entries
 	 */
 	public int allowlistDraftNewCount() {
-		return AllowlistWriter.newEntries(loadedMods(), this.config.allowedMods()).size();
+		return AllowlistWriter.newEntries(loadedMods(), this.config.allowedMods(),
+				noriskpackModFiles()).size();
 	}
 
 	/**

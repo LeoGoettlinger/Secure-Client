@@ -5,9 +5,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import com.samplecraft.secureclientadditions.ArtefactOwnership;
 import com.samplecraft.secureclientadditions.ArtefactRules;
@@ -150,6 +154,174 @@ public final class InstalledArtefacts {
 		}
 
 		return artefacts;
+	}
+
+	/**
+	 * Every jar of the instance that the loader was handed - loaded or not.
+	 *
+	 * <p>The loaded mods are not the whole instance: a jar can lie in the mods folder
+	 * without being loaded (built for another version of the game or of the loader,
+	 * switched off, a duplicate). The draft of the allow list is made from the whole
+	 * instance, so it reads these jars as well - with the {@code fabric.mod.json} of
+	 * each jar, the same way {@code scripts/generate_allowlist.py} reads the mods
+	 * folder of an installed instance. The sources and dev jars are left out: they
+	 * are not mods that run.</p>
+	 *
+	 * <p>The folders are the ones of {@link #candidateJars()} - the folder of the
+	 * loader and the files of {@code fabric.addMods} - plus the mods folder of the
+	 * game, which the launcher also loads from. A jar that the loader loaded stands
+	 * in this list as well; who calls this merges the two by the path.</p>
+	 *
+	 * @return the jars of the instance, without the nested mods of a loaded jar
+	 */
+	public static List<Artefact> instanceMods() {
+		Map<Path, Artefact> byPath = new LinkedHashMap<>();
+
+		List<Path> jars = new ArrayList<>(candidateJars());
+		jars.addAll(jarsIn(gameDirectory().resolve("mods")));
+
+		for (Path jar : jars) {
+			try {
+				if (jar == null || !Files.isRegularFile(jar)) {
+					continue;
+				}
+
+				String fileName = jar.getFileName() == null ? "" : jar.getFileName().toString();
+				String lower = fileName.toLowerCase(Locale.ROOT);
+
+				if (lower.endsWith("-sources.jar") || lower.endsWith("-dev.jar")) {
+					continue;
+				}
+
+				Path path = jar.toAbsolutePath().normalize();
+
+				if (byPath.containsKey(path)) {
+					continue;
+				}
+
+				Optional<String> metadata = readModMetadata(path);
+				String id = metadata.map(ModInfo::idOf).orElse(null);
+				String name = metadata.map(ModInfo::nameOf).orElse(null);
+
+				if (name == null || name.isBlank()) {
+					name = id != null && !id.isBlank() ? id : fileName;
+				}
+
+				String version = metadata.map(ModInfo::versionOf).orElse("");
+
+				byPath.put(path, new Artefact(Kind.MOD, name, id == null ? "" : id,
+						version == null ? "" : version, hash(path), path));
+			} catch (Throwable t) {
+				SecureClientAdditions.LOGGER.warn("A jar of the instance could not be read: {}",
+						t.toString());
+			}
+		}
+
+		return new ArrayList<>(byPath.values());
+	}
+
+	/**
+	 * Every jar in the given folder, sorted by the name of the file.
+	 *
+	 * @param directory the folder
+	 * @return the jars of the folder
+	 */
+	static List<Path> jarsIn(Path directory) {
+		List<Path> jars = new ArrayList<>();
+
+		if (directory == null || !Files.isDirectory(directory)) {
+			return jars;
+		}
+
+		try (var stream = Files.list(directory)) {
+			for (Path file : stream.toList()) {
+				if (isJar(file)) {
+					jars.add(file.toAbsolutePath().normalize());
+				}
+			}
+		} catch (IOException e) {
+			SecureClientAdditions.LOGGER.warn("Could not read the folder {}: {}", directory,
+					e.toString());
+		}
+
+		jars.sort(java.util.Comparator.comparing(
+				file -> file.getFileName().toString().toLowerCase(Locale.ROOT)));
+
+		return jars;
+	}
+
+	/**
+	 * The file names of the mods that the {@code .noriskpack} of the administrator
+	 * names - the proof that the launcher delivers them.
+	 *
+	 * <p>The pack is a zip with the profile and the files under {@code overrides/}.
+	 * The mods of the administrator land under {@code overrides/mods/}. They are read
+	 * from every {@code .noriskpack} file that lies in the game directory - the
+	 * administrator puts the export there when he builds the allow list in the game.
+	 * Without such a file the set is empty, and the draft falls back to the path of
+	 * the file alone, as before.</p>
+	 *
+	 * @return the file names of the mods of the pack, never {@code null}
+	 */
+	public static Set<String> noriskpackModFiles() {
+		Set<String> files = new LinkedHashSet<>();
+		Path game = gameDirectory();
+
+		if (!Files.isDirectory(game)) {
+			return files;
+		}
+
+		try (var stream = Files.list(game)) {
+			for (Path file : stream.toList()) {
+				if (Files.isRegularFile(file)
+						&& file.getFileName().toString().toLowerCase(Locale.ROOT)
+								.endsWith(".noriskpack")) {
+					files.addAll(modFilesOfNoriskpack(file));
+				}
+			}
+		} catch (IOException e) {
+			SecureClientAdditions.LOGGER.warn("Could not read the game directory: {}",
+					e.toString());
+		}
+
+		return files;
+	}
+
+	/**
+	 * The file names under {@code overrides/mods/} of a {@code .noriskpack} archive.
+	 *
+	 * @param archive the archive of the pack
+	 * @return the file names, empty when the archive cannot be read
+	 */
+	static Set<String> modFilesOfNoriskpack(Path archive) {
+		Set<String> files = new LinkedHashSet<>();
+
+		if (archive == null || !Files.isRegularFile(archive)) {
+			return files;
+		}
+
+		try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(archive.toFile())) {
+			java.util.Enumeration<? extends java.util.zip.ZipEntry> entries = zip.entries();
+
+			while (entries.hasMoreElements()) {
+				String name = entries.nextElement().getName();
+
+				if (name == null || !name.startsWith("overrides/mods/") || name.endsWith("/")) {
+					continue;
+				}
+
+				String fileName = name.substring(name.lastIndexOf('/') + 1);
+
+				if (!fileName.isBlank()) {
+					files.add(fileName);
+				}
+			}
+		} catch (IOException e) {
+			SecureClientAdditions.LOGGER.warn("The .noriskpack {} could not be read: {}", archive,
+					e.toString());
+		}
+
+		return files;
 	}
 
 	/**

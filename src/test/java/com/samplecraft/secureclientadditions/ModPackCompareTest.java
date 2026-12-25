@@ -174,6 +174,37 @@ class ModPackCompareTest {
 		assertEquals(List.of(), report.notLoaded());
 	}
 
+	@Test
+	void aJarThatIsNotLoadedIsNoFinding() {
+		// Eine JAR in der Instanz, die der Loader nicht geladen hat, laeuft nicht
+		// im Spiel - die Pruefung meldet sie nicht als Abweichung. Der Entwurf
+		// der Allowlist nimmt sie trotzdem auf (siehe AllowlistWriterTest).
+		ModPackCompare.LoadedMod asleep = new ModPackCompare.LoadedMod("sleepy", "Sleepy",
+				"1.0", "a".repeat(64), "sleepy.jar", false, true,
+				ArtefactOwner.PLAYER, false);
+
+		ModPackCompare.Report report = ModPackCompare.compare(List.of(asleep), List.of(),
+				List.of());
+
+		assertTrue(report.matches(), "eine nicht geladene JAR ist keine Abweichung");
+		assertEquals(0, report.loaded(), "geladen ist nur, was laeuft");
+	}
+
+	@Test
+	void aJarThatIsNotLoadedDoesNotCountAsLoaded() {
+		// Der Eintrag der Allowlist, zu dem nur die nicht geladene JAR gehoert,
+		// steht weiterhin unter "nicht geladen" - die JAR macht ihn nicht zum
+		// laufenden Teil des Spiels.
+		ModPackCompare.LoadedMod asleep = new ModPackCompare.LoadedMod("sleepy", "Sleepy",
+				"1.0", "a".repeat(64), "sleepy.jar", false, true,
+				ArtefactOwner.PLAYER, false);
+
+		ModPackCompare.Report report = ModPackCompare.compare(List.of(asleep),
+				List.of(entry("Sleepy", "sleepy", null, null)), List.of());
+
+		assertEquals(List.of("Sleepy"), report.notLoaded());
+	}
+
 	/** A mod that is loaded. */
 	private static ModPackCompare.LoadedMod mod(String id, String name, String version, String hash) {
 		return new ModPackCompare.LoadedMod(id, name, version, hash, id + ".jar", false, true,

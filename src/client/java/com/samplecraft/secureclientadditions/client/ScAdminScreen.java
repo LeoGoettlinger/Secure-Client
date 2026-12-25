@@ -325,42 +325,45 @@ public class ScAdminScreen extends Screen {
 
 		rows.add(new Row("Allowlist aus den geladenen Dateien erzeugen", COLOR_HEADING, 0, null));
 
-		rows.add(new Row("Der Entwurf traegt alle vier Listen der Allowlist: die Mods, "
-				+ "die Resource Packs, die Shader und die Injectionen. Er ist die "
-				+ "Allowlist, wie sie ist, plus die Dateien, die gerade laufen und die "
-				+ "Allowlist noch nicht nennt. Die Eintraege, die "
-				+ "nicht geladen sind, bleiben stehen - nrc-mini und nrc-standalone sind "
-				+ "Alternativen zum Produktionspack. Eine eigene Mod des Administrators "
-				+ "kommt aus der .noriskpack: der Launcher liefert sie. Ihr Eintrag "
-				+ "bekommt den SHA-256 und die Version aus dem JAR und gehoert dem Launcher "
-				+ "- ihre JAR gehoert NICHT ins ModPack-Repository, sonst laeuft die Mod "
-				+ "zweimal im Spiel und das Spiel startet nicht. Eine Mod, die aus dem "
-				+ "Cache des Launchers kommt und die nicht in der Allowlist steht, ist "
-				+ "keine Mod des ModPacks - der Spieler hat sie ueber den eingebauten "
-				+ "Mod-Downloader installiert. Sie wird nicht eingetragen: die Allowlist "
-				+ "ist die Erlaubnisliste, und ein Eintrag wuerde sie allen Spielern "
-				+ "erlauben. Sie bleibt eine Meldung.", COLOR_DIM, 0, null));
+		rows.add(new Row("Der Entwurf traegt alle vier Listen der Allowlist und nennt die "
+				+ "ganze Instanz: die geladenen Mods und die JARs aus den Mods-Ordnern, die "
+				+ "der Loader bekommen hat - auch wenn sie gerade nicht geladen sind. Sie "
+				+ "bekommen einen Eintrag mit dem Hinweis, dass sie nicht laufen. Die "
+				+ "Eintraege, die in der Allowlist stehen, bleiben unveraendert - auch die, "
+				+ "die nicht geladen sind: nrc-mini und nrc-standalone sind Alternativen zum "
+				+ "Produktionspack. Eine Mod aus dem Cache des Launchers, die die Allowlist "
+				+ "noch nicht nennt, kommt als festgenagelter Eintrag des Launchers hinein "
+				+ "und ist erst fertig, wenn geprueft ist, was sie ist (Hinweis unten). "
+				+ "Liegt die .noriskpack des Administrators im Spielverzeichnis, erkennt "
+				+ "der Entwurf ihre Mods am Dateinamen und traegt sie gleich als Mods des "
+				+ "Launchers ein - sonst steht bei einer Mod aus dem Mods-Ordner der "
+				+ "Spieler als Besitzer, und der Hinweis sagt, was zu pruefen ist. Eine "
+				+ "eigene Mod des Launchers bekommt SHA-256 und Version aus der JAR - ihre "
+				+ "JAR gehoert NICHT ins ModPack-Repository, sonst laeuft sie zweimal und "
+				+ "das Spiel startet nicht.", COLOR_DIM, 0, null));
 
 		rows.add(new Row("Die Resource Packs und die Shader sind Positivlisten: eine leere "
-				+ "Liste heisst, dass nichts von der Art erlaubt ist. Die Injectionen sind "
+				+ "Liste heisst, dass nichts von der Art erlaubt ist. Neue Packs und Shader "
+				+ "werden als Dateien des ModPacks eingetragen (files/resourcepacks/... "
+				+ "bzw. files/shaders/...) - ihre Dateien muessen ins Repository kopiert "
+				+ "werden, dann liefert der Client sie jedem Spieler. Die Injectionen sind "
 				+ "das Gegenteil - eine leere Liste heisst, dass keine Injection erlaubt "
 				+ "ist. Eine Injection laeuft bereits, wenn der Client startet: sie kann "
-				+ "nicht mehr gestoppt werden, deshalb sperrt der Client die Datei und "
-				+ "beendet das Spiel.", COLOR_DIM, 0, null));
+				+ "nicht gestoppt werden, deshalb sperrt der Client die Datei und beendet "
+				+ "das Spiel. Eine Injection ohne Datei oder ohne SHA-256 kann nicht "
+				+ "eingetragen werden - sie steht unter 'Nicht eingetragen' und bleibt "
+				+ "verboten.", COLOR_DIM, 0, null));
 
 		rows.add(new Row("Der Entwurf ist die ganze allowlist.json des ModPacks: er "
 				+ "ersetzt die vier Listen und laesst alles andere stehen - den Kommentar "
 				+ "der Datei, die Blockliste und die Einstellungen des ModPacks. Er kann "
 				+ "also ueber die Datei im Repository gelegt werden, ohne dass etwas "
-				+ "verloren geht.", COLOR_DIM, 0, null));
-
-		rows.add(new Row("Von Hand bleiben muss der Administrator danach nur das, was "
-				+ "der Entwurf nicht wissen kann: die Datei eines neuen Eintrags gehoert "
-				+ "in das Repository (secure-client/files/mods, /resourcepacks oder "
-				+ "/shaderpacks) oder die Adresse (url) muss eingetragen werden. Ohne "
-				+ "beides kann der Client die Datei nicht wiederherstellen, wenn sie "
-				+ "fehlt. Die JAR einer Mod des Launchers gehoert nicht ins Repository - "
-				+ "sie kommt aus der .noriskpack.", COLOR_DIM, 0, null));
+				+ "verloren geht. Was der Entwurf nicht wissen kann, steht als Hinweis "
+				+ "bei den neuen Eintraegen: die Adresse einer Mod des offiziellen Packs, "
+				+ "ob eine Mod aus dem Cache eine eigene Mod ist - und die Dateien der "
+				+ "neuen Packs und Shader gehoeren ins Repository (secure-client/files/...). "
+				+ "Ohne die Datei kann der Client einen neuen Pack nicht wiederherstellen, "
+				+ "wenn er fehlt.", COLOR_DIM, 0, null));
 
 		if (!this.data.allowlistLoaded()) {
 			// Ohne die Allowlist des ModPacks waere der Entwurf unbrauchbar: er
@@ -603,14 +606,29 @@ public class ScAdminScreen extends Screen {
 			groups.computeIfAbsent(skipped.reason(), key -> new ArrayList<>()).add(skipped.name());
 		}
 
-		if (groups.isEmpty()) {
+		Map<String, List<String>> artefacts = new LinkedHashMap<>();
+
+		for (AllowlistArtefacts.Skipped skipped : this.data.allowlistDraftSkippedArtefacts()) {
+			artefacts.computeIfAbsent(skipped.reason(), key -> new ArrayList<>())
+					.add(skipped.name());
+		}
+
+		if (groups.isEmpty() && artefacts.isEmpty()) {
 			return rows;
 		}
 
 		rows.add(new Row("Nicht eingetragen", COLOR_HEADING, 0, null));
 
+		addGroups(rows, groups, "Mods");
+		addGroups(rows, artefacts, "Dateien");
+
+		return rows;
+	}
+
+	/** The groups of the skipped files as lines: the count with the reason, then the names. */
+	private static void addGroups(List<Row> rows, Map<String, List<String>> groups, String what) {
 		for (Map.Entry<String, List<String>> group : groups.entrySet()) {
-			rows.add(new Row(group.getValue().size() + " Mods - " + group.getKey(),
+			rows.add(new Row(group.getValue().size() + " " + what + " - " + group.getKey(),
 					COLOR_DIM, 1, null));
 
 			StringBuilder names = new StringBuilder();
@@ -625,8 +643,6 @@ public class ScAdminScreen extends Screen {
 
 			rows.add(new Row(names.toString(), COLOR_FILE, 1, null));
 		}
-
-		return rows;
 	}
 
 	/** The colour of a line of the overview. */
