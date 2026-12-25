@@ -11,6 +11,7 @@ import java.util.Set;
 
 import com.samplecraft.secureclientadditions.AllowlistArtefacts;
 import com.samplecraft.secureclientadditions.AllowlistWriter;
+import com.samplecraft.secureclientadditions.OfficialPack;
 import com.samplecraft.secureclientadditions.ArtefactAction;
 import com.samplecraft.secureclientadditions.ArtefactOwner;
 import com.samplecraft.secureclientadditions.ArtefactOwnership;
@@ -333,6 +334,26 @@ public final class ScAdminData {
 				loaded);
 	}
 
+	/**
+	 * The resolved mods of the official pack for this game - loaded once, then kept.
+	 *
+	 * <p>The draft of the allow list is written against the pack that the launcher
+	 * delivers: a mod of the official pack gets the address of the pack instead of
+	 * the hash of this one instance. Without a network the list is empty, and the
+	 * mods of the pack stay pinned entries - the draft must come out either way.</p>
+	 *
+	 * @return the resolved mods of the official pack
+	 */
+	public List<OfficialPack.Entry> officialPack() {
+		try {
+			return OfficialPack.fetch(clientVersion(), OfficialPack.DEFAULT_LOADER);
+		} catch (Throwable t) {
+			SecureClientAdditions.LOGGER.warn("The official pack could not be resolved: {}",
+					t.toString());
+			return List.of();
+		}
+	}
+
 	/** The file names that the {@code .noriskpack} in the game directory names. */
 	public Set<String> noriskpackModFiles() {
 		return this.noriskpackFiles == null ? Set.of() : this.noriskpackFiles;
@@ -355,7 +376,8 @@ public final class ScAdminData {
 	 */
 	public String allowlistDraft() {
 		return AllowlistWriter.toJson(
-				AllowlistWriter.entries(loadedMods(), this.config.allowedMods(), noriskpackModFiles()));
+				AllowlistWriter.entries(loadedMods(), this.config.allowedMods(), noriskpackModFiles(),
+					officialPack()));
 	}
 
 	/**
@@ -427,7 +449,7 @@ public final class ScAdminData {
 		List<String> hints = new ArrayList<>();
 
 		for (AllowlistWriter.Entry entry : AllowlistWriter.newEntries(loadedMods(),
-				this.config.allowedMods(), noriskpackModFiles())) {
+				this.config.allowedMods(), noriskpackModFiles(), officialPack())) {
 			String hint = entry.hint();
 
 			if (hint.isEmpty()) {
@@ -452,7 +474,8 @@ public final class ScAdminData {
 	 * @return the mods that were not written down
 	 */
 	public List<AllowlistWriter.Skipped> allowlistDraftSkipped() {
-		return AllowlistWriter.skipped(loadedMods(), this.config.allowedMods(), noriskpackModFiles());
+		return AllowlistWriter.skipped(loadedMods(), this.config.allowedMods(), noriskpackModFiles(),
+				officialPack());
 	}
 
 	/**
@@ -517,7 +540,7 @@ public final class ScAdminData {
 	 */
 	public int allowlistDraftNewCount() {
 		return AllowlistWriter.newEntries(loadedMods(), this.config.allowedMods(),
-				noriskpackModFiles()).size();
+				noriskpackModFiles(), officialPack()).size();
 	}
 
 	/**

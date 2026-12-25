@@ -37,7 +37,11 @@ import com.samplecraft.secureclientadditions.config.SelfUpdate;
  *       does <em>not</em> name yet is pinned with the hash and the version of this
  *       instance and marked as not finished: the administrator has to decide whether it
  *       is an official mod (then the address replaces hash and version) or his own mod
- *       - and the draft must not silently drop a mod that is running in his game.</li>
+ *       - and the draft must not silently drop a mod that is running in his game. When
+ *       the official pack was resolved (see {@link OfficialPack}), that decision is
+ *       already made for its mods: a mod of the official pack becomes a finished
+ *       launcher entry with its address and without hash and version - exactly the
+ *       entry the script writes for it.</li>
  *   <li><strong>An own mod of the administrator is pinned.</strong> It comes out of the
  *       {@code .noriskpack} and the launcher delivers it, so the client must not install
  *       it a second time. The entry gets the hash and the version of the jar - and it
@@ -232,6 +236,22 @@ public final class AllowlistWriter {
 	 */
 	public static List<Entry> entries(List<ModPackCompare.LoadedMod> mods,
 			List<ScConfig.AllowedEntry> allowList, java.util.Set<String> noriskpackFiles) {
+		return entries(mods, allowList, noriskpackFiles, List.of());
+	}
+
+	/**
+	 * Builds the entries for the new allow list, with the {@code .noriskpack} of the
+	 * administrator and the resolved official pack as the proofs for the owner.
+	 *
+	 * @param mods the mods of the instance, loaded or not
+	 * @param allowList the entries of the allow list of the mod pack
+	 * @param noriskpackFiles the file names that the {@code .noriskpack} names
+	 * @param officialPack the resolved mods of the official pack for this game
+	 * @return the entries of the new allow list
+	 */
+	public static List<Entry> entries(List<ModPackCompare.LoadedMod> mods,
+			List<ScConfig.AllowedEntry> allowList, java.util.Set<String> noriskpackFiles,
+			List<OfficialPack.Entry> officialPack) {
 		List<Entry> entries = new ArrayList<>();
 
 		for (ScConfig.AllowedEntry known : allowList == null
@@ -241,7 +261,7 @@ public final class AllowlistWriter {
 			}
 		}
 
-		entries.addAll(newEntries(mods, allowList, noriskpackFiles));
+		entries.addAll(newEntries(mods, allowList, noriskpackFiles, officialPack));
 
 		return List.copyOf(entries);
 	}
@@ -274,6 +294,22 @@ public final class AllowlistWriter {
 	 */
 	public static List<Entry> newEntries(List<ModPackCompare.LoadedMod> mods,
 			List<ScConfig.AllowedEntry> allowList, java.util.Set<String> noriskpackFiles) {
+		return newEntries(mods, allowList, noriskpackFiles, List.of());
+	}
+
+	/**
+	 * The entries that the draft adds, with the resolved official pack as a proof for
+	 * the owner of a mod of the launcher cache.
+	 *
+	 * @param mods the mods of the instance, loaded or not
+	 * @param allowList the entries of the allow list of the mod pack
+	 * @param noriskpackFiles the file names that the {@code .noriskpack} names
+	 * @param officialPack the resolved mods of the official pack for this game
+	 * @return the new entries
+	 */
+	public static List<Entry> newEntries(List<ModPackCompare.LoadedMod> mods,
+			List<ScConfig.AllowedEntry> allowList, java.util.Set<String> noriskpackFiles,
+			List<OfficialPack.Entry> officialPack) {
 		List<Entry> entries = new ArrayList<>();
 
 		for (ModPackCompare.LoadedMod mod : mods == null
@@ -287,7 +323,7 @@ public final class AllowlistWriter {
 				continue;
 			}
 
-			Entry entry = fromLoadedMod(mod, noriskpackFiles);
+			Entry entry = fromLoadedMod(mod, noriskpackFiles, officialPack);
 
 			if (entry != null) {
 				entries.add(entry);
@@ -349,6 +385,22 @@ public final class AllowlistWriter {
 	 */
 	public static List<Skipped> skipped(List<ModPackCompare.LoadedMod> mods,
 			List<ScConfig.AllowedEntry> allowList, java.util.Set<String> noriskpackFiles) {
+		return skipped(mods, allowList, noriskpackFiles, List.of());
+	}
+
+	/**
+	 * The mods of the instance that the draft does not write into the allow list, with
+	 * the resolved official pack as a proof for the owner.
+	 *
+	 * @param mods the mods of the instance, loaded or not
+	 * @param allowList the entries of the allow list of the mod pack
+	 * @param noriskpackFiles the file names that the {@code .noriskpack} names
+	 * @param officialPack the resolved mods of the official pack for this game
+	 * @return the mods that were not written down
+	 */
+	public static List<Skipped> skipped(List<ModPackCompare.LoadedMod> mods,
+			List<ScConfig.AllowedEntry> allowList, java.util.Set<String> noriskpackFiles,
+			List<OfficialPack.Entry> officialPack) {
 		List<Skipped> skipped = new ArrayList<>();
 
 		for (ModPackCompare.LoadedMod mod : mods == null
@@ -361,7 +413,7 @@ public final class AllowlistWriter {
 				continue;
 			}
 
-			if (fromLoadedMod(mod, noriskpackFiles) != null) {
+			if (fromLoadedMod(mod, noriskpackFiles, officialPack) != null) {
 				continue;
 			}
 
@@ -425,11 +477,16 @@ public final class AllowlistWriter {
 	 *       ({@code overrides/mods/}) is delivered by the launcher - the owner is
 	 *       {@code launcher}, proven by the pack, the same proof
 	 *       {@code scripts/generate_allowlist.py --noriskpack} uses.</li>
-	 *   <li>A file of the launcher cache that the allow list does not name is pinned
-	 *       with the hash and the version of this instance and marked as not finished.
-	 *       It is running in the game of the administrator - leaving it out would make
-	 *       the draft incomplete, and the hint says what has to be checked before the
-	 *       entry may stay.</li>
+	 *   <li>A mod that the resolved official pack names is an official mod: its entry
+	 *       carries the address and the file name of the pack, no hash and no version -
+	 *       the entry the script writes for it, finished. The match runs over the file
+	 *       name first (the launcher delivers exactly that file), then over the id of
+	 *       the pack, then over the display name.</li>
+	 *   <li>A file of the launcher cache that neither the {@code .noriskpack} nor the
+	 *       official pack names is pinned with the hash and the version of this instance
+	 *       and marked as not finished. It is running in the game of the administrator -
+	 *       leaving it out would make the draft incomplete, and the hint says what has
+	 *       to be checked before the entry may stay.</li>
 	 *   <li>A file in the mods folder of the instance belongs to the player as far as
 	 *       the path can say - the owner is {@code player}, with the hint to check the
 	 *       {@code .noriskpack}. Guessing {@code launcher} here would hand the
@@ -451,11 +508,12 @@ public final class AllowlistWriter {
 	 *
 	 * @param mod the mod of the instance
 	 * @param noriskpackFiles the file names that the {@code .noriskpack} names
+	 * @param officialPack the resolved mods of the official pack for this game
 	 * @return the new entry, or {@code null} if the mod does not belong into the allow list
 	 *     or cannot be pinned
 	 */
 	private static Entry fromLoadedMod(ModPackCompare.LoadedMod mod,
-			java.util.Set<String> noriskpackFiles) {
+			java.util.Set<String> noriskpackFiles, List<OfficialPack.Entry> officialPack) {
 		if (SelfUpdate.namesThisMod(mod.id(), mod.name())) {
 			// Die Mod selbst schreibt keinen Eintrag fuer sich: sie aktualisiert
 			// sich aus dem Eintrag, den der Administrator selbst pflegt.
@@ -469,30 +527,60 @@ public final class AllowlistWriter {
 		String id = mod.id() == null ? "" : mod.id();
 		String target = mod.fileName() == null ? "" : mod.fileName();
 
-		if (id.isBlank()) {
+		if (id.isBlank() || target.isBlank()) {
 			return null;
 		}
 
-		if (target.isBlank() || mod.sha256() == null || mod.sha256().isBlank()) {
+		boolean proven = noriskpackFiles != null && noriskpackFiles.contains(target);
+
+		if (proven) {
+			if (mod.sha256() == null || mod.sha256().isBlank()) {
+				return null;
+			}
+
+			// Die .noriskpack nennt die Datei - der Launcher liefert sie. Der
+			// Eintrag ist fertig, wie ihn auch das Skript schreibt.
+			String version = mod.version() == null ? "" : mod.version();
+
+			return new Entry(id, mod.name(), version, mod.sha256(), target, "", "",
+					OWNER_LAUNCHER, "", !version.isBlank(), true, mod.loaded());
+		}
+
+		OfficialPack.Entry official = findOfficial(officialPack, mod);
+
+		if (official != null && mod.pathOwner() == ArtefactOwner.LAUNCHER) {
+			// Eine Mod des offiziellen Packs aus dem Cache des Launchers: die
+			// Adresse kennt das Pack, der Hash dieser einen Baustufe wuerde bei
+			// jedem anderen Spieler eine Meldung erzeugen. Der Eintrag ist fertig -
+			// er braucht keine Datei und keinen Hash, der Launcher liefert die Mod
+			// selbst.
+			//
+			// Eine Datei im Mods-Ordner des Spielers bleibt eine Spielerdatei,
+			// auch wenn das Pack die Mod nennt - der Besitzer kommt vom Pfad.
+			String name = mod.name() == null || mod.name().isBlank() ? official.name()
+					: mod.name();
+			String modId = official.id() == null || official.id().isBlank()
+					|| official.id().equalsIgnoreCase(id) ? "" : id;
+
+			return new Entry(official.id(), name, "", "", official.target(), "", official.url(),
+					OWNER_LAUNCHER, modId, false, true, mod.loaded());
+		}
+
+		if (mod.sha256() == null || mod.sha256().isBlank()) {
 			// Ohne Dateiname und Hash ist der Eintrag kein Beweis, sondern eine
 			// Erlaubnis fuer jeden gleichnamigen File. Die Mod bleibt in der
 			// Liste der nicht eingetragenen - sichtbar statt still erlaubt.
 			return null;
 		}
 
-		boolean proven = noriskpackFiles != null && noriskpackFiles.contains(target);
 		String owner;
 		boolean complete;
 
-		if (proven) {
-			// Die .noriskpack nennt die Datei - der Launcher liefert sie. Der
-			// Eintrag ist fertig, wie ihn auch das Skript schreibt.
-			owner = OWNER_LAUNCHER;
-			complete = true;
-		} else if (mod.pathOwner() == ArtefactOwner.LAUNCHER) {
-			// Aus dem Cache des Launchers, aber die Allowlist nennt sie nicht.
-			// Festgenagelt aus dieser Instanz - und als nicht fertig markiert,
-			// bis der Administrator sagt, was sie ist.
+		if (mod.pathOwner() == ArtefactOwner.LAUNCHER) {
+			// Aus dem Cache des Launchers, aber weder die .noriskpack noch das
+			// offizielle Pack nennt die Mod. Festgenagelt aus dieser Instanz -
+			// und als nicht fertig markiert, bis der Administrator sagt, was
+			// sie ist.
 			owner = OWNER_LAUNCHER;
 			complete = false;
 		} else if (mod.pathOwner() == ArtefactOwner.PLAYER) {
@@ -510,6 +598,54 @@ public final class AllowlistWriter {
 				!version.isBlank(), complete, mod.loaded());
 	}
 
+	/**
+	 * The entry of the resolved official pack that belongs to this mod.
+	 *
+	 * <p>The file name decides first: the launcher delivers the file of the pack
+	 * exactly as the pack names it, for this Minecraft version and this loader. Then
+	 * the id of the pack against the fabric id of the mod, then the display name -
+	 * the pack and the mod do not always call a mod by the same name.</p>
+	 *
+	 * @param officialPack the resolved mods of the official pack
+	 * @param mod the mod of the instance
+	 * @return the entry of the pack, or {@code null} when the pack does not name the mod
+	 */
+	private static OfficialPack.Entry findOfficial(List<OfficialPack.Entry> officialPack,
+			ModPackCompare.LoadedMod mod) {
+		if (officialPack == null || officialPack.isEmpty()
+				|| (mod.pathOwner() != null && mod.pathOwner() != ArtefactOwner.LAUNCHER
+						&& mod.pathOwner() != ArtefactOwner.PLAYER)) {
+			// Die Installation (Spiel, Loader, Java-Laufzeit) und der Cache dieser
+			// Mod selbst sind keine Moduln der Instanz - ein Gleichname aus dem
+			// offiziellen Pack macht sie nicht zu einem.
+			return null;
+		}
+
+		for (OfficialPack.Entry entry : officialPack) {
+			if (entry.target() != null && mod.fileName() != null
+					&& entry.target().equalsIgnoreCase(mod.fileName())) {
+				return entry;
+			}
+		}
+
+		for (OfficialPack.Entry entry : officialPack) {
+			if (entry.id() != null && mod.id() != null && entry.id().equalsIgnoreCase(mod.id())) {
+				return entry;
+			}
+		}
+
+		String wanted = ScConfig.normalize(mod.name() == null ? "" : mod.name());
+
+		if (!wanted.isEmpty()) {
+			for (OfficialPack.Entry entry : officialPack) {
+				if (wanted.equals(ScConfig.normalize(entry.name() == null ? "" : entry.name()))) {
+					return entry;
+				}
+			}
+		}
+
+		return null;
+	}
 	/**
 	 * Why a mod of the instance does not get an entry in the allow list.
 	 *

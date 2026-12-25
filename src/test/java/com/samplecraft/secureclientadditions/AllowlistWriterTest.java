@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -124,6 +125,10 @@ class AllowlistWriterTest {
 	 * markiert, und der Hinweis sagt, dass die Adresse aus dem offiziellen Pack an
 	 * die Stelle von Hash und Version gehoert. Weglassen duerfte der Entwurf die
 	 * Mod nicht: sie laeuft im Spiel des Administrators.</p>
+	 *
+	 * <p>Wenn das offizielle Pack aufgeloest wurde, ist dieser Fall der seltene
+	 * Rest: eine Mod des Cache, die das Pack nicht nennt. Die geloesten Faelle
+	 * stehen in den Tests unten.</p>
 	 */
 	@Test
 	void aModOfTheLauncherCacheIsPinnedButNotFinished() {
@@ -142,6 +147,137 @@ class AllowlistWriterTest {
 		assertEquals("", entry.url(), "die Adresse kennt der Entwurf nicht");
 		assertEquals("", entry.file());
 		assertFalse(entry.complete(), "ohne Adresse ist der Eintrag nicht fertig");
+	}
+
+	/**
+	 * A mod of the launcher cache that the official pack names, solved by its file name.
+	 *
+	 * <p>The launcher delivers the file of the pack exactly as the pack names it - the
+	 * file name is the proof. The entry is finished: address and file name of the pack,
+	 * no hash of this one instance and no version.</p>
+	 */
+	@Test
+	void aPackModIsFinishedByItsFileName() {
+		ModPackCompare.LoadedMod sodium = new ModPackCompare.LoadedMod("sodium", "Sodium",
+				"0.6.0+mc26.3", "b".repeat(64), "sodium-WpLMZKBh.jar", false, false,
+				ArtefactOwner.LAUNCHER);
+		List<OfficialPack.Entry> pack = List.of(new OfficialPack.Entry("sodium", "Sodium",
+				"https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
+				"sodium-WpLMZKBh.jar"));
+
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(sodium), List.of(),
+				Set.of(), pack);
+
+		assertEquals(1, entries.size());
+
+		AllowlistWriter.Entry entry = entries.get(0);
+
+		assertEquals("sodium", entry.id());
+		assertEquals("", entry.sha256(), "der Hash dieser einen Baustufe gehoert nicht in die Allowlist");
+		assertEquals("", entry.version());
+		assertEquals("sodium-WpLMZKBh.jar", entry.target());
+		assertEquals("https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
+				entry.url());
+		assertEquals("launcher", entry.owner());
+		assertTrue(entry.complete(), "mit der Adresse des Packs ist der Eintrag fertig");
+	}
+
+	/**
+	 * A pack mod whose file name differs is found by the id of the pack.
+	 *
+	 * <p>The mod in the cache can carry another file name than the pack. The id of
+	 * the pack is the second proof - and the fabric id of the mod stays in the entry
+	 * as the modId, because it does not match the id of the pack.</p>
+	 */
+	@Test
+	void aPackModIsFoundByItsId() {
+		ModPackCompare.LoadedMod voice = new ModPackCompare.LoadedMod("voicechat", "Simple Voice Chat",
+				"2.6.0", "c".repeat(64), "voicechat-fabric-2.6.0.jar", false, false,
+				ArtefactOwner.LAUNCHER);
+		List<OfficialPack.Entry> pack = List.of(new OfficialPack.Entry("simple-voice-chat",
+				"Simple Voice Chat",
+				"https://api.modrinth.com/maven/maven/modrinth/simple-voice-chat/OLnMVWXy/voicechat-OLnMVWXy.jar",
+				"voicechat-OLnMVWXy.jar"));
+
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(voice), List.of(),
+				Set.of(), pack);
+
+		assertEquals(1, entries.size());
+
+		AllowlistWriter.Entry entry = entries.get(0);
+
+		assertEquals("simple-voice-chat", entry.id(), "die ID des Packs");
+		assertEquals("voicechat", entry.modId(), "die Fabric-ID der JAR bleibt benannt");
+		assertEquals("voicechat-OLnMVWXy.jar", entry.target());
+		assertTrue(entry.complete());
+	}
+
+	/**
+	 * A pack mod is also found by its display name - the last proof.
+	 */
+	@Test
+	void aPackModIsFoundByItsName() {
+		ModPackCompare.LoadedMod kotlin = new ModPackCompare.LoadedMod("fabrickotlin",
+				"Fabric Kotlin",
+				"1.13.0", "d".repeat(64), "fabric-language-kotlin-1.13.0.jar", false, false,
+				ArtefactOwner.LAUNCHER);
+		List<OfficialPack.Entry> pack = List.of(new OfficialPack.Entry("fabric-language-kotlin",
+				"Fabric Kotlin",
+				"https://maven.norisk.gg/repository/norisk-production/org/jetbrains/kotlin/fabric-language-kotlin/1.13.0/fabric-language-kotlin-1.13.0.jar",
+				"fabric-language-kotlin-1.13.0.jar"));
+
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(kotlin), List.of(),
+				Set.of(), pack);
+
+		assertEquals(1, entries.size(), "ueber den Namen gefunden");
+		assertTrue(entries.get(0).complete());
+	}
+
+	/**
+	 * A mod of the cache that the official pack does not name stays pinned and not finished.
+	 *
+	 * <p>Report-and-continue: the administrator decides what it is. The pack must
+	 * not swallow a mod that is not in it.</p>
+	 */
+	@Test
+	void aCacheModOutsideThePackStaysPinned() {
+		ModPackCompare.LoadedMod own = new ModPackCompare.LoadedMod("myown", "My Own",
+				"1.0.0", "e".repeat(64), "myown-1.0.0.jar", false, false,
+				ArtefactOwner.LAUNCHER);
+		List<OfficialPack.Entry> pack = List.of(new OfficialPack.Entry("sodium", "Sodium",
+				"https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
+				"sodium-WpLMZKBh.jar"));
+
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(own), List.of(),
+				Set.of(), pack);
+
+		assertEquals(1, entries.size());
+		assertEquals("e".repeat(64), entries.get(0).sha256());
+		assertFalse(entries.get(0).complete(), "bleibt die Entscheidung des Administrators");
+	}
+
+	/**
+	 * A player mod of the mods folder is never lifted into the official pack.
+	 *
+	 * <p>Whose file it is decides the path - the pack proof lifts a file of the
+	 * launcher. A player mod with the same name stays a player mod, with the hash
+	 * of the instance.</p>
+	 */
+	@Test
+	void aPlayerModIsNeverAPackMod() {
+		ModPackCompare.LoadedMod own = instanceMod("sodium", "Sodium", "0.6.1", "f".repeat(64),
+				"sodium-WpLMZKBh.jar");
+		List<OfficialPack.Entry> pack = List.of(new OfficialPack.Entry("sodium", "Sodium",
+				"https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
+				"sodium-WpLMZKBh.jar"));
+
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(own), List.of(),
+				Set.of(), pack);
+
+		assertEquals(1, entries.size());
+		assertEquals("player", entries.get(0).owner(), "der Besitzer kommt vom Pfad");
+		assertEquals("f".repeat(64), entries.get(0).sha256());
+		assertEquals("", entries.get(0).url());
 	}
 
 	/**

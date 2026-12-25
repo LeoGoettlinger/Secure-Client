@@ -4,6 +4,26 @@ Die Aenderungen an der Mod. Der Stand des ModPack-Repos steht in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack); die vollstaendige
 Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
+## v1.1.10
+
+Der Generator im Spiel loest jetzt selbst die Adressen der Mods des offiziellen
+Packs auf - statt sie festgenagelt und als nicht fertig in den Entwurf zu legen.
+
+### Neu
+
+* **Die Mods des offiziellen Packs bekommen ihre Adresse automatisch.** Der
+  in-game Generator laedt das offizielle Pack (`norisk-prod`) fuer die Spielversion
+  und den Loader aus dem Konfigurations-Repository von NoRisk und loest jede Mod
+  auf - wie das Skript `scripts/generate_allowlist.py`: Elternpacks zuerst,
+  spaetere ueberschreiben fruehere, `excludeMods` zuletzt, und die Adresse aus der
+  Quelle der Mod (direkte URL, Maven-Repository oder Modrinth). Eine Mod aus dem
+  Cache des Launchers, die das Pack nennt, bekommt im Entwurf ihren fertigen
+  Eintrag: `owner: "launcher"`, die Adresse und den Dateinamen des Packs - ohne
+  SHA-256 und ohne Version, genau wie der Eintrag des Skripts. Gefunden wird sie
+  ueber den Dateinamen, dann ueber die ID des Packs, dann ueber den Anzeigenamen.
+  Ohne Netz oder ohne Pack bleibt es beim festgenagelten Eintrag aus der Instanz,
+  markiert als nicht fertig - der Entwurf kommt immer heraus.
+
 ## v1.1.9
 
 Dieses Release macht die Identitaet einer Datei genau, zeichnet das Admin-Menue

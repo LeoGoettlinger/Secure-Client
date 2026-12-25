@@ -287,8 +287,10 @@ Clients (Minus-Taste) hat dafuer die Seite **"Modpack"**:
   Resource Packs oder Shaders muss in das Repository kopiert werden - der Eintrag nennt
   sie schon (`files/resourcepacks/...` bzw. `files/shaderpacks/...`) und gehoert dem
   ModPack, also liefert der Client sie jedem Spieler aus. Ohne die Datei kann er sie
-  nicht wiederherstellen, wenn sie fehlt. Und die **Adresse** (`url`) einer Mod des
-  offiziellen Packs muss aus dem offiziellen Pack uebernommen werden. Die JAR einer Mod
+  nicht wiederherstellen, wenn sie fehlt. Die **Adresse** (`url`) einer Mod des
+  offiziellen Packs loest der Generator selbst aus dem Pack auf (siehe unten);
+  nur ohne Netz bleibt der festgenagelte Eintrag stehen und die Adresse muss von
+  Hand uebernommen werden. Die JAR einer Mod
   des Launchers gehoert **nicht** ins Repository - sie kommt aus der `.noriskpack`.
 * Die **drei anderen Listen** werden genauso gebaut wie die der Mods: die Eintraege, die
   schon in der Allowlist stehen, bleiben unveraendert, und die Dateien, die noch nicht
@@ -345,6 +347,21 @@ Clients (Minus-Taste) hat dafuer die Seite **"Modpack"**:
   bekommt `owner: "launcher"` gleich mit. Ohne die Datei im Spielverzeichnis bleibt es
   beim Pfad allein, und eine Mod aus dem Mods-Ordner bekommt den Spieler als Besitzer
   mit dem Hinweis, die `.noriskpack` zu pruefen.
+* **Das offizielle Pack loest die Adressen selbst auf.** Der Generator laedt
+  `packs/norisk-prod.json` (und die Elternpacks, die es nennt) aus dem
+  Konfigurations-Repository von NoRisk - die Aufloesung wie das Skript
+  `scripts/generate_allowlist.py`: Elternpacks zuerst, spaetere ueberschreiben
+  fruehere, die Mods des Packs ueberschreiben die geerbten, `excludeMods` zuletzt;
+  die Adresse kommt aus der Quelle der Mod (direkte URL, Maven-Repository aus
+  `repositories.json` oder Modrinth ueber die Maven-Adresse mit dem Slug). Eine
+  Mod aus dem **Cache des Launchers**, die das Pack fuer diese Spielversion und
+  diesen Loader nennt, bekommt ihren fertigen Eintrag mit `owner: "launcher"`,
+  der Adresse und dem Dateinamen des Packs - ohne SHA-256 und ohne Version.
+  Gefunden wird sie ueber den Dateinamen (der Launcher liefert genau diese Datei),
+  dann ueber die ID des Packs, dann ueber den Anzeigenamen. Eine Datei im
+  **Mods-Ordner des Spielers** bleibt eine Spielermod, auch wenn das Pack die Mod
+  nennt - der Besitzer kommt vom Pfad. Ohne Netz bleibt es beim festgenagelten
+  Eintrag aus der Instanz, markiert als nicht fertig.
 * **Eine eigene Mod des Administrators wird festgenagelt.** Sie liegt in `mods/` der
   Instanz, weil der Import der `.noriskpack` sie dorthin entpackt, und der Launcher
   liefert sie. Ihr Eintrag bekommt ihren SHA-256 und ihre Version aus dem JAR und nennt

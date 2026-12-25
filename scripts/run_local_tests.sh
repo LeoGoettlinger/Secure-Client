@@ -87,6 +87,7 @@ if ! compile "$OUT" "$STUBS/out" \
 	src/main/java/com/samplecraft/secureclientadditions/ArtefactAction.java \
 	src/main/java/com/samplecraft/secureclientadditions/ArtefactOwnership.java \
 	src/main/java/com/samplecraft/secureclientadditions/AllowlistWriter.java \
+	src/main/java/com/samplecraft/secureclientadditions/OfficialPack.java \
 	src/main/java/com/samplecraft/secureclientadditions/AllowlistArtefacts.java \
 	src/main/java/com/samplecraft/secureclientadditions/HashCache.java \
 	src/main/java/com/samplecraft/secureclientadditions/ModPackCompare.java \
