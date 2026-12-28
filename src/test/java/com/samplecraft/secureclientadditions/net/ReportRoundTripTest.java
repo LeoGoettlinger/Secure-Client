@@ -169,7 +169,9 @@ public class ReportRoundTripTest {
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
 				ClientReport.resourcePacks(report), List.of(erlaubt));
 
-		assertEquals(1, result.violations().size(), "der Server muss den Pack finden");
+		assertEquals(2, result.violations().size(),
+				"der Server muss den nicht erlaubten Pack finden und den fehlenden "
+						+ "erlaubten Pack melden");
 	}
 
 	@Test

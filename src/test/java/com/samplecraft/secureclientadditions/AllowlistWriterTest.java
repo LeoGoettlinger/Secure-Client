@@ -303,9 +303,10 @@ class AllowlistWriterTest {
 	/**
 	 * The hint of an own mod of the administrator.
 	 *
-	 * <p>It must say that the jar does not belong into the repository of the mod pack:
-	 * the client does not install a file of the launcher, and two copies of a mod keep
-	 * the game from starting.</p>
+	 * <p>It must say that the jar does not belong into the repository of the mod pack,
+	 * and what the administrator has to check: whether it is his own mod from the
+	 * {{@code .noriskpack}}, a mod of the official pack, or a mod that only a
+	 * player fetched.</p>
 	 */
 	@Test
 	void theHintOfAnOwnModSaysThatTheJarDoesNotBelongIntoTheRepository() {
@@ -320,8 +321,10 @@ class AllowlistWriterTest {
 		assertTrue(hint.contains(".noriskpack"), "der Hinweis nennt die .noriskpack: " + hint);
 		assertTrue(hint.contains("nicht ins ModPack-Repository"),
 				"der Hinweis sagt, dass die JAR nicht ins Repository gehoert: " + hint);
-		assertTrue(hint.contains("'launcher'"),
-				"der Hinweis sagt, wie der Besitzer zu setzen ist: " + hint);
+		assertTrue(hint.contains("offiziellen Packs"),
+				"der Hinweis nennt die Mod des offiziellen Packs: " + hint);
+		assertTrue(hint.contains("loesche den Eintrag"),
+				"der Hinweis sagt, dass der Eintrag zu loeschen sein kann: " + hint);
 	}
 
 	/**
@@ -371,8 +374,12 @@ class AllowlistWriterTest {
 		assertEquals("nrc-mini", entries.get(0).id());
 		assertEquals("nrc-standalone", entries.get(1).id());
 		assertEquals("sodium", entries.get(2).id());
-		assertEquals("launcher", entries.get(2).owner());
-		assertFalse(entries.get(2).complete(), "die Adresse der Sodium fehlt noch");
+		// Die laufende Sodium wird aus dieser Instanz festgenagelt - der Ordner,
+		// aus dem sie kommt, entscheidet nichts mehr. Der Eintrag ist fertig
+		// (Hash und Version stehen drin); der Hinweis sagt dem Administrator,
+		// was er zu pruefen hat.
+		assertEquals("player", entries.get(2).owner());
+		assertTrue(entries.get(2).complete(), "Hash und Version der Instanz stehen im Eintrag");
 		assertEquals("https://example.invalid/nrc-mini.jar", entries.get(0).url(),
 				"die Adresse der Nightly-Packs bleibt stehen");
 	}
@@ -645,13 +652,15 @@ class AllowlistWriterTest {
 	}
 
 	/**
-	 * The draft never names a file for the launcher or for the player.
+	 * An entry that stands in the allow list stays in the draft exactly as written.
 	 *
-	 * <p>The client does not install such a file - a second copy of a mod keeps the game
-	 * from starting. The checker of the mod pack rejects such an entry as well.</p>
+	 * <p>Also its {@code file}: the check does not fetch files any more, so a named
+	 * file is documentation and harms no one. The draft must not change an entry
+	 * behind the back of the administrator - what stands there was decided when the
+	 * allow list was written.</p>
 	 */
 	@Test
-	void theDraftNeverNamesAFileForTheLauncherOrForThePlayer() {
+	void anExistingEntryStaysInTheDraftAsWritten() {
 		ScConfig.AllowedEntry launcher = new ScConfig.AllowedEntry("Sodium", "sodium", null,
 				"c".repeat(64), "0.6.0", "files/mods/sodium.jar", "sodium.jar",
 				"https://example.invalid/sodium.jar", "launcher");
@@ -662,6 +671,11 @@ class AllowlistWriterTest {
 		String text = AllowlistWriter.toJson(
 				AllowlistWriter.entries(List.of(), List.of(launcher, player)));
 
-		assertFalse(text.contains("\"file\""), "der Entwurf nennt keine Datei im ModPack");
+		assertTrue(text.contains("\"file\": \"files/mods/sodium.jar\""),
+				"die Datei der Sodium bleibt im Entwurf: " + text);
+		assertTrue(text.contains("\"file\": \"files/mods/hack.jar\""),
+				"die Datei der anderen Mod bleibt im Entwurf: " + text);
+		assertTrue(text.contains("\"owner\": \"launcher\""),
+				"der Besitzer der Sodium bleibt im Entwurf: " + text);
 	}
 }

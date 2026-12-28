@@ -3,7 +3,7 @@
 	"id": "secureclientadditions",
 	"version": "${version}",
 	"name": "Secure Client Additions",
-	"description": "Erweiterung fuer den NoRisk Client. Prueft Mods, Resource Packs und Shader gegen die Allowlist des ModPack-Repositories, erzwingt Konfigurationsdateien, ersetzt den Mehrspieler-Knopf durch 'Server Spielen' und Kommunikation mit dem Server.",
+	"description": "Erweiterung fuer den NoRisk Client. Prueft Mods, Resource Packs, Shader und Injectionen gegen die Allowlist des ModPack-Repositories und meldet Verstoesse an Spieler und Server, ersetzt den Mehrspieler-Knopf durch 'Server Spielen' und kommuniziert mit dem Server.",
 	"authors": [
 		"SampleCraft"
 	],
