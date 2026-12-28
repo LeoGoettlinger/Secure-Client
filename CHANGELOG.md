@@ -4,7 +4,7 @@ Die Aenderungen an der Mod. Der Stand des ModPack-Repos steht in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack); die vollstaendige
 Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
-## Unreleased
+## v1.2.0
 
 Das Besitzer-Modell ist gefallen. Der Client **prueft nur noch** - er laedt keine
 Datei herunter (ausser sich selbst beim Selbst-Update), benennt nichts um, sperrt
