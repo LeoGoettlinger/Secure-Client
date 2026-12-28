@@ -27,8 +27,9 @@ Die Mod liest von `main` und findet dort alles, was sie braucht:
 `python3 scripts/check_prompt.py secure-client --strict` meldet dort **`Fehler: 0`**.
 
 **Der Stand von v1.1.6 liegt noch nicht dort.** Er steckt im Patch
-`docs/sc-modpack.patch` dieses Repos: der Besitz einer Datei (`owner`), das Sperren
-statt dem Löschen, die Administratoren in `admins.json`, die Positivlisten für die
+`docs/sc-modpack.patch` dieses Repos: der Besitz einer Datei (`owner` — inzwischen
+reine Herkunftsangabe ohne Aktion, siehe Abschnitt unten), das Sperren
+statt dem Löschen (ebenfalls inzwischen gefallen: der Client meldet nur noch), die Administratoren in `admins.json`, die Positivlisten für die
 Shader und die Resource Packs, das Selbst-Update auf v1.1.6 und ein README, das nichts
 Falsches mehr verspricht. Der Patch wurde gegen einen frischen Klon von `main`
 geprüft: er lässt sich sauber anwenden, und der Checker mit `--strict` sowie die
@@ -117,10 +118,10 @@ Vermerk für jede gesetzte Version.
    Launcher lädt die Mods aus den offiziellen NoRisk-Repositories in einen Cache
    (`<Launcher-Daten>/mod_cache/`) und gibt sie von dort an den Loader.
 
-   Das Secure Client Additions installiert sie **nicht** - sie gehören dem Launcher
-   (`owner: "launcher"`). Zwei Kopien derselben Mod lassen das Spiel nicht starten, und der
-   Launcher darf seine Dateien jederzeit aktualisieren. Der Client **prüft** sie nur: nach
-   dem Namen, und nach `version` und `sha256`, wenn der Eintrag sie nennt. Das ModPack-Repo
+   Das Secure Client Additions installiert sie **nicht** - wie keine andere Datei.
+   Ihr Eintrag nennt `owner: "launcher"` als Herkunft; der Launcher darf seine Dateien
+   jederzeit aktualisieren. Der Client **prüft** sie wie jede Datei: nach dem Namen, und
+   nach `version` und `sha256`, wenn der Eintrag sie nennt. Das ModPack-Repo
    bleibt dadurch klein und die Mods sind immer die des offiziellen Packs.
 
    Nur eine installierte Instanz liefert Dateien, die es nirgends sonst gibt (Resource Packs

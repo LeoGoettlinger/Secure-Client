@@ -5,10 +5,12 @@
 
 Im Repo `LeoGoettlinger/Secure-Client-Additions-WEB`, Ordner `web/`.
 
-**1. Der Client löscht nichts mehr.** Seit v1.1.6 werden fremde Dateien **gesperrt**
-(umbenannt in `<name>.jar.disabled`) und nicht mehr gelöscht. Zwei Stellen auf der Seite
-behaupten das Gegenteil — „Nicht erlaubte Dateien werden entfernt" und „Eine Datei, die
-gerade geladen ist, wird nach dem Beenden gelöscht". Die müssen raus.
+**1. Der Client ändert keine Datei.** Er löscht nichts, sperrt nichts, benennt nichts um
+und lädt nichts nach — er prüft nur und meldet (dem Spieler und dem Server). Zwei Stellen
+auf der Seite behaupten das Gegenteil — „Nicht erlaubte Dateien werden entfernt" und
+„Eine Datei, die gerade geladen ist, wird nach dem Beenden gelöscht". Die müssen raus.
+Auch das frühere Sperren (Umbenennen in `<name>.jar.disabled`, bis v1.1.6) gibt es nicht
+mehr — die Seite darf es nicht behaupten.
 
 **2. Der Ordner `web/` braucht JavaScript.** Die Seite zeigt bisher gar keine
 Live-Werte. Version, Dateiname, Größe und SHA-256 kommen **zur Laufzeit** aus:

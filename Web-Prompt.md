@@ -46,8 +46,9 @@ Die Seite unter <https://leogoettlinger.github.io/Secure-Client-Additions-WEB/> 
 * **kein Download-Abschnitt** und **kein SHA-256-Block** zum Nachprüfen,
 * **keine Fragen und Antworten** (Abschnitt 2),
 * **keine Links** nach außen (Mod-Repo, ModPack-Repo, Issues, `Prompt.md`, `CHANGELOG.md`),
-* und sie behauptet an zwei Stellen, der Client **lösche** Dateien — seit v1.1.6 werden
-  fremde Dateien **gesperrt** (umbenannt), nicht gelöscht. Diese zwei Stellen müssen raus.
+* und sie behauptet an zwei Stellen, der Client **lösche** Dateien — und an anderen,
+  er **sperre** sie. Beides stimmt nicht mehr: der Client ändert **keine** Datei. Er prüft
+  nur und meldet. Diese Stellen müssen raus und durch die Meldung ersetzt werden.
 
 Der Ordner `web/` enthält heute nur `index.html` und `style.css`.
 
@@ -70,11 +71,13 @@ Zwei bis drei Absätze, ohne Fachbegriffe. Sinn:
   Client einen geprüften Client.
 * Sie prüft **installierte Mods, Resource Packs, Shader und Injections** gegen eine
   Allowlist — eine Liste, die öffentlich im Repository liegt und jeder nachlesen kann.
-* Was nicht auf der Liste steht, wird **gesperrt** — die Datei wird umbenannt und nicht mehr
-  geladen; sie bleibt auf der Platte. Was darauf steht, aber fehlt, wird **nachgeladen**.
-* Eine Datei wird **nur geladen, wenn die Liste ihren SHA-256 nennt** — also nur, wenn
-  vorher genau festgelegt ist, welche Datei das sein soll. Das ist die wichtigste
-  Sicherheitseigenschaft des Projekts.
+* Was nicht auf der Liste steht, wird **gemeldet** — die Datei bleibt unverändert auf
+  der Platte, bis der Spieler sie selbst entfernt. Was darauf steht, aber fehlt, wird
+  ebenfalls gemeldet (die Mod lädt nichts nach). Die einzige Datei, die die Mod selbst
+  lädt, ist ihre eigene JAR bei einer Aktualisierung.
+* Steht in der Liste ein **SHA-256**, wird die Datei **festgepinnt** geprüft: nur genau
+  diese Datei gilt als erlaubt. Das ist die wichtigste Sicherheitseigenschaft des
+  Projekts.
 
 ### „Was macht die Mod?"
 
@@ -83,9 +86,9 @@ Stichpunkte, je ein Satz, mit Kickertext warum das wichtig ist:
 | | |
 |---|---|
 | **Prüft** | Mods, Resource Packs, Shader und Injections — nach Name, SHA-256 und Version. |
-| **Sperrt** | Alles, was nicht erlaubt ist: die Datei wird umbenannt und nicht mehr geladen. Sie bleibt auf der Platte — **gelöscht wird nichts**. |
-| **Lädt nach** | Fehlende erlaubte Dateien — aber nur, wenn die Allowlist den SHA-256 nennt. Eine Datei ohne Hash wird **nicht** geladen. |
-| **Erzwingt Config-Dateien** | Bestimmte Konfigurationsdateien kommen aus dem Repository und überschreiben lokale Änderungen. |
+| **Meldet** | Alles, was nicht erlaubt ist — im Spiel (Warnbildschirm) und an den Server, der den Spieler hinauswirft. Die Datei bleibt unverändert liegen: **umbenannt, gelöscht oder nachgeladen wird nichts**. |
+| **Ändert nichts** | Keine Datei wird heruntergeladen, ersetzt oder geschrieben — auch keine Config-Datei. Die einzige Ausnahme ist die Mod selbst bei ihrer Aktualisierung. |
+| **Blockiert den Beitritt** | Solange ein Verstoss vorliegt, geht es nicht auf den Server — mit einem „Erneut prüfen"-Knopf nach jeder eigenen Änderung. |
 | **Schaltet Module ab** | Bestimmte Funktionen des NoRisk Clients werden serverseitig deaktiviert. |
 | **Ersetzt den Mehrspieler-Knopf** | „Mehrspieler" wird zu „Server Spielen" und verbindet direkt mit dem eigenen Server. |
 | **Zeigt Sperren an** | Bei einer Sperre erscheint ein Bildschirm mit Grund und Dauer. |
@@ -99,12 +102,12 @@ Vier Schritte, als Ablauf dargestellt, in normaler Sprache:
 1. **Liste holen.** Beim Start liest die Mod die Allowlist aus dem öffentlichen
    Repository.
 2. **Prüfen.** Jede installierte Datei wird verglichen: Name, SHA-256, Version.
-3. **Sperren.** Was nicht erlaubt ist, wird umbenannt (`<name>.jar.disabled`) und nicht mehr
-   geladen — **gelöscht wird nichts**. Die Datei bleibt auf der Platte.
-4. **Nachladen.** Was fehlt und erlaubt ist, wird geholt — **nur wenn die Allowlist den
-   SHA-256 nennt**. Der Hash muss passen, sonst wird die Datei verworfen.
+3. **Melden.** Was nicht erlaubt ist, wird dem Spieler gezeigt — die Datei bleibt
+   unverändert auf der Platte. Der Beitritt zum Server ist blockiert, bis alles passt.
+4. **Server entscheidet.** Der Server prüft denselben Report gegen dieselbe Liste und
+   wirft Spieler mit Verstössen hinaus. Entfernen muss die Datei der Spieler selbst.
 
-Der vierte Schritt ist die Kernzusage des Projekts. Hebe ihn hervor.
+Der dritte Schritt ist die Kernzusage des Projekts: nichts wird angefasst. Hebe ihn hervor.
 
 ### „Download und Installation"
 
@@ -119,10 +122,10 @@ Der vierte Schritt ist die Kernzusage des Projekts. Hebe ihn hervor.
 ### „Fragen, die Leute stellen"
 
 * *Brauche ich den NoRisk Client?* — Die Mod ist eine **Erweiterung** für ihn.
-* *Was passiert mit meinen Mods?* — Geprüft. Was nicht erlaubt ist, wird gesperrt und nicht mehr geladen.
+* *Was passiert mit meinen Mods?* — Geprüft. Was nicht erlaubt ist, wird gemeldet; die Datei bleibt liegen, bis du sie selbst entfernst.
 * *Kann ich selbst eine Mod hinzufügen?* — Die Allowlist liegt im ModPack-Repository;
   ein Pull Request dort genügt.
-* *Warum wird eine Mod nicht geladen?* — Weil die Allowlist ihren SHA-256 nicht nennt.
+* *Warum gilt eine Mod als Verstoss?* — Weil sie nicht auf der Allowlist steht oder ihr SHA-256 bzw. ihre Version nicht zum Eintrag passt.
 * *Kann ich nachsehen, was erlaubt ist?* — Ja, die Liste ist öffentlich im Repository.
 
 ### Fuß
@@ -218,8 +221,8 @@ das Nachladen der Daten.
       unter <https://leogoettlinger.github.io/Secure-Client-Additions-WEB/> erreichbar.
 - [ ] Das Java-/Gradle-Repo `Secure-Client` ist **unverändert** — dort wurde nichts
       angefasst.
-- [ ] Die Seite behauptet **nirgends**, dass der Client Dateien löscht. Seit v1.1.6
-      werden fremde Dateien **gesperrt** (umbenannt), nicht gelöscht.
+- [ ] Die Seite behauptet **nirgends**, dass der Client Dateien löscht, sperrt,
+      umbenennt oder nachlädt. Richtig ist: er prüft nur und meldet.
 
 ---
 

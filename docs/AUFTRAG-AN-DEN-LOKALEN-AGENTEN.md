@@ -41,17 +41,20 @@ der Allowlist steht, und prüfe in fünf Schritten:
 3. Belegen, dass sie geladen wird: sie liegt im **flachen** `<Instanz>/mods/` **und** in der
    Listendatei (`grep -F "<Dateiname>" "<nrc_fabric_mods_*.txt>"`). Ohne diesen Treffer ist
    der Test ungültig.
-4. Nach dem Start muss sie **gesperrt** sein: `<Name>.jar.disabled` ist da, die `.jar` ist
-   weg. **Nicht gelöscht**, sondern umbenannt.
-5. Nach dem zweiten Start steht sie **nicht mehr** in der Listendatei — sie wird nicht mehr
-   geladen. Der Server wirft den Spieler hinaus, solange die Mod nicht in der Allowlist
-   steht. Das ist richtig.
+4. Nach dem Start muss sie als **Verstoss** gemeldet sein (Warnbildschirm, Beitritts-
+   Blockade mit „Erneut prüfen") — die `.jar` liegt **weiterhin unverändert** da: der
+   Client benennt nichts um und löscht nichts.
+5. Entferne die Datei (wie es der Spieler tun muss) und prüfe erneut (Knopf oder
+   Neustart): sie steht **nicht mehr** in der Listendatei und wird nicht mehr geladen.
+   Solange sie im Spiel liegt und nicht in der Allowlist steht, wirft der Server den
+   Spieler hinaus. Das ist richtig.
 
-Mit dem Werkzeug aus Punkt 3 muss dabei `GESPERRT` stehen und `Fehler: 0` gelten.
+Mit dem Werkzeug aus Punkt 3 muss dabei, solange die Mod läuft, ein **Fehler** stehen
+(`fehlt_in_allowlist`); nach dem Entfernen wieder `Fehler: 0`.
 
-**5. Nichts wird gelöscht.** Eine fremde Datei wird **gesperrt** (umbenannt in
-`<name>.jar.disabled`). Ein Hash-Unterschied bei einer gepinnten Datei wird **gemeldet**
-(Log und Server) — die Datei bleibt liegen.
+**5. Der Client ändert keine Datei.** Eine fremde Datei wird **gemeldet** (Spieler und
+Server) — sie bleibt unverändert liegen, bis der Spieler sie selbst entfernt. Ein
+Hash-Unterschied bei einer gepinnten Datei ist derselbe Fall: Verstoss, Datei bleibt.
 
 **6. Fertig, wenn** `check_prompt.py secure-client --strict` und `check_launcher.py`
 beide `Fehler: 0` melden. Commit im ModPack-Repo, **kein Push** — das entscheidet der
