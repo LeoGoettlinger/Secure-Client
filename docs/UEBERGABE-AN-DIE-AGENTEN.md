@@ -44,12 +44,12 @@ drei Prompts — dieses Dokument ersetzt sie nicht, es führt sie zusammen.
 
 | Regel | Wie sie wirkt |
 |---|---|
-| **Besitz einer Datei** (`owner`) | `modpack` → der Client lädt, aktualisiert, ersetzt. `launcher` → der Client fasst die Datei nicht an. `player` → der Client meldet nur. |
-| **Sperren statt löschen** | Eine nicht erlaubte Datei wird in `<name>.jar.disabled` umbenannt und nicht mehr geladen. **Gelöscht wird nichts.** Das Zurückholen geht auch über das Admin-Menü. |
-| **Leerlisten** | `mods` leer ⇒ nichts wird geprüft. `resourcePacks`/`shaders` leer ⇒ nichts ist erlaubt (Positivliste). `agents` leer ⇒ **kein** Java-Agent ist erlaubt — jeder `-javaagent` stoppt das Spiel. |
-| **Nur mit Hash** | Eine Datei wird **nur** geladen, wenn die Allowlist ihren SHA-256 nennt. |
+| **Besitz einer Datei** (`owner`) | Dokumentiert nur die Herkunft (`modpack`, `launcher`, `player`) — die Prüfung liest das Feld nicht. Erlaubt ist allein, was die Allowlist nennt. |
+| **Prüfen statt ändern** | Der Client lädt **keine** Datei herunter (außer sich selbst beim Selbst-Update), benennt nichts um und löscht nichts. Verstösse meldet er dem Spieler (Warnbildschirm beim Start, Beitritts-Blockade mit „Erneut prüfen") und dem Server; der Server wirft den Spieler hinaus. |
+| **Leerlisten** | `mods` leer ⇒ nichts wird geprüft. `resourcePacks`/`shaders` leer ⇒ nichts ist erlaubt (Positivliste). `agents` leer ⇒ **kein** Java-Agent ist erlaubt — ein gefundener Agent ist ein Verstoss wie jeder andere. |
+| **Nur mit Hash** | Eine Datei wird nur **festgenagelt** geprüft, wenn die Allowlist ihren SHA-256 nennt; ohne Hash prüft der Eintrag nur den Namen. Geladen wird nichts. |
 | **Administratoren** | `secure-client/admins.json` mit der **UUID** des Kontos; `allowed-usernames.json` bleibt davon getrennt (Ausnahmen von den Prüfungen). |
-| **Report** | Dateien des Launchers mit abweichendem Hash und Dateien der Installation werden **gemeldet** (Log und Server), **nicht** verändert. |
+| **Report** | Jede geladene Datei wird gemeldet (ID, Name, Version, SHA-256, Dateiname); der Status ist `checks-ok` oder `checks-violated`. Dateien der Installation werden nie als Verstoss gemeldet. Verändert wird keine Datei. |
 | **Server-Packs** | Packs aus `<gameDir>/downloads` gehören dem Server und werden nicht geprüft. |
 
 ### 1.3 Die geprüften Zahlen
@@ -122,16 +122,18 @@ Fakten, die vorher nur Vermutungen waren:
 | **Wo der Mod-Installer ablegt** | im **flachen** `<Instanz>/mods` (der Ordner `custom_mods/` wird nur noch als Rückwärtskompatibilität gelesen). |
 
 **Daraus folgt:** eine Mod, die der Spieler über den Mod-Installer hinzufügt, landet im
-Spielverzeichnis, wird vom Loader geladen und gehört damit dem **Spieler**. Der Client
-sperrt sie, wenn sie nicht auf der Allowlist steht (umbenannt in `<name>.jar.disabled`),
-und der Server wirft den Spieler hinaus. `check_launcher.py` meldet diesen Zustand als
-`GESPERRT` und zählt ihn **nicht** als Fehler — er ist das gewünschte Ergebnis.
+Spielverzeichnis, wird vom Loader geladen und gegen die Allowlist geprüft wie jede
+andere Mod. Steht sie nicht darin, meldet der Client sie als Verstoss, und der Server
+wirft den Spieler hinaus. Der Client sperrt und benennt nichts mehr — ältere Versionen
+haben solche Mods in `<name>.jar.disabled` umbenannt; eine so liegende Datei lädt der
+Launcher nicht und meldet `check_launcher.py` als `GESPERRT`, ohne sie als Fehler zu
+zählen (sie läuft nicht).
 
-Der Ordner `<Instanz>/mods/nrc-<Version>-fabric` liegt **unterhalb** des Mods-Ordners. Deshalb
-gilt er dem Client als **eigener Ordner des Loaders** — die Dateien darin sind
-launcher-eigen und werden nie gesperrt. Hätte der Launcher einen Ordner *oberhalb* des
-Mods-Ordners verwendet, wären die Dateien Spieler-Eigentum und würden gesperrt. Genau
-dieser Unterschied wird jetzt am Rechner geprüft (Abschnitt B2 des lokalen Prompts).
+Der Ordner `<Instanz>/mods/nrc-<Version>-fabric` liegt **unterhalb** des Mods-Ordners.
+Für die Prüfung ist das nur eine Information: die Herkunft steht im Report des Skripts,
+entscheidet aber nichts. Erlaubt oder Verstoss entscheidet allein die Allowlist —
+auch für Dateien in diesem Ordner. Genau das wird am Rechner geprüft (Abschnitt B2 des
+lokalen Prompts).
 
 ### 1.4b Die Seite "Modpack" im Admin-Menue (neu)
 
@@ -142,9 +144,9 @@ Allowlist passt. Beides gibt es jetzt im Admin-Menue (Minus-Taste), auf der neue
 
 * Sie vergleicht die **gerade geladenen** Mods mit der Allowlist. Zu jeder Mod steht, ob
   sie erlaubt ist, ob ihr SHA-256 abweicht, ob ihre Version abweicht und ob der Name auf
-  der Blockliste steht. Die Mods des Launchers werden mit verglichen - der Client sperrt
-  sie nie, aber der Administrator soll sie sehen, wenn seine Allowlist eine Mod des
-  offiziellen Packs nicht nennt.
+  der Blockliste steht. Die Mods des Launchers werden mit verglichen - der Client
+  aendert an keiner Datei etwas, aber der Administrator soll sie sehen, wenn seine
+  Allowlist eine Mod des offiziellen Packs nicht nennt.
 * Die Eintraege der Allowlist, die **nicht geladen** sind, werden genannt. Das ist **kein
   Fehler**: `nrc-mini` und `nrc-standalone` sind Alternativen zum Produktionspack und
   werden bei `norisk-prod` nie geladen.
@@ -173,37 +175,42 @@ Allowlist passt. Beides gibt es jetzt im Admin-Menue (Minus-Taste), auf der neue
    Launcher liefert die Mods des offiziellen Packs in einer anderen Baustufe fuer jeden
    Loader und jede Minecraft-Version. Ein Hash aus einem Build wuerde bei jedem Spieler eine
    Meldung erzeugen. Ihre Adresse muss aus dem offiziellen Pack uebernommen und in der
-   `Prompt.md` dokumentiert werden. **Offiziell ist eine Mod nur, wenn die Allowlist sie
-   als Launcher-Mod nennt** (`owner: "launcher"`) - siehe Abschnitt 1.4c.
+   `Prompt.md` dokumentiert werden. **Offiziell ist eine Mod, wenn das offizielle Pack
+   sie fuer diese Minecraft-Version und diesen Loader nennt** - gefunden ueber Dateiname,
+   ID oder Anzeigenamen; der Ordner der Datei in der Instanz entscheidet nichts (siehe
+   Abschnitt 1.4c).
 
 Eine Mod des Spielers - auch eine aus dem Mod-Installer des Launchers - bekommt ihren
 SHA-256 und ihre Version aus dem JAR und gehoert dem **Spieler** (`owner: "player"`),
 solange nichts anderes belegt ist: der Pfad kann die eigenen Mods des Administrators aus
-der `.noriskpack` nicht von den Mods eines Spielers unterscheiden, und der Besitzer
-`launcher` waere eine Vermutung in der gefaehrlichen Richtung (eine Launcher-Datei wird
-nie gesperrt und nie gemeldet). Zwei Belege heben das auf: die `.noriskpack`, die der
-Administrator in das **Spielverzeichnis** legt (der Entwurf liest `overrides/mods/` daraus
-und traegt diese Mods gleich als `launcher` ein), und der Skript-Lauf mit `--noriskpack`.
-Eine Launcher-Mod nennt **keinen** Pfad im ModPack-Repository: der Client installiert sie
-nicht, sonst laeuft die Mod zweimal im Spiel und das Spiel startet nicht. Ihre JAR gehoert
-in die `.noriskpack` des Administrators.
+der `.noriskpack` nicht von den Mods eines Spielers unterscheiden. Das `owner` ist nur
+die Herkunftsangabe - es schuetzt nichts und belastet nichts, weil die Pruefung das Feld
+nicht liest; geraten wird trotzdem nicht, damit die Liste fuer den Leser stimmt. Zwei
+Belege heben das auf: die `.noriskpack`, die der Administrator in das
+**Spielverzeichnis** legt (der Entwurf liest `overrides/mods/` daraus und traegt diese
+Mods gleich als `launcher` ein), und der Skript-Lauf mit `--noriskpack`. Eine Mod aus
+der Instanz nennt **keinen** Pfad im ModPack-Repository: der Eintrag pinnt Hash und
+Version, und niemand laedt die Datei aus dem Repository - der Client laedt ueberhaupt
+keine Datei. Ihre JAR gehoert in die `.noriskpack` des Administrators.
 
 **Das ist die Antwort auf die Frage nach der lokalen Mod, die nicht auf Modrinth oder
 Curseforge liegt:** sie landet im `mods/`-Ordner der Instanz, der Generator
 (`scripts/generate_allowlist.py`) nimmt sie mit Hash und Version auf, und ab jetzt auch das
 Admin-Menue im Spiel.
 
-**Eine Mod aus dem Cache des Launchers, die die Allowlist noch nicht nennt, wird
-festgenagelt eingetragen - und als nicht fertig markiert.** Der Entwurf entsteht in der
-Instanz des Administrators, und die Mod laeuft dort: sie wegzulassen waere eine
-unvollstaendige Allowlist. Sie bekommt `owner: "launcher"` mit SHA-256 und Version aus
-genau dieser Instanz, und der Hinweis sagt dem Administrator, was zu pruefen ist: eigene
-Mod aus der `.noriskpack` (Eintrag bleibt so), Mod des offiziellen Packs (Adresse aus dem
-offiziellen Pack statt Hash und Version eintragen, sonst meldet jede andere Baustufe einen
-Verstoss) oder eine Mod, die nur ein Spieler geholt hat (Eintrag loeschen - die Allowlist
-ist die Erlaubnisliste des ModPacks). Unveraendert bleibt die Regel fuer den **Checker**:
-eine Datei, die die Allowlist nicht nennt, gehoert fuer die Pruefung dem Spieler (siehe
-Abschnitt 1.4c) - der Entwurf ist ein Vorschlag des Administrators, kein Checker.
+**Eine Mod aus der Instanz, die die Allowlist noch nicht nennt und die weder die
+`.noriskpack` belegt noch das offizielle Pack nennt, wird festgenagelt eingetragen.**
+Der Entwurf entsteht in der Instanz des Administrators, und die Mod laeuft dort: sie
+wegzulassen waere eine unvollstaendige Allowlist. Sie bekommt `owner: "player"` mit
+SHA-256 und Version aus genau dieser Instanz - einen **fertigen** Eintrag - und der
+Hinweis sagt dem Administrator, was zu pruefen ist: eigene Mod aus der `.noriskpack`
+(Eintrag bleibt so; mit der `.noriskpack` im Spielverzeichnis traegt er gleich
+`owner: "launcher"`), Mod des offiziellen Packs (Adresse aus dem offiziellen Pack statt
+Hash und Version eintragen, sonst meldet jede andere Baustufe einen Verstoss) oder eine
+Mod, die nur ein Spieler geholt hat (Eintrag loeschen - die Allowlist ist die
+Erlaubnisliste des ModPacks). Die Pruefung kennt keinen Besitzer: fuer sie ist eine
+Datei, die die Allowlist nicht nennt, ein Verstoss - wo immer sie liegt (siehe
+Abschnitt 1.4c). Der Entwurf ist ein Vorschlag des Administrators, kein Checker.
 
 Was gar nicht eingetragen wird, sind die Dateien, die nicht festgenagelt werden koennen:
 eine Mod ohne Datei, ohne SHA-256 oder ohne Mod-ID (kein `fabric.mod.json`) und eine
@@ -229,24 +236,28 @@ installiert?** Die Antwort ist nicht der flache `mods/`-Ordner:
 
 **Die Luecke, die daraus folgt:** der Mod-Cache enthaelt die Mods des **offiziellen Packs**
 **und** die Mods, die der **Spieler** installiert hat — und beide stehen in derselben
-Listendatei. Der Pfad kann die beiden nicht unterscheiden. Der Client hat eine nicht
-erlaubte Mod im Cache deshalb als „gehoert dem Launcher" behandelt: **sie wurde weder
-gesperrt noch gemeldet und stand nie im Report an den Server.** Sie lief dabei vollstaendig
-— Fabric laedt alle Mods, bevor der Client seine erste Pruefung macht, also sind die
-Mixins und die Client-Entrypoints der Mod lange aktiv.
+Listendatei. Der Pfad kann die beiden nicht unterscheiden. Frueher hat der Client eine
+nicht erlaubte Mod im Cache deshalb als „gehoert dem Launcher" behandelt: **sie wurde
+weder gesperrt noch gemeldet und stand nie im Report an den Server.** Sie lief dabei
+vollstaendig — Fabric laedt alle Mods, bevor der Client seine erste Pruefung macht, also
+sind die Mixins und die Client-Entrypoints der Mod lange aktiv. Diese Luecke ist mit der
+Umkehrung unten geschlossen - und mit dem Wegfall des Besitz-Modells ganz beseitigt: der
+Client kennt keinen Besitzer mehr, nur noch die Allowlist.
 
-**Die Regel ist jetzt umgedreht: die Allowlist entscheidet, nicht der Pfad.**
+**Die Regel: die Allowlist entscheidet, nicht der Pfad - und kein Besitzer.**
 
-* Eine Mod, die die Allowlist **nennt** (`owner: "launcher"`), gehoert dem Launcher und
-  wird nie angefasst — das offizielle Pack bleibt unberuehrt.
-* Eine Mod, die die Allowlist **nicht nennt**, gehoert dem **Spieler** — der Launcher hat
-  sie nur geholt. Sie wird **gemeldet**, und der Server entfernt den Spieler.
-* **Die Datei im Cache wird nie umbenannt.** Der Launcher schreibt seine Listendatei bei
-  jedem Start neu und laedt die Datei bei Bedarf erneut herunter: ein umbenanntes JAR waere
-  beim naechsten Start wieder da, und die Listendatei zeigte auf eine Datei, die es nicht
-  gibt. Solche Mods werden deshalb **nur gemeldet** — der Client fasst sie nicht an.
+* Eine Mod, die die Allowlist **nennt**, ist erlaubt - egal, ob ihre Datei im Mod-Cache
+  des Launchers, im verwalteten Ordner oder im Mods-Ordner des Spielers liegt. Das
+  `owner`-Feld des Eintrags ist dabei nur die Herkunftsangabe und wird von der Pruefung
+  nicht gelesen.
+* Eine Mod, die die Allowlist **nicht nennt**, ist ein **Verstoss** - auch im Cache des
+  Launchers. Der Client meldet sie dem Spieler (Warnbildschirm, Beitritts-Blockade mit
+  „Erneut pruefen"), und der Server entfernt den Spieler.
+* **Keine Datei wird umbenannt oder geloescht.** Der Client fasst keine Datei an - weder
+  im Cache noch im Spielverzeichnis. Entfernen muss der Spieler die Datei selbst; der
+  Hinweis im Warnbildschirm nennt ihm Datei und Ordner.
 * `scripts/check_launcher.py` meldet eine Mod im Mod-Cache, die nicht in der Allowlist
-  steht, jetzt als **Fehler** statt als Hinweis. `scripts/test_check_launcher.py` hat
+  steht, als **Fehler** statt als Hinweis. `scripts/test_check_launcher.py` hat
   dafuer einen Regressionstest.
 
 **Wichtig fuer den Betrieb:** der Server wirft den Spieler jetzt auch fuer eine Mod
@@ -307,21 +318,21 @@ Launchers?**
 sie kommt. Der Client braucht also keine Dateisuche, um eine Mod zu finden: was geladen
 wird, wird geprueft. Es gibt keinen Ort im Spiel, an dem sich eine Mod verstecken kann.
 
-Danach entscheidet der **Besitz** ueber die Massnahme:
+Danach entscheidet allein die **Allowlist**, ob eine Datei erlaubt ist. Der **Besitz**
+gibt es als Massnahme nicht mehr - er steht nur noch als Herkunftsinformation im Report
+des Skripts (`quelle`):
 
-| Wo die Mod liegt | Besitzer | Massnahme des Clients | Was der Server tut |
-|---|---|---|---|
-| `<Instanz>/mods` (Spieler) | `PLAYER` | `BLOCK` — `.jar` wird zu `.jar.disabled` | Meldung, **Kick** bei `kickOnNotAllowedMod` |
-| `<Launcher-Daten>/mod_cache` (unbekannt) | `PLAYER` | `REPORT` — **nur** gemeldet, Datei bleibt | Meldung, **Kick** bei `kickOnNotAllowedMod` |
-| `<Launcher-Daten>/mod_cache` (offizielles Pack) | `LAUNCHER` | `NONE` — nichts | nichts |
-| `.noriskpack` des Administrators | `LAUNCHER` | `NONE` — nichts | nichts |
+| Wo die Mod liegt | Massnahme des Clients | Was der Server tut |
+|---|---|---|
+| `<Instanz>/mods` (Spieler) | gegen die Allowlist geprueft; Verstoss wird gemeldet, Datei bleibt liegen | **Kick** bei `kickOnNotAllowedMod` |
+| `<Launcher-Daten>/mod_cache` (unbekannt) | gegen die Allowlist geprueft; Verstoss wird gemeldet, Datei bleibt liegen | **Kick** bei `kickOnNotAllowedMod` |
+| `<Launcher-Daten>/mod_cache` (offizielles Pack) | gegen die Allowlist geprueft - steht sie darin, ist sie erlaubt | nichts |
+| `.noriskpack` des Administrators | gegen die Allowlist geprueft - steht sie darin, ist sie erlaubt | nichts |
 
-Der Unterschied zwischen der ersten und der zweiten Zeile ist **Absicht** und nicht
-Versehen: eine Datei im Mod-Cache des Launchers wird beim naechsten Start wieder
-heruntergeladen. Eine Umbenennung dort waere nach einem Neustart wirkungslos — der
-Client wuerde eine Endlosschleife erzeugen, in der er dieselbe Meldung immer wieder
-sendet. Der Server schliesst diese Luecke: er verwirft den Spieler, sobald eine gemeldete
-Mod nicht in der Allowlist steht. **Die Durchsetzung liegt fuer den Cache beim Server,
+Es gibt **keine** Massnahme pro Ordner mehr: umbenannt oder geloescht wird nirgends, und
+eine Datei im Cache ist nicht „sicher", nur weil der Launcher sie gelegt hat. Die
+Durchsetzung liegt beim Server (Kick) und beim Spieler (er entfernt die Datei selbst,
+nach dem Hinweis des Clients) - der Client meldet nur.
 fuer das Spielverzeichnis beim Client.**
 
 Fuer den Spieler heisst das: eine Mod aus dem Mod-Installer des Launchers wird gemeldet
@@ -571,6 +582,12 @@ gesperrt, je nachdem, ob der Administrator sie in seiner Allowlist hatte.
 Instanz nur die Mods, die dort stehen. Die anderen werden gemeldet und **nicht** eingetragen.
 Ohne die Angabe bleibt das alte Verhalten.
 
+**Nachtrag:** Mit dem Wegfall des Besitzer-Modells ist die Richtung dieses Fehlers
+entschärft - ein falsch eingetragener `evilclient` wäre heute nicht mehr „nie gemeldet
+und nie angefasst", sondern für alle Spieler erlaubt, bis der Administrator den Eintrag
+löscht. Der Hinweis des Entwurfs sagt ihm genau das. Der Beleg über die `.noriskpack`
+entscheidet nur noch über die Herkunftsangabe (`owner`), nicht mehr über eine Aktion.
+
 > Das ist übrigens der Beleg dafür, dass die Allowlist die richtige Stelle ist: die
 > `.noriskpack` des Administrators ist die einzige Quelle, die sagt, welche Mod dem
 > Administrator gehört. Der Client kann das nicht wissen — er sieht nur den Ordner.
@@ -684,7 +701,8 @@ Was die veröffentlichte Seite heute **fehlt** (geprüft am 2026-12-16):
 * **keine Fragen und Antworten**,
 * **keine Links nach außen** (Mod-Repo, ModPack-Repo, Issues, `Prompt.md`, `CHANGELOG.md`),
 * und sie behauptet an zwei Stellen, der Client **lösche** Dateien — seit v1.1.6 werden
-  fremde Dateien **gesperrt** (umbenannt), nicht gelöscht.
+  fremde Dateien umbenannt statt gelöscht; mit dem Wegfall des Besitzer-Modells benennt
+  der Client **keine** Datei mehr um und löscht **keine** — er meldet nur.
 
 Der Agent holt Version, Dateiname, Größe und Digest **zur Laufzeit** aus der
 GitHub-Releases-API und der Allowlist des ModPack-Repos, **erfindet nichts**, arbeitet auf
@@ -741,12 +759,12 @@ Für den PR braucht es einen Token mit Schreibrechten auf
 
 | Alt | Warum es nicht mehr gilt |
 |---|---|
-| `docs/ANFANG-AN-DEN-ZWEITEN-AGENTEN.md` | **Abgeschlossenes Protokoll.** Es beschreibt den alten Fehler „die Version in der Allowlist löscht die Mods". Der Fehler ist behoben (seit v1.1.6 wird **gesperrt**, nicht gelöscht), die Version kommt aus dem `fabric.mod.json`. Das Dokument bleibt als Protokoll stehen — es ist **keine** Aufgabe. |
+| `docs/ANFANG-AN-DEN-ZWEITEN-AGENTEN.md` | **Abgeschlossenes Protokoll.** Es beschreibt den alten Fehler „die Version in der Allowlist löscht die Mods". Der Fehler ist behoben (seit v1.1.6 wurde **gesperrt** statt gelöscht; mit dem Wegfall des Besitzer-Modells meldet der Client nur noch, ohne Datei zu verändern), die Version kommt aus dem `fabric.mod.json`. Das Dokument bleibt als Protokoll stehen — es ist **keine** Aufgabe. |
 | `docs/secure-client-additions-web.patch` | **PR #9 der Website**, bereits gemergt (Stand `a9dd6dd`). Ein erneutes Anwenden schlägt fehl; die Rückrichtung (`git apply --reverse --check`) gelingt. Nicht als frischer Patch weitergeben. |
-| „der Client **löscht** die Mod" | Seit v1.1.6: **sperren** (umbenennen in `.disabled`). Erscheint dieser Satz noch in einem Prompt oder auf der Website, ist er veraltet. |
+| „der Client **löscht** die Mod" | Seit v1.1.6: sperren statt löschen (umbenennen in `.disabled`). Inzwischen gilt: der Client **ändert keine Datei** — er meldet Verstösse nur. Erscheint ein Löschen- oder Sperren-Satz noch in einem Prompt oder auf der Website, ist er veraltet. |
 | „ein Generator-Lauf entfernt die 23 Produktionsmods" | Falsch, war aber bis eben true: der Lauf gegen eine Instanz hat sie tatsächlich entfernt. Behoben in diesem Branch. |
 | `git push origin main` (SC-ModPack) | Widersprach sich selbst mit Abschnitt 13 desselben Prompts. Richtig: **Branch → Commit → PR**, das Mergen entscheidet der Benutzer. Die Zeile steht auch noch in **Issue #12** — das kann dieser Token nicht ändern (403). |
-| „der Besitz des Launchers umgeht die Prüfung vollständig" | **Überholt in diesem Branch.** Vorher stimmte es für jede Mod im Mod-Cache des Launchers: sie wurde weder gesperrt noch gemeldet und stand nie im Report an den Server. Jetzt entscheidet **die Allowlist**: nur eine Mod mit `owner: "launcher"` ist eine offizielle Mod des Launchers. Alles andere gehoert dem Spieler und wird gemeldet (siehe Abschnitt 1.4c). Gilt fuer **gepinnte** Launcher-Dateien (Version/Hash) gilt weiterhin: der Client meldet die Abweichung, aendert die Datei aber nicht. |
+| „der Besitz des Launchers umgeht die Prüfung vollständig" | **Überholt — das Besitzer-Modell ist gefallen.** Vorher stimmte es für jede Mod im Mod-Cache des Launchers: sie wurde weder gesperrt noch gemeldet und stand nie im Report an den Server. Jetzt entscheidet allein **die Allowlist**: jede Datei wird gegen ihren Eintrag geprüft (Name, Version, SHA-256), egal wo sie liegt und wer sie hingelegt hat. Das `owner`-Feld dokumentiert nur die Herkunft und wird von der Prüfung nicht gelesen (siehe Abschnitt 1.4c). |
 | Issue #11 im SC-ModPack-Repo | Versehentlich beim Testen angelegt. Der Token darf es weder schließen noch kommentieren — der Benutzer muss es von Hand tun. |
 
 ---
@@ -764,9 +782,10 @@ nicht mehr:
 | `Web-Prompt.md` | der Agent an der Website | aktuell — beschreibt die Mod für Menschen, nicht die Technik |
 
 **Was sich geändert hat** und beim nächsten Mal wichtig ist: der SC-ModPack-Agent muss die
-`.noriskpack` **nennen** (`--noriskpack`), sonst trägt er eine fremde Mod des Spielers in die
-Allowlist ein. Der lokale Agent muss sie **prüfen** — sie ist die einzige Quelle, die sagt,
-welche Mod dem Administrator gehört.
+`.noriskpack` **nennen** (`--noriskpack`), sonst steht in der Allowlist die falsche
+Herkunft (`owner: "player"`) und der Hinweis zur Prüfung fehlt. Der lokale Agent muss sie
+**prüfen** — sie ist die einzige Quelle, die belegt, welche Mod die eigene Mod des
+Administrators ist.
 
 ### 7. Was der Benutzer noch liefern kann
 
@@ -799,15 +818,17 @@ gibt es andere Baustufen.
 der Frage: *was passiert, wenn der Spieler über den Mod-Installer eine Mod hinzufügt?*
 Der Quellcode des offiziellen Launchers sagt es eindeutig: der Mod-Installer legt die Mod
 in den **flachen** `<Instanz>/mods`-Ordner, der Launcher gibt sie über `fabric.addMods` an
-den Loader, und seine eigene Blockliste greift dafür **nie**. Die Mod gehört damit dem
-**Spieler** — der Client sperrt sie (umbenannt in `<name>.jar.disabled`, **nicht gelöscht**),
-und der Server wirft den Spieler hinaus.
+den Loader, und seine eigene Blockliste greift dafür **nie**. Die Mod wird wie jede andere
+geprüft: steht sie nicht in der Allowlist, meldet der Client sie als Verstoss (die Datei
+bleibt liegen — umbenannt oder gelöscht wird nichts mehr), und der Server wirft den Spieler
+hinaus.
 
 Der Nachweis dafür braucht **einen echten Start**: eine Mod über den Mod-Installer
-installieren, belegen, dass sie in der Listendatei des Launchers steht, das Spiel starten,
-das `.disabled` sehen und beim zweiten Start feststellen, dass sie nicht mehr geladen wird.
-Das Skript `check_launcher.py` erkennt diesen Zustand selbst und meldet ihn als
-`GESPERRT`.
+installieren, belegen, dass sie in der Listendatei des Launchers steht, das Spiel starten
+und im Warnbildschirm sehen, dass sie als Verstoss gemeldet wird; nach dem Entfernen der
+Datei bestätigt **„Erneut prüfen"** den sauberen Stand. Das Skript `check_launcher.py`
+erkennt zusätzlich von einer älteren Client-Version umbenannte Dateien selbst (`GESPERRT`,
+kein Fehler — sie werden nicht geladen).
 
 Was **nicht** nötig ist: die `.noriskpack` selbst (sie wird im Launcher exportiert), die
 Allowlist (die steht im Repo) oder ein vollständiger Allowlist-Abdruck.
@@ -857,7 +878,7 @@ veraltet, nicht der Stand des Repos.
 |---|---|
 | `python3 scripts/check_prompt.py` (Secure-Client) | `Fehler: 0` |
 | `python3 scripts/test_generate_allowlist.py` | `Fehler: 0` (inklusive der neuen Tests) |
-| `python3 scripts/test_check_launcher.py` | `Fehler: 0` (Besitz, Hash-Abweichung, fehlender Eintrag, Listendatei, **Mod-Installer**, **Mod-Cache**, gesperrte Mod) |
+| `python3 scripts/test_check_launcher.py` | `Fehler: 0` (Herkunft, Hash-Abweichung, fehlender Eintrag, Listendatei, **Mod-Installer**, **Mod-Cache**, umbenannte Mod) |
 | JUnit-Tests der Mod (`ModPackCompareTest`, `AllowlistWriterTest`, `ArtefactRulesTest`, …) | **12 + 6 neue Tests**, alle gruen (CI: "Test the rules of the mod") |
 | **CI auf diesem Branch** (`a617f04`, PR #21) | **Build: success** (Schritt "Build mod" - die Mod **kompiliert** -, "Check the prompt against the mod pack", "Test the allow list generator", "Test the launcher check", "Test the rules of the mod"), **Runtime test: success** - alle vier Laeufe (Push und PR) gruen |
 | `git apply --check docs/sc-modpack.patch` gegen einen frischen Klon von SC-ModPack `main` (`eb87234`) | sauber |

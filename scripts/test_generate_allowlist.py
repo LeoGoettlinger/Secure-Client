@@ -2,22 +2,25 @@
 """Regressionstests fuer die Allowlist-Werkzeuge.
 
 Der Generator schreibt die Allowlist des ModPack-Repos. Fehler darin sind
-teuer: eine falsche ``owner``-Angabe laesst den Client eine Mod installieren,
-die der Launcher ohnehin liefert (das Spiel startet dann nicht), und ein
-fehlender ``sha256`` laesst eine gepinnte Datei durchwinken.
+teuer: eine Mod ohne Eintrag meldet der Client jedem Spieler als Verletzung,
+und ein fehlender ``sha256`` laesst eine gepinnte Datei ungeprueft
+durchwinken. Das ``owner``-Feld dokumentiert nur die Herkunft - die Pruefung
+liest es nicht.
 
 Diese Tests decken die Regeln ab, die in der Allowlist-Beschreibung
 (``Prompt.md``) stehen:
 
-* Die Mods einer Instanz gehoeren dem **Launcher**: ``owner: "launcher"``,
-  mit Version aus dem ``fabric.mod.json`` und mit dem SHA-256 der Datei - und
-  **ohne** ``file``, weil der Client sie nicht installieren darf.
-* Die Mods des offiziellen Packs gehoeren dem Launcher und bleiben
-  **namens-only**, solange die JAR nicht vorliegt.
+* Die Mods einer Instanz werden festgenagelt: Version aus dem
+  ``fabric.mod.json``, SHA-256 der Datei und **ohne** ``file`` - ihre JAR
+  gehoert nicht ins Repo. Der Besitzer dokumentiert die Herkunft:
+  ``launcher`` fuer die eigenen Mods aus der ``.noriskpack``, ``player``
+  fuer alles andere.
+* Die Mods des offiziellen Packs bleiben **namens-only**, solange die JAR
+  nicht vorliegt.
 * Die Mods des offiziellen Packs ueberleben einen Lauf gegen eine Instanz -
   sie liegen nicht in der Instanz, sondern im Mod-Cache des Launchers.
-* Resource Packs und Shader gehoeren dem **ModPack** und werden als Datei
-  abgelegt.
+* Resource Packs und Shader stehen als Dateien des **ModPack** in der Liste
+  und werden als Datei abgelegt.
 * Die Eintraege, die nicht aus dem Pack kommen (die Mod selbst, ``nrc-mini``,
   ``nrc-standalone``), ueberleben einen Generator-Lauf.
 * Der Checker nimmt die **eigenen Mods des Administrators** an - und nur die:

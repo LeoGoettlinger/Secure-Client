@@ -13,14 +13,14 @@ und ueber GitHub Actions gebaut.
 | Funktion | Beschreibung |
 |---|---|
 | **Allowlist-Pruefung** | Installierte Mods, Resource Packs, Shader und Injections werden gegen die Allowlist des ModPack-Repos geprueft - nach **Name**, **SHA-256** und **Version**. |
-| **Reset & Neustart** | Alles was nicht erlaubt ist, wird **gesperrt** (umbenannt, nicht geloescht), erlaubte Dateien werden aus dem ModPack-Repo nachgeladen und das Spiel wird neu gestartet. |
+| **Nur pruefen, nie aendern** | Der Client laedt **keine** Datei herunter (ausser sich selbst beim Selbst-Update), benennt nichts um und loescht nichts. Was nicht zur Allowlist passt, meldet er dem Spieler - beim Start in einem schliessbaren Warnbildschirm und beim Beitritt in einem Bildschirm mit den Problemen und dem Knopf **"Erneut pruefen"**. Der Server wirft Spieler mit Verstoessen hinaus. |
 | **Injections** | Java-Agents (`-javaagent`, `-agentpath`, `-agentlib`) werden erkannt und geprueft. |
-| **Erzwungene Config-Dateien** | Config-Dateien aus dem ModPack-Repo werden in das Spielverzeichnis geschrieben und überschreiben lokale Änderungen. |
+| **Erzwungene Config-Dateien** | Werden vom Client **nicht mehr geschrieben** - das Feld bleibt im Format, hat aber keine Wirkung. Der Client aendert keine Datei des Spielers. |
 | **NoRisk-Funktionen deaktivieren** | Eine Datei im ModPack-Repo legt fest, welche NoRisk-Funktionen deaktiviert werden. |
 | **"Server Spielen"-Button** | Der Mehrspieler-Knopf im Hauptmenü wird durch **"Server Spielen"** ersetzt. Der Knopf verbindet sich direkt mit der IP aus der Haupt-Config des ModPack-Repos. |
 | **Ban-/Deaktivierungs-Screen** | Bei einer Sperre zeigt der Client einen Vollbild-Screen mit **Grund** und **Dauer**. |
 | **Erlaubte Benutzernamen** | Namen auf der Allowlist werden von **allen** Pruefungen und Blockaden ausgenommen. |
-| **Admin-Menue** | Die **Minus-Taste** oeffnet ein Menue mit den Antworten des Servers, den gesperrten Dateien und der Moeglichkeit, eine Sperre zurueckzunehmen. |
+| **Admin-Menue** | Die **Minus-Taste** oeffnet ein Menue mit den Antworten des Servers, den geladenen Mods und den Befunden der Pruefung - und der Seite "Modpack" zum Erzeugen der Allowlist. Es aendert keine Datei. |
 | **Server-Kommunikation** | Der Server erkennt Clients ohne Mod und entfernt sie. |
 
 ## Server
@@ -48,7 +48,7 @@ geladen werden.
 ### Konfiguration einrichten (einmalig)
 
 Die Mod liest ihre Konfiguration aus `SC-ModPack/main/secure-client/`. Der Stand von
-**v1.1.10** — der in-game Generator löst die Adressen der Mods des offiziellen Packs selbst auf; der Besitz einer Datei, das Sperren statt dem Löschen, die Administratoren in
+**v1.1.10** — der in-game Generator löst die Adressen der Mods des offiziellen Packs selbst auf; die Behandlung der Dateien (nur pruefen - nichts herunterladen, sperren oder loeschen), die Administratoren in
 `admins.json`, der Vergleich mit dem offiziellen Launcher für **26.3** — liegt dort
 **noch nicht**; er steckt im Patch `docs/sc-modpack.patch`
 dieses Repos. Für ein späteres Update genügt:
@@ -123,39 +123,45 @@ Zusaetzlich laeuft in GitHub Actions der **Laufzeittest** (`.github/workflows/ru
 
 ## Verhalten
 
-* **Immer aktuelle Dateien.** Die erlaubten Mods, Resource Packs und Shader stehen im ModPack
-  unter `secure-client/files/`. Der Client laedt sie bei **jedem Start** neu herunter und
-  vergleicht sie anhand der SHA-256. Weicht eine Datei ab, wird sie ersetzt und das Spiel neu
-  gestartet.
+* **Nur die Konfiguration wird geladen.** Die Mod laedt bei jedem Start die Konfigurations-
+  dateien des ModPack-Repos neu - aber **keine** Mod-, Pack- oder Shader-Datei. Die erlaubten
+  Dateien stehen unter `secure-client/files/` als Dokumentation der erlaubten Datei; der
+  Client vergleicht die Datei im Spiel anhand der SHA-256 mit dem Eintrag und meldet eine
+  Abweichung. Ersetzen tut er nichts.
 * **Pruefungen.** Mods, Resource Packs, Shader und Injections werden gegen die Allowlist und
-  die Blockliste geprueft. Was nicht erlaubt ist, wird **gesperrt, aber nicht geloescht**: die
-  Datei wird in `<name>.jar.disabled` umbenannt und damit beim naechsten Start nicht mehr
-  geladen. Sie bleibt auf der Festplatte und laesst sich ueber das Admin-Menue zurueckholen.
-* **Wer eine Datei verwaltet.** Jeder Eintrag der Allowlist nennt seinen Besitzer:
-  * `modpack` - das ModPack besitzt die Datei. Der Client laedt sie, aktualisiert sie und
-    ersetzt sie, wenn sie fehlt oder nicht mehr passt.
-  * `launcher` - der offizielle Launcher des Spielers besitzt die Datei. Der Client
-    installiert sie nicht und mischt sich nicht ein: der Launcher darf sie jederzeit
-    aktualisieren.
-  * `player` - der Spieler besitzt die Datei. Der Client installiert sie nicht, ersetzt sie
-    nicht und stellt sie nicht wieder her - er meldet sie nur.
+  die Blockliste geprueft. Jede Datei wird gleich behandelt - egal, wo sie liegt (auch im
+  Mod-Cache des Launchers) und wer sie hingelegt hat. Was nicht erlaubt ist, wird
+  **gemeldet, aber nicht angefasst**: die Datei bleibt auf der Festplatte, bis der Spieler
+  sie selbst entfernt. Beim Start erscheint ein schliessbarer Warnbildschirm mit jedem
+  Verstoss und einem Hinweis, was zu tun ist; beitreten kann der Spieler erst, wenn alles
+  passt - nach seiner Aenderung prueft der Knopf **"Erneut pruefen"** nach.
+* **Wer eine Datei verwaltet.** Jeder Eintrag der Allowlist nennt seinen Besitzer - als
+  reine Herkunftsangabe fuer den Leser:
+  * `modpack` - die Datei gehoert zum ModPack.
+  * `launcher` - der offizielle Launcher des Spielers liefert die Datei.
+  * `player` - der Spieler hat die Datei selbst hingelegt.
+  Die Pruefung liest das Feld **nicht**. Ob eine Datei erlaubt ist, entscheidet allein der
+  Eintrag, der zu ihr passt. Ein Feld `optional: true` erlaubt zusaetzlich, dass die
+  Datei fehlt (ist sie da, muss sie passen).
 * **NoRisk-Module.** Der Server schaltet die in `disabled-norisk-functions.json` gelisteten
   Module des NoRisk Clients mit dem Payload der offiziellen
   [NoRisk Server API](https://docs.norisk.gg) ab. Der NoRisk Client ist ein Utility-Client
   (Kosmetik, Emotes, Animationen, Komfortmodule) und kein Hack-Client.
 * **Ausnahmen.** `Sample_Craft` ist in `allowed-usernames.json` fest eingetragen und von allen
   Pruefungen und Blockaden ausgenommen: keine Allowlist- und keine Injection-Pruefung, kein
-  Reset, kein Ban- und kein Deaktivierungs-Screen, kein Kick wegen fehlender Mod und keine
-  abgeschalteten NoRisk-Module. Nicht erfasst sind `/sc close` (das ist eine Handlung des
-  Admins), die erzwungenen Config-Dateien und das Wiederherstellen der erlaubten Dateien.
+  Ban- und kein Deaktivierungs-Screen, kein Kick wegen fehlender Mod und keine
+  abgeschalteten NoRisk-Module. Nicht erfasst ist `/sc close` (das ist eine Handlung des
+  Admins).
 * **Administratoren.** `admins.json` benennt die Spieler, die auf dem Server handeln duerfen
   (anderen Spieler schliessen, das ModPack deaktivieren). Der Nachweis ist die **UUID** des
   Kontos, nicht der Name - ein Name kann von einem anderen Spieler benutzt werden.
 * **Report an den Server.** Beim Beitreiten fragt der Server eine Zufallszahl. Der Client
-  antwortet mit dem Report: jede geladene Mod mit ID, Name, Version, SHA-256 und Besitzer
-  sowie den Befunden der Pruefung. Der Report traegt den Beweis ueber die Zufallszahl, die
-  **genau einmal** gilt. Der Server vergleicht die gemeldeten Hashes mit der Allowlist und
-  zaehlt die Reports, die abgelehnten Reports und die Verstoeesse.
+  antwortet mit dem Report: jede geladene Mod mit ID, Name, Version, SHA-256 und Dateiname,
+  dazu alle Resource Packs, Shader und Injectionen und der Status seiner Pruefung
+  (`checks-ok` oder `checks-violated`). Der Report traegt den Beweis ueber die Zufallszahl,
+  die **genau einmal** gilt. Der Server vergleicht die gemeldeten Dateien mit der Allowlist;
+  enthaelt der Report Verstoesse und ist `kickOnNotAllowedMod` gesetzt, entfernt er den
+  Spieler - und er zaehlt die Reports, die abgelehnten Reports und die Verstoesse.
 * **Server.** Der Server hat keine Konfigurationsdatei und bietet nur `/sc close` und `/sc info`.
 
 ## Konfiguration (ModPack-Repo)
@@ -165,14 +171,14 @@ Alle Dateien liegen unter `secure-client/` im ModPack-Repo
 
 ```
 secure-client/
-├── main.json                     # Server-IP, Feature-Schalter, erzwungene Config-Dateien
+├── main.json                     # Server-IP, Feature-Schalter (erzwungene Config-Dateien: ohne Wirkung)
 ├── allowlist.json                # Erlaubte Mods, Resource Packs, Shader, Agents
 ├── allowed-usernames.json        # Benutzernamen ohne Pruefungen
 ├── admins.json                   # Administratoren des Servers, mit UUID
 ├── disabled-norisk-functions.json# Zu deaktivierende NoRisk-Funktionen
 ├── bans.json                     # Sperren und Deaktivierungen
-├── files/                        # Dateien, die der Client nach einem Reset nachlaedt
-└── forced-configs/               # Config-Dateien, die erzwungen werden
+├── files/                        # Dokumentierte erlaubte Dateien (Packs/Shader aus einer Instanz)
+└── forced-configs/               # Vom Client nicht mehr angewendet - bleibt nur im Format
 ```
 
 Die Basis-URL des Repos kann ueberschrieben werden:

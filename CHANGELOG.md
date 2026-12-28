@@ -4,6 +4,43 @@ Die Aenderungen an der Mod. Der Stand des ModPack-Repos steht in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack); die vollstaendige
 Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
+## Unreleased
+
+Das Besitzer-Modell ist gefallen. Der Client **prueft nur noch** - er laedt keine
+Datei herunter (ausser sich selbst beim Selbst-Update), benennt nichts um, sperrt
+nichts und schreibt keine erzwungenen Config-Dateien mehr.
+
+### Geaendert
+
+* **Jede Datei wird gleich geprueft.** Ob eine Mod, ein Resource Pack, ein Shader
+  oder eine Injection erlaubt ist, entscheidet allein die Allowlist - nach Name,
+  `version` und `sha256`. Wo eine Datei liegt (auch im Mod-Cache des Launchers) und
+  wer sie hingelegt hat, ist nur noch eine Information fuer die Ausgabe.
+* **`owner` ist reine Herkunftsdokumentation.** Das Feld bleibt im Format
+  (`modpack`, `launcher`, `player`), die Pruefung liest es nicht mehr. Dadurch
+  entfallen die Aktionen pro Besitzer (Nachladen, Sperren, Wiederherstellen) - und
+  mit ihnen `ScResetter`, die Dateisperre, das Config-Schreiben und der Reset.
+* **Verstoesse meldet der Client dem Spieler.** Beim Start erscheint ein
+  schliessbarer Warnbildschirm mit jedem Problem und der Loesung. Beitreten geht erst,
+  wenn alles passt; der Beitritts-Bildschirm hat den Knopf **"Erneut pruefen"**,
+  der nach einer Aenderung des Spielers von selbst nachprueft.
+* **Der Server setzt die Allowlist durch.** Sein Audit entscheidet jetzt ueber jede
+  gemeldete Datei - auch ueber Dateien im Cache des Launchers, die die Allowlist
+  nicht nennt - und entfernt den Spieler (`kickOnNotAllowedMod`). Das Report-
+  Protokoll ist auf Version 3: Status `checks-ok`/`checks-violated`, kein Besitzer
+  mehr im Report.
+* **Neues Feld `optional`.** Ein Eintrag mit `"optional": true` darf fehlen; ist die
+  Datei da, muss sie zum Eintrag passen. Damit koennen die Alternativen eines Packs
+  (`nrc-mini`, `nrc-standalone`) in einer Allowlist stehen, ohne sie jedem Spieler
+  vorzuschreiben.
+* **Der Entwurf im Admin-Menue** pinnt jede noch nicht gelistete Mod aus der Instanz
+  fest - als fertigen Eintrag mit Hinweis, was der Administrator zu pruefen hat.
+  Ob eine Mod zum offiziellen Pack gehoert, entscheidet der Pack selbst (Datei,
+  ID oder Name), nicht mehr der Ordner, aus dem die Datei kommt.
+* **`restoreMissingFiles` und `forcedConfigFiles` werden noch gelesen, aber nicht
+  mehr angewendet** - der Client stellt keine Datei wieder her und schreibt keine
+  Config-Datei mehr.
+
 ## v1.1.10
 
 Der Generator im Spiel loest jetzt selbst die Adressen der Mods des offiziellen

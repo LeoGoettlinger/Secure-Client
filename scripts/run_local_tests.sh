@@ -76,6 +76,7 @@ src/client/java/com/samplecraft/secureclientadditions/client/ScSelfUpdate.java
 src/client/java/com/samplecraft/secureclientadditions/client/AdminMenuAccess.java
 src/client/java/com/samplecraft/secureclientadditions/client/ScAdminData.java
 src/client/java/com/samplecraft/secureclientadditions/client/ScAdminScreen.java
+src/client/java/com/samplecraft/secureclientadditions/client/ScProblemScreen.java
 src/client/java/com/samplecraft/secureclientadditions/client/AdminArtefacts.java"
 
 if ! compile "$OUT" "$STUBS/out" \

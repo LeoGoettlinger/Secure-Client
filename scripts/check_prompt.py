@@ -182,7 +182,7 @@ def main() -> int:
     #
     # Die Prompt.md zeigt, wie der Eintrag fuer die Mod selbst aussieht. Steht
     # dort ein Hash, der nicht zur Allowlist gehoert, dann traegt der naechste
-    # Agent den falschen Hash ein - und der Client verwirft die Datei, weil der
+    # Agent den falschen Hash ein - und aktualisiert sich die Mod nicht, weil der
     # Hash nicht passt. Genau das ist einmal passiert: der Hash in der
     # Dokumentation gehoerte zu einer aelteren Version.
     selbst_beispiel = re.search(r"### Die Mod aktualisiert sich selbst.*?```json\n(.*?)\n```",
@@ -220,7 +220,7 @@ def main() -> int:
     # Der Patch liegt im Mod-Repo unter docs/sc-modpack.patch. Er bringt das
     # ModPack auf den Stand der Allowlist. Traegt er einen anderen Hash als die
     # Allowlist, traegt der naechste Agent den falschen Hash ein - und der
-    # Client verwirft die Datei, weil der Hash nicht passt.
+    # aktualisiert sich die Mod nicht, weil der Hash nicht passt.
     #
     # Der Hash muss aber nicht im Patch stehen: wenn der Patch den Eintrag der Mod
     # selbst gar nicht anfasst, steht der richtige Hash schon in der Basis. Der
@@ -247,7 +247,7 @@ def main() -> int:
               "erzwungene Config-Datei vorhanden: " + forced["path"])
 
         # Das Ziel liegt im Spielverzeichnis oder in einem Unterordner davon. Ein
-        # Ziel, das herausfuehrt, wird vom Client nicht geschrieben.
+        # Ziel, das herausfuehrt, wird vom Client nicht benutzt.
         target = forced.get("target") or forced.get("path") or ""
 
         check(stays_in_the_game_directory(target),
@@ -260,9 +260,10 @@ def main() -> int:
 
     # 3b. the sources of the allow list have to be right
     #
-    # A source is optional: an entry without a source only allows the file, it does
-    # not deliver it. An entry with an address is downloaded by the client, so the
-    # address has to be secure and the hash has to be known.
+    # A source is optional: an entry without a source only allows the file. An entry
+    # with an address documents where the file comes from (the launcher downloads it
+    # from there; the client downloads nothing except itself), so the address still
+    # has to be secure and - for a pinned entry - the hash has to be known.
     for kind in ("mods", "resourcePacks", "shaders", "agents"):
         for entry in allowlist.get(kind, []):
             name = entry.get("id") or entry.get("name") or "?"
@@ -271,20 +272,20 @@ def main() -> int:
                 check(entry["url"].startswith("https://"),
                       f"Allowlist-Adresse ist sicher: {kind}/{name}")
 
-            # Der Besitzer sagt, wer die Datei verwaltet. "modpack" - der Client
-            # laedt und aktualisiert sie. "launcher" - der offizielle NoRisk-Launcher
-            # liefert sie, der Client installiert sie nicht. "player" - der Spieler
-            # besitzt sie, der Client meldet sie nur. Ein unbekannter Besitzer
-            # waere ein stiller Fehler: der Client wuerde die Datei behandeln, als
-            # gehoerte sie dem ModPack.
+            # Der Besitzer dokumentiert nur die Herkunft: "modpack" (Vorgabe),
+            # "launcher" (der offizielle NoRisk-Launcher liefert die Datei) oder
+            # "player" (der Spieler hat sie hingelegt). Die Pruefung liest das Feld
+            # nicht - geprueft wird jede Datei gegen den Eintrag, egal, wer sie
+            # hingelegt hat. Ein unbekannter Wert waere ein Tippfehler in der
+            # Dokumentation und wird deshalb gemeldet, auch wenn er nichts entscheidet.
             owner = entry.get("owner") or "modpack"
 
             check(owner in ("modpack", "launcher", "player"),
                   f"Allowlist-Besitzer ist bekannt: {kind}/{name} ({owner})")
 
-            # Der Client laedt eine Datei nur, wenn die Allowlist ihren SHA-256 nennt.
-            # Ohne Hash wird die Datei nicht geladen - der Eintrag waere damit
-            # wirkungslos.
+            # Ohne SHA-256 prueft der Eintrag nur den Namen. Das ist erlaubt (die
+            # Mods des offiziellen Packs stehen bewusst ohne Hash in der Liste),
+            # aber es ist eine Warnung: eine ausgetauschte Datei faellt damit nicht auf.
             #
             # Eine Datei im ModPack kann immer gehasht werden - das ist ein Fehler.
             # Eine Datei von einem fremden Server braucht die JAR, um den Hash zu
@@ -299,7 +300,7 @@ def main() -> int:
 
             if entry.get("url") and not entry.get("sha256"):
                 message = (f"Allowlist-Eintrag ohne Hash: {kind}/{name} "
-                           f"- der Client laedt die Datei nicht, ohne SHA-256 "
+                           f"- der Eintrag prueft nur den Namen, ohne SHA-256 "
                            f"(bitte scripts/generate_allowlist.py laufen lassen)")
 
                 print(f"WARN  {message}")
@@ -320,8 +321,8 @@ def main() -> int:
 
             # Die Version wird mit der Version der installierten Mod verglichen.
             # Der Client liest sie aus dem fabric.mod.json des JARs. Eine Build-ID
-            # aus dem offiziellen Pack steht dort nicht - die Mod wuerde als
-            # Verletzung gelten und geloescht werden.
+            # aus dem offiziellen Pack steht dort nicht - die Mod wuerde bei jedem
+            # Spieler als Verletzung gelten und gemeldet werden.
             #
             # Erlaubt sind deshalb nur:
             #   - eine leere Version (dann prueft der Client nichts)
@@ -334,7 +335,7 @@ def main() -> int:
                 check(False,
                       f"Allowlist-Version stammt nicht aus dem JAR: {kind}/{name} ({version}) "
                       f"- die Version muss aus dem fabric.mod.json kommen, sonst wird die "
-                      f"Mod als Verletzung geloescht")
+                      f"Mod bei jedem Spieler als Verletzung gemeldet")
 
     # 4. the administrator
     check("Sample_Craft" in usernames.get("usernames", []), "Sample_Craft ist ausgenommen")
@@ -357,12 +358,13 @@ def main() -> int:
           "der Unterschied zwischen einer leeren und einer nicht gelesenen Allowlist "
           "ist dokumentiert")
 
-    # Die alte Regel "jede nicht gelistete Mod wird entfernt" ist abgeschafft. Der
-    # Client sperrt fremde Dateien, aber er loescht sie nie. Steht die alte Regel
-    # noch in der Prompt.md, arbeitet der naechste Agent gegen eine veraltete
-    # Beschreibung und laesst den Client loeschen, was er nicht loeschen darf.
-    check(re.search(r"Nicht gelistete Mods sind nicht verboten", prompt) is not None,
-          "die Sperre statt der Loeschung ist dokumentiert")
+    # Nicht gelistete Mods sind Verletzungen: der Client meldet sie, der Server
+    # wirft den Spieler hinaus. Der Client loescht und benennt dagegen keine Datei.
+    # Steht statt dessen noch die alte Regel in der Prompt.md (nicht gelistete Mods
+    # seien nur gesperrt worden oder verboten statt gemeldet), arbeitet der naechste
+    # Agent gegen eine veraltete Beschreibung.
+    check(re.search(r"Nicht gelistete Mods werden gemeldet", prompt) is not None,
+          "die Meldung nicht gelisteter Mods ist dokumentiert")
 
     check(re.search(r"\.jar\.disabled", prompt) is not None,
           "die .disabled-Umbenennung ist dokumentiert")
@@ -376,24 +378,10 @@ def main() -> int:
     check(re.search(r"UUID", prompt) is not None,
           "die UUID als Nachweis der Administratoren ist dokumentiert")
 
-    # Der Client laedt eine Datei mit dem Besitzer "launcher" nicht. Ein solcher
-    # Eintrag darf deshalb keine Datei im ModPack nennen - sie wuerde dort liegen,
-    # ohne dass der Client sie je benutzt.
-    for kind in ("mods", "resourcePacks", "shaders", "agents"):
-        for entry in allowlist.get(kind, []):
-            name = entry.get("id") or entry.get("name") or "?"
-
-            if (entry.get("owner") or "modpack") == "launcher" and entry.get("file"):
-                check(False,
-                      f"Allowlist-Eintrag des Launchers nennt eine Datei im ModPack: "
-                      f"{kind}/{name} ({entry['file']}) - der Client installiert sie nicht")
-
-            # Auch eine Datei des Spielers installiert der Client nicht.
-            if (entry.get("owner") or "modpack") == "player" and entry.get("file"):
-                check(False,
-                      f"Allowlist-Eintrag des Spielers nennt eine Datei im ModPack: "
-                      f"{kind}/{name} ({entry['file']}) - der Client installiert sie nicht")
-
+    # Eine Datei im Eintrag (`file`) ist reine Dokumentation: der Client laedt
+    # nichts nach, also darf auch ein Eintrag mit Besitzer "launcher" oder "player"
+    # eine Datei im ModPack nennen. Die fruehere Regel, die das verboten hat, ist
+    # mit dem Besitzer-Modell gefallen.
 
     # 5. the modules of the prompt have to be the ones of the mod
     table = re.search(r"## 6\..*?\n\| Enum \| Modul \|\n\| --- \| --- \|\n((?:\| `.*\n)+)",

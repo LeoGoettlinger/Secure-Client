@@ -699,8 +699,9 @@ def merge_self_update(mods: list[dict], previous: list[dict]) -> list[dict]:
     merged["version"] = release["version"]
     merged["versionFromJar"] = True
 
-    # Die Mod selbst gehoert dem ModPack: der Client laedt sie und aktualisiert
-    # sie aus dem Release. Ein Launcher, der sie liefert, ist nicht beteiligt.
+    # Die Mod selbst gehoert dem ModPack. Sie ist die einzige Datei, die der
+    # Client laedt: er aktualisiert sich selbst aus dem Release. Ein Launcher,
+    # der sie liefert, ist nicht beteiligt.
     merged["owner"] = OWNER_MODPACK
 
     # Der Name der Datei im Spiel folgt der Version. Ein alter Name wuerde die
