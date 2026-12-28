@@ -198,21 +198,21 @@ public final class ScAdminData {
 	/**
 	 * The mods that are loaded, in the form the comparison needs.
 	 *
-	 * <p>Whether a mod is an official mod of the launcher is decided by the allow list and
-	 * not by the path of the file. The official launcher puts the mods of the official pack
-	 * into its own mod cache - and it puts the mods that the player installs with the
-	 * built-in mod downloader into the very same cache. Only the allow list knows which of
-	 * the two a mod is: an official mod is named there with the owner {@code launcher}.</p>
+	 * <p>Whether a mod is an official mod of the launcher is decided by the official pack
+	 * itself, not by the path of the file and not by an owner: the launcher puts the mods
+	 * of the official pack into its own mod cache - and it puts the mods that the player
+	 * installs with the built-in mod downloader into the very same cache. The comparison
+	 * below asks only whether a mod is allowed; whether it is an official mod is a
+	 * question for the draft writer, which resolves the pack.</p>
 	 *
 	 * <p>The list also carries the jars of the instance that the loader did not load
 	 * ({@code loaded() == false}): the comparison judges only the running mods, the
 	 * draft writes the whole instance down.</p>
 	 *
-	 * <p>The owner of the path says something else: it says who delivers the file. A file
-	 * of the mod cache of the launcher comes from the launcher, a file in the mods folder
-	 * of the instance is the own mod of the administrator - the launcher delivers it out of
-	 * the {@code .noriskpack}. That is the difference that decides whether a mod gets an
-	 * entry in the allow list at all.</p>
+	 * <p>The owner of an entry says only where the file comes from - the launcher, the
+	 * administrator (out of the {@code .noriskpack}) or the player. It decides nothing:
+	 * the check compares every file against its entry, and the draft pins every mod of
+	 * the instance that the allow list does not name yet.</p>
 	 *
 	 * @return the loaded mods
 	 */
@@ -221,10 +221,9 @@ public final class ScAdminData {
 		Map<String, Boolean> seen = new LinkedHashMap<>();
 
 		for (InstalledArtefacts.Artefact artefact : this.mods) {
-			ScConfig.AllowedEntry entry = ArtefactChecker.findEntry(this.config.allowedMods(), artefact);
 			seen.put(keyOf(artefact), Boolean.TRUE);
 
-			mods.add(loadedMod(artefact, entry, true));
+			mods.add(loadedMod(artefact, true));
 		}
 
 		// Die JARs der Instanz, die der Loader nicht geladen hat: sie gehoeren zur
@@ -237,9 +236,8 @@ public final class ScAdminData {
 			}
 
 			seen.put(keyOf(artefact), Boolean.TRUE);
-			ScConfig.AllowedEntry entry = ArtefactChecker.findEntry(this.config.allowedMods(), artefact);
 
-			mods.add(loadedMod(artefact, entry, false));
+			mods.add(loadedMod(artefact, false));
 		}
 
 		return mods;
@@ -259,8 +257,7 @@ public final class ScAdminData {
 	}
 
 	/** One artefact of the instance as a loaded mod - or as a jar that is not loaded. */
-	private ModPackCompare.LoadedMod loadedMod(InstalledArtefacts.Artefact artefact,
-			ScConfig.AllowedEntry entry, boolean loaded) {
+	private ModPackCompare.LoadedMod loadedMod(InstalledArtefacts.Artefact artefact, boolean loaded) {
 		return new ModPackCompare.LoadedMod(
 				artefact.id(),
 				artefact.name(),
