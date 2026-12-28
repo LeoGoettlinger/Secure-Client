@@ -2,8 +2,8 @@
   "_comment": [
     "Allowlist fuer den Test der Pfade.",
     "Das Ziel der Mod zeigt aus dem Ordner der Mods heraus: ../../sc-test-ausserhalb.jar",
-    "Die Mod darf deshalb nicht installiert werden - die Datei duerfte sonst",
-    "ausserhalb des Ordners der Mods landen."
+    "Frueher haette der Client die Datei dorthin installieren koennen. Jetzt laedt er",
+    "gar nichts herunter - die Datei fehlt und wird als Verstoss gemeldet."
   ],
   "mods": [
     {

@@ -494,7 +494,15 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 				result.violations().size());
 
 		for (ArtefactChecker.Violation violation : result.violations()) {
-			SecureClientAdditions.LOGGER.warn("Not allowed {}: {}", violation.kind().label(), violation);
+			// The file name belongs into the log line: two mods can carry the same
+			// name, and the player (and the log reader) has to tell which file the
+			// finding is about. A missing file has none.
+			if (violation.file() != null) {
+				SecureClientAdditions.LOGGER.warn("Not allowed {}: {} ({})", violation.kind().label(),
+						violation, violation.file().getFileName());
+			} else {
+				SecureClientAdditions.LOGGER.warn("Not allowed {}: {}", violation.kind().label(), violation);
+			}
 		}
 
 		sendReport(client, config, result);
