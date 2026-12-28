@@ -4,6 +4,7 @@ import java.util.List;
 
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.FocusableTextWidget;
+import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
@@ -106,7 +107,7 @@ public class ScProblemScreen extends Screen {
 	}
 
 	/** One text block of the screen. */
-	private FocusableTextWidget text(String content, boolean centered) {
+	private MultiLineTextWidget text(String content, boolean centered) {
 		return FocusableTextWidget.builder(Component.literal(content), font, 2)
 				.maxWidth(this.width - 40)
 				.alwaysShowBorder(false)

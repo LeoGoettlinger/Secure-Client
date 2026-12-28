@@ -640,7 +640,7 @@ public class ScAdminScreen extends Screen {
 	/** The colour of a finding of the comparison. */
 	private static int colourOfFinding(ModPackCompare.Finding finding) {
 		return switch (finding.state()) {
-			case ALLOWED, ALWAYS_ALLOWED -> COLOR_OK;
+			case ALLOWED -> COLOR_OK;
 			case BLOCKED, NOT_ALLOWED -> COLOR_BAD;
 			case HASH_MISMATCH, VERSION_MISMATCH -> COLOR_FILE;
 		};
