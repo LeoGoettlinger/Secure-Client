@@ -12,7 +12,6 @@ import com.google.gson.JsonObject;
 
 import com.samplecraft.secureclientadditions.AllowlistArtefacts;
 import com.samplecraft.secureclientadditions.AllowlistWriter;
-import com.samplecraft.secureclientadditions.ArtefactOwner;
 import com.samplecraft.secureclientadditions.ModPackCompare;
 import com.samplecraft.secureclientadditions.config.ScConfig;
 
@@ -155,8 +154,8 @@ public class DraftRoundTripTest {
 	@Test
 	public void einEintragOhneBesitzerBleibtDemModPackGehoeren() {
 		// Ein Eintrag ohne Besitzer gehoert dem ModPack - so liest der Client
-		// ihn. Der Entwurf darf daraus keinen Launcher-Eintrag machen: der Client
-		// wuerde die Datei dann nicht mehr installieren und nicht mehr pruefen.
+		// ihn. Der Entwurf darf daraus keinen Launcher-Eintrag machen: der
+		// Besitzer dokumentiert die Herkunft und bleibt, wie er dasteht.
 		String allowlist = ALLOWLIST_MIT_EINER_MOD_OHNE_BESITZER;
 
 		// So geht es im Client: der Entwurf der Mods wird aus der Allowlist
@@ -170,7 +169,7 @@ public class DraftRoundTripTest {
 		ScConfig.Data config = configOf(draft);
 
 		assertEquals(1, config.allowedMods().size(), "die Mod muss erhalten bleiben");
-		assertTrue(config.allowedMods().get(0).isModPackOwned(),
+		assertTrue(config.allowedMods().get(0).usesModpack(),
 				"ein Eintrag ohne Besitzer gehoert dem ModPack");
 		assertEquals("files/mods/eigen.jar", config.allowedMods().get(0).file(),
 				"die Datei im Repository muss erhalten bleiben");
@@ -189,7 +188,7 @@ public class DraftRoundTripTest {
 
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
 				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "",
-						"hash-pack", "player", "gut.zip")),
+						"hash-pack", "gut.zip")),
 				config.allowedResourcePacks());
 
 		assertTrue(result.isClean(), "der Pack des Entwurfs muss erlaubt sein");
@@ -216,7 +215,7 @@ public class DraftRoundTripTest {
 
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
 				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "",
-						"hash-pack", "player", "gut.zip")),
+						"hash-pack", "gut.zip")),
 				config.allowedResourcePacks());
 
 		assertTrue(result.isClean(), "der Pack muss erlaubt bleiben");
@@ -234,7 +233,7 @@ public class DraftRoundTripTest {
 		ServerArtefactAudit.Result result = ServerArtefactAudit.all(config,
 				List.of(), List.of(),
 				List.of(new ModReportPayload.ArtefactInfo("Injection", "agent.jar", "",
-						"hash", "player", "agent.jar")));
+						"hash", "agent.jar")));
 
 		assertEquals(1, result.violations().size(), "ohne Eintrag ist jede Injection verboten");
 	}
@@ -250,7 +249,7 @@ public class DraftRoundTripTest {
 		ServerArtefactAudit.Result result = ServerArtefactAudit.all(config,
 				List.of(), List.of(),
 				List.of(new ModReportPayload.ArtefactInfo("Injection", "agent.jar", "",
-						"hash", "player", "agent.jar")));
+						"hash", "agent.jar")));
 
 		assertTrue(result.isClean(), "die Injection des Entwurfs muss erlaubt sein");
 	}
@@ -298,7 +297,7 @@ public class DraftRoundTripTest {
 		ModReportPayload payload = ModReportPayload.report("Spieler", ModReportPayload.Status.OK,
 				"1.1.9", "26.3", List.of(), List.of(), "nonce", "beweis",
 				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "",
-						"hash-pack", "player", "gut.zip")),
+						"hash-pack", "gut.zip")),
 				List.of(), List.of());
 
 		JsonObject report = ClientReport.parse(payload.json());
@@ -322,7 +321,7 @@ public class DraftRoundTripTest {
 
 		ServerArtefactAudit.Result result = ServerArtefactAudit.all(config,
 				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "fremd.zip", "",
-						"hash", "player", "fremd.zip")),
+						"hash", "fremd.zip")),
 				List.of(), List.of());
 
 		assertFalse(result.isClean(), "ein fremder Pack muss gefunden werden");
@@ -352,15 +351,15 @@ public class DraftRoundTripTest {
 
 		List<ModPackCompare.LoadedMod> instanz = List.of(
 				new ModPackCompare.LoadedMod("sodium", "Sodium", "0.6.0", "a".repeat(64),
-						"sodium-WpLMZKBh.jar", true, false, ArtefactOwner.LAUNCHER),
+						"sodium-WpLMZKBh.jar"),
 				new ModPackCompare.LoadedMod("eigen", "Eigen", "1.0", "b".repeat(64),
-						"eigen-1.0.jar", false, true, ArtefactOwner.PLAYER),
+						"eigen-1.0.jar"),
 				new ModPackCompare.LoadedMod("cachemod", "CacheMod", "2.0", "c".repeat(64),
-						"cachemod-2.0.jar", false, false, ArtefactOwner.LAUNCHER),
+						"cachemod-2.0.jar"),
 				new ModPackCompare.LoadedMod("schlafend", "Schlafend", "3.0", "d".repeat(64),
-						"schlafend-3.0.jar", false, true, ArtefactOwner.PLAYER, false),
+						"schlafend-3.0.jar", false),
 				new ModPackCompare.LoadedMod("norisk", "NoRisk Eigen", "4.0", "e".repeat(64),
-						"norisk-4.0.jar", false, true, ArtefactOwner.PLAYER));
+						"norisk-4.0.jar"));
 
 		List<ScConfig.AllowedEntry> bisher = configOf(allowlist).allowedMods();
 
@@ -389,17 +388,20 @@ public class DraftRoundTripTest {
 
 		ScConfig.AllowedEntry eigen = config.allowedMods().stream()
 				.filter(entry -> "eigen".equals(entry.id())).findFirst().orElseThrow();
-		assertTrue(eigen.isPlayerOwned(), "die Mod aus dem Mods-Ordner gehoert dem Spieler");
+		assertEquals("player", eigen.owner(),
+				"eine Mod, die weder .noriskpack noch Pack nennt, wird aus der Instanz festgenagelt");
 		assertEquals("b".repeat(64), eigen.sha256());
 
 		ScConfig.AllowedEntry cachemod = config.allowedMods().stream()
 				.filter(entry -> "cachemod".equals(entry.id())).findFirst().orElseThrow();
-		assertTrue(cachemod.isLauncherOwned(), "die Mod aus dem Cache gehoert dem Launcher");
+		// Wo die Datei liegt, entscheidet nichts mehr: auch sie wird aus dieser
+		// Instanz festgenagelt.
+		assertEquals("player", cachemod.owner());
 		assertEquals("c".repeat(64), cachemod.sha256(), "festgenagelt aus der Instanz");
 
 		ScConfig.AllowedEntry norisk = config.allowedMods().stream()
 				.filter(entry -> "norisk".equals(entry.id())).findFirst().orElseThrow();
-		assertTrue(norisk.isLauncherOwned(),
+		assertTrue(norisk.usesModpack(),
 				"die .noriskpack belegt die eigene Mod als Launcher-Mod");
 
 		assertEquals(1, config.allowedResourcePacks().size());
@@ -414,12 +416,12 @@ public class DraftRoundTripTest {
 		// Der Server: die Injection mit Datei ist erlaubt, die ohne Datei nicht.
 		assertTrue(ServerArtefactAudit.agents(
 				List.of(new ModReportPayload.ArtefactInfo("Injection", "gut-agent.jar", "",
-						"hash-agent", "player", "gut-agent.jar")),
+						"hash-agent", "gut-agent.jar")),
 				config.allowedAgents()).isClean());
 
 		assertFalse(ServerArtefactAudit.agents(
 				List.of(new ModReportPayload.ArtefactInfo("Injection", "JDK_JAVA_OPTIONS", "",
-						"", "player", "")),
+						"", "")),
 				config.allowedAgents()).isClean(),
 				"die Injection ohne Datei bleibt ein Verstoss");
 	}

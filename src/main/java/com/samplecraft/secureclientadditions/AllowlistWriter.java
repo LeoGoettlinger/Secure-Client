@@ -100,10 +100,19 @@ public final class AllowlistWriter {
 	 * @param loaded whether the mod is loaded in the game right now - a jar of the
 	 *     instance that the loader did not load gets its entry as well, and the hint
 	 *     says so, because the administrator has to decide whether it may be used
+	 * @param optional whether the file may be missing
 	 */
 	public record Entry(String id, String name, String version, String sha256, String target,
 			String file, String url, String owner, String modId, boolean versionFromJar,
-			boolean complete, boolean loaded) {
+			boolean complete, boolean loaded, boolean optional) {
+		/** An entry that is required - the form the builders use without the optionality. */
+		public Entry(String id, String name, String version, String sha256, String target,
+				String file, String url, String owner, String modId, boolean versionFromJar,
+				boolean complete, boolean loaded) {
+			this(id, name, version, sha256, target, file, url, owner, modId, versionFromJar,
+				complete, loaded, false);
+		}
+
 		/** What the administrator has to do with this entry. */
 		public String hint() {
 			String hint = hintOfEntry();
@@ -131,21 +140,18 @@ public final class AllowlistWriter {
 
 				if (sha256 != null && !sha256.isBlank()) {
 					if (!complete) {
-						// Die Mod kommt aus dem Cache des Launchers und steht noch
-						// nicht in der Allowlist. Sie ist mit dem Hash dieser
-						// Instanz festgenagelt - das ist der Zustand genau dieser
-						// Instanz, nicht der aller Spieler.
-						return "Diese Mod kommt aus dem Cache des Launchers und steht noch "
-								+ "nicht in der Allowlist. Sie ist mit SHA-256 und Version "
-								+ "aus dieser Instanz festgenagelt und damit fuer alle "
-								+ "Spieler erlaubt. Bitte pruefen: Ist es eine eigene Mod "
-								+ "aus der .noriskpack, bleibt der Eintrag so - die JAR "
-								+ "gehoert nicht ins ModPack-Repository. Ist es eine Mod "
-								+ "des offiziellen Packs, traegt hier die Adresse aus dem "
-								+ "offiziellen Pack ein und entferne SHA-256 und Version - "
-								+ "sonst meldet jede andere Baustufe einen Verstoss. Ist "
-								+ "es eine Mod, die nur der Spieler geholt hat, loesche "
-								+ "den Eintrag.";
+						// Ein uebernommener Eintrag mit Hash, aber ohne Adresse:
+						// der Hash stammt aus einer Instanz und gilt fuer alle
+						// Spieler - das muss der Administrator bestaetigen.
+						return "Dieser Eintrag nennt die Mod mit SHA-256 und Version, "
+								+ "aber ohne Adresse. Bitte pruefen: Ist es eine eigene "
+								+ "Mod aus der .noriskpack, bleibt der Eintrag so - die "
+								+ "JAR gehoert nicht ins ModPack-Repository. Ist es eine "
+								+ "Mod des offiziellen Packs, traegt hier die Adresse "
+								+ "aus dem offiziellen Pack ein und entferne SHA-256 und "
+								+ "Version - sonst meldet jede andere Baustufe einen "
+								+ "Verstoss. Ist es eine Mod, die nur der Spieler geholt "
+								+ "hat, loesche den Eintrag.";
 					}
 
 					// Die eigene Mod des Administrators. Sie kommt aus der .noriskpack
@@ -154,7 +160,7 @@ public final class AllowlistWriter {
 					return "Diese Mod liefert der Launcher aus der .noriskpack des "
 							+ "Administrators. Sie ist mit SHA-256 und Version festgenagelt. "
 							+ "Ihre JAR gehoert nicht ins ModPack-Repository - der Client "
-							+ "installiert sie nicht, sonst laeuft die Mod zweimal im Spiel.";
+							+ "laedt keine Dateien herunter, er vergleicht nur.";
 				}
 
 				return "Diese Mod kommt aus dem offiziellen Pack. Ihre Adresse fehlt - bitte aus "
@@ -167,20 +173,21 @@ public final class AllowlistWriter {
 			}
 
 			if (OWNER_PLAYER.equals(owner) && sha256 != null && !sha256.isBlank()) {
-				// Die Mod liegt im Mods-Ordner der Instanz. Der Pfad kann nicht
-				// unterscheiden, ob das die eigene Mod des Administrators aus der
-				// .noriskpack ist oder eine Mod des Spielers. Liegt die .noriskpack
-				// im Spielverzeichnis, hat der Generator es schon getan - dann
-				// stuende dieser Eintrag gar nicht hier. Sonst kann es der
-				// Generator (scripts/generate_allowlist.py --noriskpack).
-				return "Diese Mod liegt im Mods-Ordner der Instanz. Ist es deine eigene Mod "
-						+ "aus der .noriskpack, setze den Besitzer auf 'launcher' - dann "
-						+ "liefert der Launcher sie und der Client fasst sie nicht an. Der "
-						+ "Pfad kann das nicht unterscheiden; der Generator "
-						+ "(scripts/generate_allowlist.py --noriskpack) kann es, und der "
-						+ "Entwurf auch, wenn die .noriskpack im Spielverzeichnis liegt. "
-						+ "Die JAR gehoert nicht ins ModPack-Repository - der Client "
-						+ "installiert sie nicht, sonst laeuft die Mod zweimal im Spiel.";
+				// Festgenagelt aus dieser Instanz: der Eintrag gilt fuer alle
+				// Spieler, also muss der Administrator sagen, was die Mod ist.
+				// Ob sie in der .noriskpack steht, kann der Entwurf nur wissen,
+				// wenn die .noriskpack im Spielverzeichnis liegt - sonst kann
+				// es der Generator (scripts/generate_allowlist.py --noriskpack).
+				return "Diese Mod ist mit SHA-256 und Version aus dieser Instanz "
+						+ "festgenagelt und gilt damit fuer alle Spieler. Bitte "
+						+ "pruefen: Ist es deine eigene Mod aus der .noriskpack, "
+						+ "bleibt der Eintrag so - die JAR gehoert nicht ins "
+						+ "ModPack-Repository, der Launcher liefert sie. Ist es "
+						+ "eine Mod des offiziellen Packs, traegt hier die Adresse "
+						+ "aus dem offiziellen Pack ein und entferne SHA-256 und "
+						+ "Version - sonst meldet jede andere Baustufe einen "
+						+ "Verstoss. Ist es eine Mod, die nur der Spieler geholt "
+						+ "hat, loesche den Eintrag.";
 			}
 
 			return "";
@@ -457,6 +464,7 @@ public final class AllowlistWriter {
 				// decides what his file says, not the draft.
 				known.versionFromJar(),
 				true,
+				known.optional(),
 				// Ein Eintrag, der schon steht, ist nicht "die nicht geladene JAR
 				// aus der Instanz" - der Hinweis auf das Nicht-Geladensein gehoert
 				// nur zu den neuen Eintraegen.
@@ -531,6 +539,12 @@ public final class AllowlistWriter {
 			return null;
 		}
 
+		if (ArtefactRules.isPartOfTheInstallation(id)) {
+			// Das Spiel selbst, der Loader und die Java-Laufzeit stehen nie in
+			// der Allowlist - sie sind keine Mod der Instanz.
+			return null;
+		}
+
 		boolean proven = noriskpackFiles != null && noriskpackFiles.contains(target);
 
 		if (proven) {
@@ -548,15 +562,13 @@ public final class AllowlistWriter {
 
 		OfficialPack.Entry official = findOfficial(officialPack, mod);
 
-		if (official != null && mod.pathOwner() == ArtefactOwner.LAUNCHER) {
-			// Eine Mod des offiziellen Packs aus dem Cache des Launchers: die
-			// Adresse kennt das Pack, der Hash dieser einen Baustufe wuerde bei
-			// jedem anderen Spieler eine Meldung erzeugen. Der Eintrag ist fertig -
-			// er braucht keine Datei und keinen Hash, der Launcher liefert die Mod
-			// selbst.
-			//
-			// Eine Datei im Mods-Ordner des Spielers bleibt eine Spielerdatei,
-			// auch wenn das Pack die Mod nennt - der Besitzer kommt vom Pfad.
+		if (official != null) {
+			// Die Mod gehoert zum offiziellen Pack: die Adresse kennt das Pack, der
+			// Hash dieser einen Baustufe wuerde bei jedem anderen Spieler eine
+			// Meldung erzeugen. Der Eintrag ist fertig - er braucht keine Datei und
+			// keinen Hash, der Launcher liefert die Mod selbst. Wo die Datei der
+			// Instanz liegt, entscheidet nichts mehr: das Pack nennt die Mod, also
+			// bekommt sie den Eintrag des Packs.
 			String name = mod.name() == null || mod.name().isBlank() ? official.name()
 					: mod.name();
 			String modId = official.id() == null || official.id().isBlank()
@@ -573,24 +585,13 @@ public final class AllowlistWriter {
 			return null;
 		}
 
-		String owner;
-		boolean complete;
-
-		if (mod.pathOwner() == ArtefactOwner.LAUNCHER) {
-			// Aus dem Cache des Launchers, aber weder die .noriskpack noch das
-			// offizielle Pack nennt die Mod. Festgenagelt aus dieser Instanz -
-			// und als nicht fertig markiert, bis der Administrator sagt, was
-			// sie ist.
-			owner = OWNER_LAUNCHER;
-			complete = false;
-		} else if (mod.pathOwner() == ArtefactOwner.PLAYER) {
-			owner = OWNER_PLAYER;
-			complete = true;
-		} else {
-			// Installation (Spiel, Loader, Java-Laufzeit) und der Cache dieser
-			// Mod selbst sind keine Mods der Instanz.
-			return null;
-		}
+		// Weder die .noriskpack noch das offizielle Pack kennt die Mod: sie wird
+		// mit dem Hash dieser Instanz festgenagelt. Der Besitzer "player" sagt
+		// nur noch, dass der Eintrag aus der Instanz kommt - die Pruefung liest
+		// ihn nicht. Der Hinweis des Eintrags sagt dem Administrator, was er
+		// hier pruefen muss.
+		String owner = OWNER_PLAYER;
+		boolean complete = true;
 
 		String version = mod.version() == null ? "" : mod.version();
 
@@ -612,12 +613,7 @@ public final class AllowlistWriter {
 	 */
 	private static OfficialPack.Entry findOfficial(List<OfficialPack.Entry> officialPack,
 			ModPackCompare.LoadedMod mod) {
-		if (officialPack == null || officialPack.isEmpty()
-				|| (mod.pathOwner() != null && mod.pathOwner() != ArtefactOwner.LAUNCHER
-						&& mod.pathOwner() != ArtefactOwner.PLAYER)) {
-			// Die Installation (Spiel, Loader, Java-Laufzeit) und der Cache dieser
-			// Mod selbst sind keine Moduln der Instanz - ein Gleichname aus dem
-			// offiziellen Pack macht sie nicht zu einem.
+		if (officialPack == null || officialPack.isEmpty()) {
 			return null;
 		}
 
@@ -668,13 +664,12 @@ public final class AllowlistWriter {
 					+ "kann sie nicht eingetragen werden. Sie wird nicht eingetragen.";
 		}
 
-		if (mod.pathOwner() == ArtefactOwner.SECURE_CLIENT) {
-			return "Sie liegt im Cache dieser Mod und ist keine Mod der Instanz. "
-					+ "Sie wird nicht eingetragen.";
+		if (ArtefactRules.isPartOfTheInstallation(mod.id())) {
+			return "Sie gehoert zur Installation (Spiel, Loader oder Java-Laufzeit) und muss "
+					+ "nicht in der Allowlist stehen. Sie wird nicht eingetragen.";
 		}
 
-		return "Sie gehoert zur Installation (Spiel, Loader oder Java-Laufzeit) und muss "
-				+ "nicht in der Allowlist stehen. Sie wird nicht eingetragen.";
+		return "Sie konnte nicht eingetragen werden. Sie wird nicht eingetragen.";
 	}
 
 	/**
@@ -697,7 +692,7 @@ public final class AllowlistWriter {
 
 		return new Entry(entry.id(), entry.name(), entry.version(), entry.sha256(), entry.target(),
 				entry.file(), entry.url(), entry.owner(), entry.modId(), entry.versionFromJar(),
-				complete && entry.complete(), entry.loaded());
+				complete && entry.complete(), entry.loaded(), entry.optional());
 	}
 
 	/**
@@ -733,11 +728,10 @@ public final class AllowlistWriter {
 		put(object, "owner", entry.owner());
 		put(object, "modId", entry.modId());
 
-		// Der Client laedt eine Datei des Launchers und eine Datei des Spielers nicht.
-		// Ein Eintrag, der trotzdem eine Datei im ModPack nennt, waere ein Fehler des
-		// Administrators - der Entwurf schreibt sie nicht mit.
-		if (!OWNER_LAUNCHER.equals(entry.owner()) && !OWNER_PLAYER.equals(entry.owner())) {
-			put(object, "file", entry.file());
+		put(object, "file", entry.file());
+
+		if (entry.optional()) {
+			object.addProperty("optional", true);
 		}
 
 		if (entry.versionFromJar() && entry.version() != null && !entry.version().isBlank()) {

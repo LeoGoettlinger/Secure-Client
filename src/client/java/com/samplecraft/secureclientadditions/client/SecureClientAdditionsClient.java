@@ -1,18 +1,12 @@
 package com.samplecraft.secureclientadditions.client;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.samplecraft.secureclientadditions.ArtefactAction;
-import com.samplecraft.secureclientadditions.ArtefactOwner;
-import com.samplecraft.secureclientadditions.ArtefactOwnership;
-import com.samplecraft.secureclientadditions.ArtefactRules;
 import com.samplecraft.secureclientadditions.JvmInjection;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.AdminSettings;
 import com.samplecraft.secureclientadditions.config.ModPackRepository;
-import com.samplecraft.secureclientadditions.config.NoRiskConfigWriter;
 import com.samplecraft.secureclientadditions.config.ScConfig;
 import com.samplecraft.secureclientadditions.config.ScConfigService;
 import com.samplecraft.secureclientadditions.net.AdminActionPayload;
@@ -41,9 +35,12 @@ import net.minecraft.network.chat.Component;
 /**
  * Client side of the mod.
  *
- * <p>The client checks the installed mods, resource packs and shaders against the allow list of
- * the mod pack repository, resets everything that is not allowed, replaces the "Mehrspieler"
- * button with a "Server Spielen" button and shows the ban screen the server sends.</p>
+ * <p>The client checks the installed mods, resource packs, shaders and injections against the
+ * allow list of the mod pack repository. It never changes a file: what does not fit is reported
+ * to the player - at the start of the game and when he wants to join a server - and to the
+ * server. The client replaces the "Mehrspieler" button with a "Server Spielen" button and shows
+ * the ban screen the server sends. The only file it ever writes is its own jar, when the mod
+ * pack names a newer version of the mod itself.</p>
  */
 public final class SecureClientAdditionsClient implements ClientModInitializer {
 	/** Number of ticks the mod waits before the first check runs. */
@@ -54,10 +51,9 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 
 	private static volatile boolean checksDone;
 	private static volatile boolean artefactsChecked;
-	private static volatile boolean missingReported;
 	private static volatile boolean restartRequested;
-	private static volatile boolean filesSynced;
-	private static volatile String lastViolation;
+	/** Whether the warning screen was already shown at the start of this game. */
+	private static volatile boolean startupWarningShown;
 	private static volatile String nonce = "";
 
 	/**
@@ -168,15 +164,11 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 		});
 	}
 
-	/** Applies everything the mod pack defines: forced config files and the allowed files. */
+	/** Starts the first check once the configuration of the mod pack is there. */
 	private void applyConfiguration(ScConfig.Data config) {
-		ModPackRepository repository = ScConfigService.get().repository();
-
-		if (config.forceConfigFilesEnabled()) {
-			NoRiskConfigWriter.applyForcedConfigs(config, repository);
-		}
-
-		syncFiles(config, repository);
+		// The forced config files of the mod pack are no longer written: the mod
+		// does not change a file of the player - not even a config file. What the
+		// pack defines in its repository is checked, never downloaded or written.
 
 		// The artefacts are checked as soon as the configuration is available and not only
 		// in the tick handler. A hack client is a mod that is loaded when the game starts -
@@ -197,7 +189,7 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 
 		// The check only runs when the configuration was really loaded from the mod pack.
 		// Otherwise the default values would be used and everything would look forbidden.
-		if (ScConfigService.get().lastFetch() <= 0 || !filesSynced) {
+		if (ScConfigService.get().lastFetch() <= 0) {
 			return;
 		}
 
@@ -226,36 +218,6 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 		// The tick handler checks again after a moment, then the resource packs and the
 		// shaders are checked as well - they are only fully loaded when the game runs.
 		runChecks(client, config);
-	}
-
-	/**
-	 * Downloads the allowed files of the mod pack, so that the client always uses the current
-	 * version of them. When a file changed, the game is restarted, because the new version is
-	 * only used after the restart.
-	 */
-	private void syncFiles(ScConfig.Data config, ModPackRepository repository) {
-		if (!config.restoreMissingFiles()) {
-			filesSynced = true;
-			return;
-		}
-
-		List<Path> updated = ScResetter.syncAllowedFiles(config, repository);
-
-		filesSynced = true;
-
-		if (updated.isEmpty()) {
-			return;
-		}
-
-		SecureClientAdditions.LOGGER.info("{} allowed files were updated, the game is restarted",
-				updated.size());
-
-		Minecraft client = Minecraft.getInstance();
-
-		client.execute(() -> {
-			SecureClientAdditionsClient.requestRestart();
-			ScResetter.restart(client);
-		});
 	}
 
 	private void registerReceivers() {
@@ -424,12 +386,6 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 			return;
 		}
 
-		// The check waits for the files of the mod pack, so that an old version of a mod is not
-		// removed while it is being updated.
-		if (!filesSynced) {
-			return;
-		}
-
 		if (checksDone) {
 			// The artefacts are checked again in a regular interval, so that mods that are
 			// installed while the game is running are found as well. The mod pack decides
@@ -489,12 +445,9 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 					// Der Report, den der Server anfragt, muss sie nicht mehr hashen.
 					AdminArtefacts.refresh();
 
-					// Das Ergebnis wird hier verarbeitet, nicht ueber client.execute:
-					// das Sperren der Dateien ist eine Arbeit auf der Platte, und
-					// der Bildschirm wird von ScResetter selbst ueber client.execute
-					// bedient. So passiert genau das, was vorher passiert ist -
-					// nur ohne, dass der Thread, der das Spiel zeichnet, darauf
-					// warten muss.
+					// Das Ergebnis wird hier verarbeitet. Den Warnbildschirm oeffnet
+					// applyCheck selbst ueber client.execute - der Thread, der das
+					// Spiel zeichnet, muss nicht auf die Pruefung warten.
 					applyCheck(client, config, result);
 				})
 				.whenComplete((result, error) -> {
@@ -512,7 +465,11 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 	}
 
 	/**
-	 * Takes the result of the check and does what it says.
+	 * Takes the result of the check.
+	 *
+	 * <p>The result is kept for the join gate and for the report to the server. Nothing is
+	 * changed on the disk: a problem is reported to the player at the start of the game (once,
+	 * on the title screen) and blocks the join to a server until he fixes it himself.</p>
 	 *
 	 * @param client the game
 	 * @param config the configuration of the mod pack
@@ -523,11 +480,9 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 			return;
 		}
 
-		// The result is kept: the answer to the challenge of the server names the
-		// findings of the last check, even when the check ran a while ago.
+		// The result is kept: the join gate of the "Server Spielen" button and the answer to
+		// the challenge of the server both work with the findings of the last check.
 		lastResult = result;
-
-		reportMissingLauncherFiles(config);
 
 		if (result.isClean()) {
 			SecureClientAdditions.LOGGER.info("All installed artefacts are allowed ({} checked)", result.allowed().size());
@@ -535,16 +490,70 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 			return;
 		}
 
-		SecureClientAdditions.LOGGER.info("The check found {} not allowed artefacts - they are blocked now",
+		SecureClientAdditions.LOGGER.info("The check found {} problems - the player has to change them himself",
 				result.violations().size());
 
 		for (ArtefactChecker.Violation violation : result.violations()) {
 			SecureClientAdditions.LOGGER.warn("Not allowed {}: {}", violation.kind().label(), violation);
 		}
 
-		lastViolation = result.violations().get(0).toString();
-		ScResetter.reset(client, config, result);
 		sendReport(client, config, result);
+		showStartupWarning(client, result);
+	}
+
+	/**
+	 * Shows the problems on the title screen - once per start of the game.
+	 *
+	 * <p>Only the title screen is replaced: a player who is already in a world (singleplayer
+	 * included) is not pulled out of it. From the warning screen he closes back into the main
+	 * menu and can play - the block only applies to joining a server.</p>
+	 *
+	 * @param client the game
+	 * @param result what the check found
+	 */
+	private void showStartupWarning(Minecraft client, ArtefactChecker.Result result) {
+		client.execute(() -> {
+			if (startupWarningShown || result.isClean()) {
+				return;
+			}
+
+			if (!(client.gui.screen() instanceof TitleScreen title)) {
+				return;
+			}
+
+			startupWarningShown = true;
+			client.gui.setScreen(new ScProblemScreen(result.violations(), ScProblemScreen.Mode.STARTUP,
+					title, null));
+		});
+	}
+
+	/**
+	 * Runs the check now and hands the result to the callback on the client thread.
+	 *
+	 * <p>The problem screen uses it for its "Erneut pruefen" button: the player changes a
+	 * resource pack in the game and wants to know at once whether he may join now.</p>
+	 *
+	 * @param client the game
+	 * @param callback what receives the result
+	 */
+	public static void checkNow(Minecraft client, java.util.function.Consumer<ArtefactChecker.Result> callback) {
+		ScConfig.Data config = ScConfigService.get().config();
+
+		CHECKER.submit(() -> {
+			ArtefactChecker.Result result;
+
+			try {
+				result = ArtefactChecker.check(config);
+			} catch (Throwable t) {
+				SecureClientAdditions.LOGGER.error("The check could not run: {}", t.toString(), t);
+				result = new ArtefactChecker.Result(List.of(), List.of());
+			}
+
+			lastResult = result;
+			ArtefactChecker.Result found = result;
+
+			client.execute(() -> callback.accept(found));
+		});
 	}
 
 	/**
@@ -592,15 +601,12 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 		// Spiel zeichnet.
 		ScAdminData known = AdminArtefacts.isReady() ? AdminArtefacts.current() : null;
 
-		List<ModReportPayload.ArtefactInfo> packs = reportedArtefacts(config,
-				known == null ? InstalledArtefacts.resourcePacks() : known.resourcePacks(),
-				config.allowedResourcePacks());
-		List<ModReportPayload.ArtefactInfo> shaders = reportedArtefacts(config,
-				known == null ? InstalledArtefacts.shaders() : known.shaders(),
-				config.allowedShaders());
-		List<ModReportPayload.ArtefactInfo> agents = reportedArtefacts(config,
-				known == null ? InstalledArtefacts.injections() : known.injections(),
-				config.allowedAgents());
+		List<ModReportPayload.ArtefactInfo> packs = reportedArtefacts(
+				known == null ? InstalledArtefacts.resourcePacks() : known.resourcePacks());
+		List<ModReportPayload.ArtefactInfo> shaders = reportedArtefacts(
+				known == null ? InstalledArtefacts.shaders() : known.shaders());
+		List<ModReportPayload.ArtefactInfo> agents = reportedArtefacts(
+				known == null ? InstalledArtefacts.injections() : known.injections());
 
 		// Der Beweis umfasst auch die drei Listen: eine Liste, die nicht im Beweis
 		// steht, koennte auf dem Weg geaendert werden. Er umfasst ausserdem die
@@ -629,50 +635,39 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 				mods.size(), status);
 	}
 
-	/** The mods that are loaded, with the owner of every file. */
+	/** The mods that are loaded, with the name of the file each one was loaded from. */
 	private static List<ModReportPayload.ModInfo> reportedMods(ScConfig.Data config) {
 		List<ModReportPayload.ModInfo> mods = new ArrayList<>();
-		ArtefactOwnership ownership = InstalledArtefacts.ownership();
 
 		for (InstalledArtefacts.Artefact artefact : InstalledArtefacts.mods()) {
-			ScConfig.AllowedEntry entry = ArtefactChecker.findEntry(config.allowedMods(), artefact);
-			ArtefactOwner owner = ArtefactRules.ownerOf(entry, ownership.ownerOf(artefact.file()),
-					false, artefact.fileName());
-
 			// Der Name der Datei gehoert in den Report: die Allowlist kann eine Datei
 			// benennen und nicht nur eine Mod. Nur mit dem Namen weiss der Server,
 			// ob die Datei auf der Platte die erlaubte ist.
 			mods.add(new ModReportPayload.ModInfo(artefact.id(), artefact.name(), artefact.version(),
-					artefact.sha256(), owner.name(), artefact.fileName()));
+					artefact.sha256(), artefact.fileName()));
 		}
 
 		return mods;
 	}
 
 	/**
-	 * The resource packs, the shaders or the injections, with the owner of every file.
+	 * The resource packs, the shaders or the injections that are installed.
 	 *
-	 * <p>Only the files of the player are reported. A file of the launcher is not his and
-	 * must not be held against him.</p>
+	 * <p>For the packs and the shaders that is every file in the folder of the player -
+	 * activated or not. The server compares the whole folder with the allow list, exactly
+	 * like the client.</p>
 	 *
-	 * @param config the configuration of the mod pack
 	 * @param artefacts the files of the player
-	 * @param allowList the entries of the mod pack for this kind of file
 	 * @return the files for the report
 	 */
-	private static List<ModReportPayload.ArtefactInfo> reportedArtefacts(ScConfig.Data config,
-			List<InstalledArtefacts.Artefact> artefacts, List<ScConfig.AllowedEntry> allowList) {
+	private static List<ModReportPayload.ArtefactInfo> reportedArtefacts(
+			List<InstalledArtefacts.Artefact> artefacts) {
 		List<ModReportPayload.ArtefactInfo> reported = new ArrayList<>();
-		ArtefactOwnership ownership = InstalledArtefacts.ownership();
 
 		for (InstalledArtefacts.Artefact artefact : artefacts == null
 				? List.<InstalledArtefacts.Artefact>of() : artefacts) {
-			ScConfig.AllowedEntry entry = ArtefactChecker.findEntry(allowList, artefact);
-			ArtefactOwner owner = ArtefactRules.ownerOf(entry, ownership.ownerOf(artefact.file()),
-					false, artefact.fileName());
-
 			reported.add(new ModReportPayload.ArtefactInfo(artefact.kind().label(), artefact.name(),
-					artefact.version(), artefact.sha256(), owner.name(), artefact.fileName()));
+					artefact.version(), artefact.sha256(), artefact.fileName()));
 		}
 
 		return reported;
@@ -684,8 +679,7 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 
 		for (ArtefactChecker.Violation violation : result.violations()) {
 			findings.add(new ModReportPayload.Finding(violation.kind().label(), violation.id(),
-					violation.name(), violation.version(), violation.actualHash(), violation.owner().name(),
-					violation.action().name(), violation.reason(),
+					violation.name(), violation.version(), violation.actualHash(), violation.reason(),
 					violation.file() == null ? "" : violation.file().toString()));
 		}
 
@@ -694,28 +688,8 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 
 	/** The status of the check for the report. */
 	private static ModReportPayload.Status statusOf(ArtefactChecker.Result result) {
-		if (result == null || result.violations().isEmpty()) {
-			return ModReportPayload.Status.OK;
-		}
-
-		boolean agent = false;
-
-		for (ArtefactChecker.Violation violation : result.violations()) {
-			if (violation.action() == ArtefactAction.BLOCK
-					&& violation.kind() == InstalledArtefacts.Kind.AGENT) {
-				agent = true;
-			}
-		}
-
-		if (agent) {
-			return ModReportPayload.Status.FAILED;
-		}
-
-		if (!result.blocks().isEmpty()) {
-			return ModReportPayload.Status.BLOCKED;
-		}
-
-		return ModReportPayload.Status.REPORTED;
+		return result == null || result.isClean() ? ModReportPayload.Status.OK
+				: ModReportPayload.Status.VIOLATED;
 	}
 
 	/**
@@ -797,35 +771,6 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 		return names;
 	}
 
-	/**
-	 * Says which files of the launcher are missing.
-	 *
-	 * <p>The client does not install a file of the launcher - the launcher has to deliver
-	 * it. A missing one is therefore invisible for the player, and the mod pack cannot be
-	 * fixed by the client either. The report is written once per session: the check runs
-	 * again and again, and the same line would be in the log over and over again.</p>
-	 */
-	private static void reportMissingLauncherFiles(ScConfig.Data config) {
-		if (missingReported) {
-			return;
-		}
-
-		missingReported = true;
-
-		List<ScConfig.AllowedEntry> missing = ArtefactChecker.missingLauncherFiles(config.allowedMods(),
-				InstalledArtefacts.mods());
-
-		for (ScConfig.AllowedEntry entry : missing) {
-			SecureClientAdditions.LOGGER.warn("The mod {} belongs to the launcher, but it is not installed - "
-					+ "the launcher has to deliver it, the client does not install it", entry.name());
-		}
-	}
-
-	/** The last violation that was detected, used by the reset screen. */
-	public static String lastViolation() {
-		return lastViolation;
-	}
-
 	/** Marks the restart as requested so that the tick handler stops working on the client. */
 	public static void requestRestart() {
 		restartRequested = true;
@@ -836,8 +781,64 @@ public final class SecureClientAdditionsClient implements ClientModInitializer {
 		return Component.literal(config.serverLabel().isBlank() ? "Server Spielen" : config.serverLabel());
 	}
 
-	/** Connects directly to the server of the mod pack. */
+	/**
+	 * Connects directly to the server of the mod pack - when the check of the game allows it.
+	 *
+	 * <p>Every join goes through here (the button of the title screen is the button of this
+	 * mod). When the last check found problems, the connection is not made: the player gets
+	 * the screen that names every problem and how he changes it, and the "Erneut pruefen"
+	 * button there. Nothing is changed on his disk - he fixes his game himself.</p>
+	 *
+	 * @param client the client
+	 * @param config the configuration of the mod pack
+	 */
 	public static void connectToServer(Minecraft client, ScConfig.Data config) {
+		ArtefactChecker.Result result = lastResult;
+
+		if (result == null && canBeChecked(client, config)) {
+			// No check ran yet in this game (the configuration arrived late, for example).
+			// The join click runs it now - hashing the files takes a moment, but the
+			// alternative would be to let an unchecked game onto the server.
+			result = ArtefactChecker.check(config);
+			lastResult = result;
+		}
+
+		if (result != null && !result.isClean()) {
+			client.gui.setScreen(new ScProblemScreen(result.violations(), ScProblemScreen.Mode.JOIN,
+					client.gui.screen(), () -> connectDirect(client, config)));
+			return;
+		}
+
+		connectDirect(client, config);
+	}
+
+	/**
+	 * Whether the game of this player is checked at all right now.
+	 *
+	 * <p>Without a loaded configuration there is nothing to check against. And a player who
+	 * stands on the allowed usernames of the mod pack and switched the checks for himself
+	 * off is not checked either - the same rule the tick handler applies.</p>
+	 *
+	 * @param client the client
+	 * @param config the configuration of the mod pack
+	 * @return whether the join gate applies
+	 */
+	private static boolean canBeChecked(Minecraft client, ScConfig.Data config) {
+		if (ScConfigService.get().lastFetch() <= 0) {
+			return false;
+		}
+
+		try {
+			String username = client.getGameProfile().name();
+
+			return !(config.isAllowedUsername(username) && !AdminSettings.get().checksForMe());
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
+	/** Connects to the server of the mod pack, without any check. */
+	private static void connectDirect(Minecraft client, ScConfig.Data config) {
 		String address = config.serverHostPort();
 
 		if (address.isBlank()) {

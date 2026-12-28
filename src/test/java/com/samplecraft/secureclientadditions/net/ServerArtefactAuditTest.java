@@ -16,7 +16,7 @@ public class ServerArtefactAuditTest {
 	/** A file that the client reported. */
 	private static ModReportPayload.ArtefactInfo artefakt(String kind, String name, String hash,
 			String file) {
-		return new ModReportPayload.ArtefactInfo(kind, name, "", hash, "player", file);
+		return new ModReportPayload.ArtefactInfo(kind, name, "", hash, file);
 	}
 
 	/** An entry of the allow list. */
@@ -88,20 +88,40 @@ public class ServerArtefactAuditTest {
 	@Test
 	public void eineAllowlistDieDieDateiNichtNenntIstEinVerstoss() {
 		// Die Allowlist nennt eine andere Datei - der Pack des Spielers ist nicht
-		// die erlaubte Datei.
+		// die erlaubte Datei. Und der erlaubte Pack selbst fehlt im Report.
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
 				List.of(artefakt("Resource Pack", "evil.zip", "abc", "evil.zip")),
 				List.of(eintrag("gut.zip", "gut.zip", "abc", "modpack")));
 
-		assertEquals(1, result.violations().size());
+		assertEquals(2, result.violations().size());
+		assertEquals("evil.zip", result.violations().get(0).name());
+		assertEquals("gut.zip", result.violations().get(1).name());
+		assertTrue(result.violations().get(1).reason().contains("fehlt"),
+				result.violations().get(1).reason());
 	}
 
 	@Test
-	public void einLeererReportIstKeinVerstoss() {
+	public void einFehlenderErlaubterPackIstEinVerstoss() {
+		// Die Allowlist verlangt den Pack - fehlt er im Report, fehlt er im Spiel.
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(List.of(),
 				List.of(eintrag("gut.zip", "gut.zip", "abc", "modpack")));
 
-		assertTrue(result.isClean(), "ohne Dateien gibt es nichts zu melden");
+		assertEquals(1, result.violations().size());
+		assertEquals("gut.zip", result.violations().get(0).name());
+		assertTrue(result.violations().get(0).reason().contains("fehlt"),
+				result.violations().get(0).reason());
+	}
+
+	@Test
+	public void einFehlenderOptionalerPackIstKeinVerstoss() {
+		// Ein optionaler Eintrag darf fehlen.
+		ScConfig.AllowedEntry optional = new ScConfig.AllowedEntry("gut.zip", "gut.zip", "",
+				"abc", "", "", "gut.zip", "", "modpack", false, true);
+
+		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(List.of(),
+				List.of(optional));
+
+		assertTrue(result.isClean(), "ein optionaler Pack darf fehlen");
 	}
 
 	@Test
@@ -110,8 +130,7 @@ public class ServerArtefactAuditTest {
 		// der Server die Datei nicht pruefen - und was er nicht pruefen kann,
 		// darf er nicht freigeben.
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
-				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "", "",
-						"player", "gut.zip")),
+				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "", "", "gut.zip")),
 				List.of(eintrag("gut.zip", "gut.zip", "abc", "modpack")));
 
 		assertEquals(1, result.violations().size(), "ohne Hash darf kein Pack freigegeben werden");
@@ -124,8 +143,7 @@ public class ServerArtefactAuditTest {
 		// Die Allowlist nennt eine Datei. Ohne den Namen des Files im Report kann
 		// der Server nicht sagen, ob die Datei die erlaubte ist.
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
-				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "", "abc",
-						"player", "")),
+				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "", "abc", "")),
 				List.of(eintrag("gut.zip", "gut.zip", "abc", "modpack")));
 
 		assertEquals(1, result.violations().size(), "ohne Dateinamen darf kein Pack freigegeben werden");
@@ -137,8 +155,7 @@ public class ServerArtefactAuditTest {
 				"1.2.3", "", "gut.zip", "", "modpack", false);
 
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
-				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "1.0.0", "abc",
-						"player", "gut.zip")),
+				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "1.0.0", "abc", "gut.zip")),
 				List.of(mitVersion));
 
 		assertEquals(1, result.violations().size(), "eine andere Version ist ein Verstoss");
@@ -155,8 +172,7 @@ public class ServerArtefactAuditTest {
 				"1.2.3", "", "gut.zip", "", "modpack", false);
 
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
-				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "", "abc",
-						"player", "gut.zip")),
+				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "", "abc", "gut.zip")),
 				List.of(mitVersion));
 
 		assertTrue(result.isClean(), "ohne Version im Report gibt es nichts zu vergleichen");
@@ -168,8 +184,7 @@ public class ServerArtefactAuditTest {
 				"1.2.3", "", "gut.zip", "", "modpack", false);
 
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
-				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "1.2.3", "abc",
-						"player", "gut.zip")),
+				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "1.2.3", "abc", "gut.zip")),
 				List.of(mitVersion));
 
 		assertTrue(result.isClean(), "die erlaubte Version darf kein Verstoss sein");
@@ -179,8 +194,7 @@ public class ServerArtefactAuditTest {
 	public void eineAllowlistOhneHashErlaubtAuchOhneHash() {
 		// Wenn die Allowlist keinen Hash nennt, gibt es keinen zu pruefen.
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
-				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "", "",
-						"player", "gut.zip")),
+				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "", "", "gut.zip")),
 				List.of(eintrag("gut.zip", "gut.zip", "", "modpack")));
 
 		assertTrue(result.isClean(), "ohne Hash in der Allowlist gibt es nichts zu pruefen");
@@ -278,9 +292,10 @@ public class ServerArtefactAuditTest {
 	}
 
 	@Test
-	public void einKaputterReportIstKeinVerstoss() {
+	public void einKaputterEintragIstKeinAbsturz() {
 		// Eine Liste mit einem kaputten Eintrag - der Server darf daran nicht
-		// sterben.
+		// sterben. Der erlaubte Pack fehlt in diesem Report, also wird er
+		// gemeldet - der kaputte Eintrag aendert daran nichts.
 		java.util.List<ModReportPayload.ArtefactInfo> kaputt =
 				new java.util.ArrayList<ModReportPayload.ArtefactInfo>();
 		kaputt.add(null);
@@ -288,6 +303,8 @@ public class ServerArtefactAuditTest {
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(kaputt,
 				List.of(eintrag("gut.zip", "gut.zip", "abc", "modpack")));
 
-		assertTrue(result.isClean(), "ein kaputter Eintrag darf keinen Verstoss machen");
+		assertEquals(1, result.violations().size());
+		assertTrue(result.violations().get(0).reason().contains("fehlt"),
+				result.violations().get(0).reason());
 	}
 }

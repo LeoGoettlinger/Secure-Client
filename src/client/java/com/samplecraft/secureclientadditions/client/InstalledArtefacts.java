@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-import com.samplecraft.secureclientadditions.ArtefactOwnership;
 import com.samplecraft.secureclientadditions.ArtefactRules;
 import com.samplecraft.secureclientadditions.HashCache;
 import com.samplecraft.secureclientadditions.JvmInjection;
@@ -488,30 +487,6 @@ public final class InstalledArtefacts {
 	}
 
 	/** The directory of the game. */
-	/**
-	 * The paths that say who owns an installed file.
-	 *
-	 * <p>The files of the launcher are read from the list file that the launcher hands to
-	 * the loader with {@code fabric.addMods}. Everything else is read from the path of the
-	 * file: the cache of the mod belongs to the mod, the folder of the loader belongs to the
-	 * launcher, the game directory belongs to the player and everything else belongs to the
-	 * installation.</p>
-	 *
-	 * @return the ownership of the installed files
-	 */
-	public static ArtefactOwnership ownership() {
-		Path game = gameDirectory();
-		Path cache = game.resolve("secure-client-additions").resolve("cache").resolve("mod_cache");
-
-		// The official launcher hands the mods of a pack to the Fabric loader with
-		// "fabric.addMods" and to the Forge and NeoForge loader with "nrc.addMods". Both are
-		// read: on Fabric only the first one is set, and on Forge only the second one.
-		List<Path> launcherFiles = ArtefactOwnership.launcherFiles(
-				System.getProperty("fabric.addMods"), System.getProperty("nrc.addMods"), game);
-
-		return new ArtefactOwnership(game, modsDirectory(), game.resolve("mods"), cache, launcherFiles);
-	}
-
 	static Path gameDirectory() {
 		try {
 			return FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
@@ -749,32 +724,6 @@ public final class InstalledArtefacts {
 		}
 
 		return jars;
-	}
-
-	/**
-	 * Whether the player could have put that file there.
-	 *
-	 * <p>That is the folder the loader takes its mods from and the mods folder of the game.
-	 * Both are needed: the official NoRisk launcher gives the loader a folder of its own with
-	 * {@code fabric.modsFolder}, but it puts the mods of a mod pack into the mods folder of
-	 * the game. A file in one of them belongs to the player - even if it calls itself
-	 * "minecraft".</p>
-	 *
-	 * @param file the file in question
-	 * @return whether the player could have put the file there
-	 */
-	public static boolean isPlayerModFile(Path file) {
-		if (file == null) {
-			return false;
-		}
-
-		try {
-			Path game = gameDirectory();
-
-			return ArtefactRules.isPlayerModFile(file, modsDirectory(), game.resolve("mods"));
-		} catch (Exception e) {
-			return false;
-		}
 	}
 
 	/**

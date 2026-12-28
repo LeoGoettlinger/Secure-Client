@@ -18,7 +18,7 @@ import net.minecraft.resources.Identifier;
  *
  * <p>The client sends it after the check, so that the server knows what is really in the
  * game of the player - and not only what the client says about itself. The report names
- * every loaded mod with its version and its hash and says who owns it. The server compares
+ * every loaded mod with its version and its hash. The server compares
  * that with the allow list of the mod pack and acts when a mod of the player is not
  * allowed.</p>
  *
@@ -31,10 +31,10 @@ import net.minecraft.resources.Identifier;
  *   "modVersion": "1.1.6",
  *   "clientVersion": "26.3",
  *   "mods": [ { "id": "sodium", "name": "Sodium", "version": "0.6.0",
- *               "sha256": "...", "owner": "Launcher" } ],
+ *               "sha256": "...", "file": "sodium-0.6.0.jar" } ],
  *   "findings": [ { "kind": "Mod", "id": "hackclient", "name": "Hack Client",
- *                   "version": "1.0.0", "sha256": "...", "owner": "Spieler",
- *                   "action": "gesperrt", "reason": "nicht auf der Allowlist",
+ *                   "version": "1.0.0", "sha256": "...",
+ *                   "reason": "nicht auf der Allowlist",
  *                   "path": "..." } ]
  * }
  * </pre>
@@ -61,7 +61,7 @@ public record ModReportPayload(String json) implements CustomPacketPayload {
 	 * could be changed on the way so that it looks like a new one - with the version in
 	 * the proof, such a change is noticed.</p>
 	 */
-	public static final String PROTOCOL_VERSION = "2";
+	public static final String PROTOCOL_VERSION = "3";
 
 	/** The type of the payload. */
 	public static final CustomPacketPayload.Type<ModReportPayload> TYPE =
@@ -90,14 +90,8 @@ public record ModReportPayload(String json) implements CustomPacketPayload {
 		/** Everything fits the allow list. */
 		OK("checks-ok"),
 
-		/** Something was found that is only reported - the files of the launcher. */
-		REPORTED("checks-reported"),
-
-		/** A file of the player was blocked. */
-		BLOCKED("checks-blocked"),
-
-		/** Something could not be blocked - the game was stopped. */
-		FAILED("checks-failed");
+		/** Something the check found is not allowed - the player has to change it. */
+		VIOLATED("checks-violated");
 
 		private final String id;
 
@@ -117,11 +111,9 @@ public record ModReportPayload(String json) implements CustomPacketPayload {
 	 * @param name the name of the mod
 	 * @param version the version of the mod
 	 * @param sha256 the hash of the file the mod was loaded from
-	 * @param owner who owns the file of the mod
 	 * @param file the name of the file the mod was loaded from
 	 */
-	public record ModInfo(String id, String name, String version, String sha256, String owner,
-			String file) {
+	public record ModInfo(String id, String name, String version, String sha256, String file) {
 		/**
 		 * Whether the mod was loaded from a file whose hash is known.
 		 *
@@ -158,11 +150,9 @@ public record ModReportPayload(String json) implements CustomPacketPayload {
 	 * @param name the name of the file
 	 * @param version the version of the file
 	 * @param sha256 the hash of the file
-	 * @param owner who owns the file
 	 * @param file the name of the file in the game directory
 	 */
-	public record ArtefactInfo(String kind, String name, String version, String sha256, String owner,
-			String file) {
+	public record ArtefactInfo(String kind, String name, String version, String sha256, String file) {
 		/** Whether the hash of the file is known. */
 		public boolean hasHash() {
 			return sha256 != null && !sha256.isBlank();
@@ -182,13 +172,11 @@ public record ModReportPayload(String json) implements CustomPacketPayload {
 	 * @param name the name of the artefact
 	 * @param version the version of the artefact
 	 * @param sha256 the hash of the file
-	 * @param owner who owns the file
-	 * @param action what the client did with the file
 	 * @param reason what the check found
 	 * @param path the path of the file
 	 */
 	public record Finding(String kind, String id, String name, String version, String sha256,
-			String owner, String action, String reason, String path) {
+			String reason, String path) {
 	}
 
 	/**
@@ -270,7 +258,6 @@ public record ModReportPayload(String json) implements CustomPacketPayload {
 			builder.append(",\"name\":\"").append(escape(mod.name())).append("\"");
 			builder.append(",\"version\":\"").append(escape(mod.version())).append("\"");
 			builder.append(",\"sha256\":\"").append(escape(mod.sha256())).append("\"");
-			builder.append(",\"owner\":\"").append(escape(mod.owner())).append("\"");
 			builder.append(",\"file\":\"").append(escape(mod.file())).append("\"}");
 		}
 
@@ -297,8 +284,6 @@ public record ModReportPayload(String json) implements CustomPacketPayload {
 			builder.append(",\"name\":\"").append(escape(finding.name())).append("\"");
 			builder.append(",\"version\":\"").append(escape(finding.version())).append("\"");
 			builder.append(",\"sha256\":\"").append(escape(finding.sha256())).append("\"");
-			builder.append(",\"owner\":\"").append(escape(finding.owner())).append("\"");
-			builder.append(",\"action\":\"").append(escape(finding.action())).append("\"");
 			builder.append(",\"reason\":\"").append(escape(finding.reason())).append("\"");
 			builder.append(",\"path\":\"").append(escape(finding.path())).append("\"}");
 		}
@@ -325,7 +310,6 @@ public record ModReportPayload(String json) implements CustomPacketPayload {
 			builder.append(",\"name\":\"").append(escape(artefact.name())).append("\"");
 			builder.append(",\"version\":\"").append(escape(artefact.version())).append("\"");
 			builder.append(",\"sha256\":\"").append(escape(artefact.sha256())).append("\"");
-			builder.append(",\"owner\":\"").append(escape(artefact.owner())).append("\"");
 			builder.append(",\"file\":\"").append(escape(artefact.file())).append("\"}");
 		}
 

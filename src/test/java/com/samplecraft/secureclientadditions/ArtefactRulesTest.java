@@ -6,10 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -19,9 +15,9 @@ import com.samplecraft.secureclientadditions.config.ScConfig;
 /**
  * Tests the rules that decide whether an installed file belongs to the mod pack.
  *
- * <p>These rules decide what happens to a file on the computer of a player. A rule that is
- * wrong lets a hack client through, or removes a mod that the server wants. Every rule is
- * therefore checked on its own.</p>
+ * <p>These rules decide whether a file on the computer of a player belongs to the mod
+ * pack. A rule that is wrong lets a hack client through, or reports a mod that the server
+ * wants. Every rule is therefore checked on its own.</p>
  */
 class ArtefactRulesTest {
 	@Test
@@ -278,16 +274,16 @@ class ArtefactRulesTest {
 	@Test
 	void theGameAndTheLoaderBelongToTheInstallation() {
 		// These files must never be removed - they would destroy the installation.
-		assertTrue(ArtefactRules.isOwnedByTheInstallation("minecraft"));
-		assertTrue(ArtefactRules.isOwnedByTheInstallation("mixinextras"));
-		assertTrue(ArtefactRules.isOwnedByTheInstallation("java"));
+		assertTrue(ArtefactRules.isPartOfTheInstallation("minecraft"));
+		assertTrue(ArtefactRules.isPartOfTheInstallation("mixinextras"));
+		assertTrue(ArtefactRules.isPartOfTheInstallation("java"));
 	}
 
 	@Test
 	void aNormalModDoesNotBelongToTheInstallation() {
-		assertFalse(ArtefactRules.isOwnedByTheInstallation("sodium"));
-		assertFalse(ArtefactRules.isOwnedByTheInstallation("doomsday"));
-		assertFalse(ArtefactRules.isOwnedByTheInstallation(null));
+		assertFalse(ArtefactRules.isPartOfTheInstallation("sodium"));
+		assertFalse(ArtefactRules.isPartOfTheInstallation("doomsday"));
+		assertFalse(ArtefactRules.isPartOfTheInstallation(null));
 	}
 
 	@Test
@@ -424,90 +420,8 @@ class ArtefactRulesTest {
 		assertFalse(ArtefactRules.checksResourcePacks(notRead));
 	}
 
-	/**
-	 * A file in the mods folder belongs to the player - also when it calls itself
-	 * "minecraft".
-	 *
-	 * <p>Der offizielle NoRisk-Launcher gibt dem Loader einen eigenen Ordner, legt die
-	 * Mods eines ModPacks aber in den Mods-Ordner des Spiels. Beide Ordner muessen
-	 * gelten, sonst wuerde eine so benannte Mod der Installation zugerechnet und nicht
-	 * geprueft.</p>
-	 */
-	@Test
-	void aFileInAModsFolderBelongsToThePlayer() throws IOException {
-		Path game = Files.createTempDirectory("secure-client");
-		Path loader = game.resolve("mods").resolve("nrc-26.3-fabric");
-		Files.createDirectories(loader);
 
-		Path inGameFolder = game.resolve("mods").resolve("minecraft.jar");
-		Files.write(inGameFolder, "cheat".getBytes(StandardCharsets.UTF_8));
 
-		Path inLoaderFolder = loader.resolve("java.jar");
-		Files.write(inLoaderFolder, "cheat".getBytes(StandardCharsets.UTF_8));
-
-		Path inTheLauncher = game.resolve("mod_cache").resolve("mixinextras.jar");
-		Files.createDirectories(inTheLauncher.getParent());
-		Files.write(inTheLauncher, "game".getBytes(StandardCharsets.UTF_8));
-
-		assertTrue(ArtefactRules.isPlayerModFile(inGameFolder, loader, game.resolve("mods")),
-				"Eine Datei im Mods-Ordner des Spiels gehoert dem Spieler");
-		assertTrue(ArtefactRules.isPlayerModFile(inLoaderFolder, loader, game.resolve("mods")),
-				"Eine Datei im Ordner des Loaders gehoert dem Spieler");
-		assertFalse(ArtefactRules.isPlayerModFile(inTheLauncher, loader, game.resolve("mods")),
-				"Eine Datei im Mod-Cache des Launchers gehoert nicht dem Spieler");
-		assertFalse(ArtefactRules.isPlayerModFile(null, loader, game.resolve("mods")));
-	}
-
-	/**
-	 * A mod that the player installed with the mod downloader of the launcher belongs to
-	 * the player - even though it lies in the mod cache of the launcher.
-	 *
-	 * <p>The official launcher keeps the mods of the official pack in its mod cache - and
-	 * it keeps the mods that the player installs with the built-in mod downloader in the
-	 * very same cache. The allow list tells the two apart: a mod that it does not name is
-	 * a mod of the player. That is the only way a cheat client that was installed over the
-	 * launcher can be found at all - it would otherwise look like a mod of the official
-	 * pack and would never be reported.</p>
-	 */
-	@Test
-	void aModOfTheCacheOfTheLauncherThatIsNotNamedBelongsToThePlayer() {
-		// Der Pfad liegt im Mod-Cache des Launchers: der Besitzer nach dem Pfad
-		// ist der Launcher.
-		ArtefactOwner pathOwner = ArtefactOwner.LAUNCHER;
-
-		// Die Allowlist nennt die Mod nicht: sie ist eine Mod des Spielers.
-		ArtefactOwner owner = ArtefactRules.ownerOf(null, pathOwner, false, "");
-
-		assertEquals(ArtefactOwner.PLAYER, owner,
-				"eine Mod des Launchers, die die Allowlist nicht nennt, gehoert dem Spieler");
-
-		// Und deshalb wird sie gemeldet - der Server haelt den Spieler fest.
-		assertEquals(ArtefactAction.REPORT, ArtefactRules.actionFor(null,
-				ArtefactRules.Verdict.NOT_ALLOWED, owner, true, ""),
-				"die Mod wird gemeldet, damit der Server den Spieler hinauswirft");
-	}
-
-	/**
-	 * A mod of the official pack stays with the launcher.
-	 *
-	 * <p>The allow list names it as a mod of the launcher - with the address of the
-	 * official pack. It is never checked, never blocked and never reported: the launcher
-	 * updates it itself.</p>
-	 */
-	@Test
-	void aModOfTheOfficialPackStaysWithTheLauncher() {
-		ScConfig.AllowedEntry official = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				"", "", null, "sodium-WpLMZKBh.jar",
-				"https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
-				ScConfig.OWNER_LAUNCHER);
-
-		ArtefactOwner owner = ArtefactRules.ownerOf(official, ArtefactOwner.LAUNCHER, false, "");
-
-		assertEquals(ArtefactOwner.LAUNCHER, owner);
-		assertEquals(ArtefactAction.NONE, ArtefactRules.actionFor(official,
-				ArtefactRules.Verdict.NOT_ALLOWED, owner, true, ""),
-				"eine Mod des offiziellen Packs wird nie angefasst");
-	}
 
 	/** An allow list entry that only names a mod. */
 	private static ScConfig.AllowedEntry entry(String name) {
@@ -644,33 +558,4 @@ class ArtefactRulesTest {
 				"dieselbe Mod in einer anderen Baustufe ist erlaubt");
 	}
 
-	/**
-	 * The protection of the launcher belongs to the file that the entry names.
-	 *
-	 * <p>A file that only calls itself like an allowed mod of the launcher must not
-	 * inherit that protection - it would never be blocked and never be reported.</p>
-	 */
-	@Test
-	void theProtectionOfTheLauncherBelongsToTheFileItNames() {
-		ScConfig.AllowedEntry launcher = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				null, "", null, "sodium-WpLMZKBh.jar", null, ScConfig.OWNER_LAUNCHER);
-
-		// Die erlaubte Datei gehoert dem Launcher und wird nie angefasst.
-		ArtefactOwner erlaubt = ArtefactRules.ownerOf(launcher, ArtefactOwner.LAUNCHER, false,
-				"sodium-WpLMZKBh.jar");
-
-		assertEquals(ArtefactOwner.LAUNCHER, erlaubt);
-		assertEquals(ArtefactAction.NONE, ArtefactRules.actionFor(launcher,
-				ArtefactRules.Verdict.ALLOWED, erlaubt, true, "sodium-WpLMZKBh.jar"));
-
-		// Eine andere Datei, die sich so nennt, gehoert dem Spieler.
-		ArtefactOwner fremd = ArtefactRules.ownerOf(launcher, ArtefactOwner.PLAYER, false,
-				"evil.jar");
-
-		assertEquals(ArtefactOwner.PLAYER, fremd,
-				"eine Datei, die nicht die erlaubte ist, gehoert dem Spieler");
-		assertEquals(ArtefactAction.BLOCK, ArtefactRules.actionFor(launcher,
-				ArtefactRules.Verdict.NOT_ALLOWED, fremd, false, "evil.jar"),
-				"eine fremde Datei wird gesperrt und nicht geschuetzt");
-	}
 }

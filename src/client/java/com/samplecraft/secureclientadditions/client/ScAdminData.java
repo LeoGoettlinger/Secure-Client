@@ -12,10 +12,6 @@ import java.util.Set;
 import com.samplecraft.secureclientadditions.AllowlistArtefacts;
 import com.samplecraft.secureclientadditions.AllowlistWriter;
 import com.samplecraft.secureclientadditions.OfficialPack;
-import com.samplecraft.secureclientadditions.ArtefactAction;
-import com.samplecraft.secureclientadditions.ArtefactOwner;
-import com.samplecraft.secureclientadditions.ArtefactOwnership;
-import com.samplecraft.secureclientadditions.FileBlocking;
 import com.samplecraft.secureclientadditions.ModPackCompare;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.AdminSettings;
@@ -36,7 +32,6 @@ public final class ScAdminData {
 
 	private final List<InstalledArtefacts.Artefact> mods;
 	private final List<InstalledArtefacts.Artefact> instanceMods;
-	private final ArtefactOwnership ownership;
 	private final List<InstalledArtefacts.Artefact> resourcePacks;
 	private final List<InstalledArtefacts.Artefact> shaders;
 	private final List<InstalledArtefacts.Artefact> injections;
@@ -45,13 +40,12 @@ public final class ScAdminData {
 	private final AdminSettings settings;
 
 	private ScAdminData(List<InstalledArtefacts.Artefact> mods,
-			List<InstalledArtefacts.Artefact> instanceMods, ArtefactOwnership ownership,
+			List<InstalledArtefacts.Artefact> instanceMods,
 			List<InstalledArtefacts.Artefact> resourcePacks, List<InstalledArtefacts.Artefact> shaders,
 			List<InstalledArtefacts.Artefact> injections, Set<String> noriskpackFiles,
 			ScConfig.Data config, AdminSettings settings) {
 		this.mods = mods;
 		this.instanceMods = instanceMods;
-		this.ownership = ownership;
 		this.resourcePacks = resourcePacks;
 		this.shaders = shaders;
 		this.injections = injections;
@@ -69,7 +63,7 @@ public final class ScAdminData {
 	 * @return the empty data
 	 */
 	public static ScAdminData empty() {
-		return new ScAdminData(List.of(), List.of(), InstalledArtefacts.ownership(), List.of(),
+		return new ScAdminData(List.of(), List.of(), List.of(),
 				List.of(), List.of(), Set.of(), ScConfigService.get().config(),
 				AdminSettings.get());
 	}
@@ -80,13 +74,11 @@ public final class ScAdminData {
 	 * @return the data of the menu
 	 */
 	public static ScAdminData collect() {
-		ArtefactOwnership ownership = InstalledArtefacts.ownership();
-
 		return new ScAdminData(safe(InstalledArtefacts::mods),
-				safe(InstalledArtefacts::instanceMods), ownership,
-				safe(InstalledArtefacts::resourcePacks), safe(InstalledArtefacts::shaders),
-				safe(InstalledArtefacts::injections), safeNoriskpack(),
-				ScConfigService.get().config(), AdminSettings.get());
+			safe(InstalledArtefacts::instanceMods),
+			safe(InstalledArtefacts::resourcePacks), safe(InstalledArtefacts::shaders),
+			safe(InstalledArtefacts::injections), safeNoriskpack(),
+			ScConfigService.get().config(), AdminSettings.get());
 	}
 
 	/** The file names of the {@code .noriskpack} in the game directory, if there is one. */
@@ -128,17 +120,11 @@ public final class ScAdminData {
 		lines.add("Ausgenommen von den Pruefungen: "
 				+ (this.config.isAllowedUsername(username()) ? "ja" : "nein"));
 		lines.add("Pruefungen auch fuer mich: " + (this.settings.checksForMe() ? "ja" : "nein"));
-		lines.add("Nur melden, nichts sperren: " + (this.settings.dryRun() ? "ja" : "nein"));
 		lines.add("");
-		lines.add("Mods: " + this.mods.size()
-				+ "  (Launcher " + count(ArtefactOwner.LAUNCHER)
-				+ ", Spieler " + count(ArtefactOwner.PLAYER)
-				+ ", ModPack " + count(ArtefactOwner.SECURE_CLIENT)
-				+ ", Installation " + count(ArtefactOwner.INSTALLATION) + ")");
+		lines.add("Mods: " + this.mods.size());
 		lines.add("Resource Packs: " + this.resourcePacks.size());
 		lines.add("Shader: " + this.shaders.size());
 		lines.add("Injektionen: " + this.injections.size());
-		lines.add("Gesperrte Dateien: " + blockedFiles().size());
 
 		return lines;
 	}
@@ -158,7 +144,7 @@ public final class ScAdminData {
 
 		for (InstalledArtefacts.Artefact mod : this.mods) {
 			lines.add("- " + mod.name() + " (" + mod.id() + ") " + mod.version()
-					+ "  [" + ownerOf(mod) + ", Allowlist: " + allowlistOwner(mod) + "]");
+					+ "  [" + allowlistOwner(mod) + "]");
 		}
 
 		return lines;
@@ -167,10 +153,10 @@ public final class ScAdminData {
 	/**
 	 * What the allow list says about a mod.
 	 *
-	 * <p>That is not the same as the place the file lies in: the official launcher puts the
-	 * mods of the official pack into its mod cache - and the mods that the player installs
-	 * with the built-in mod downloader into the very same cache. Only the allow list knows
-	 * which of the two a mod is.</p>
+	 * <p>The word is "erlaubt" for every mod that fits the allow list - where it lies and
+	 * who installed it does not matter any more. What is reported is only whether the mod
+	 * fits, and in which version. (In the report the mod pack of the game prints its own
+	 * word everywhere, so no English word of the old model sneaks in.)</p>
 	 *
 	 * @param artefact the mod in question
 	 * @return what the allow list says about the mod
@@ -182,15 +168,7 @@ public final class ScAdminData {
 			return "nicht erlaubt";
 		}
 
-		if (entry.isLauncherOwned()) {
-			return "Launcher";
-		}
-
-		if (entry.isPlayerOwned()) {
-			return "Spieler";
-		}
-
-		return "ModPack";
+		return "erlaubt" + (entry.optional() ? ", optional" : "");
 	}
 
 	/** The links of the page "Links". */
@@ -211,45 +189,6 @@ public final class ScAdminData {
 		return links;
 	}
 
-	/** The files that were blocked, with the path they would get back. */
-	public List<Path> blockedFiles() {
-		List<Path> files = new ArrayList<>();
-		Path folder = InstalledArtefacts.gameDirectory().resolve("mods");
-
-		if (!Files.isDirectory(folder)) {
-			return files;
-		}
-
-		try (var stream = Files.list(folder)) {
-			for (Path file : stream.toList()) {
-				if (FileBlocking.isBlocked(file)) {
-					files.add(file);
-				}
-			}
-		} catch (Exception e) {
-			SecureClientAdditions.LOGGER.warn("The blocked files could not be read: {}", e.toString());
-		}
-
-		return files;
-	}
-
-	/** The owner of a mod. */
-	public ArtefactOwner ownerOf(InstalledArtefacts.Artefact artefact) {
-		return this.ownership.ownerOf(artefact.file());
-	}
-
-	/** How many mods belong to the given owner. */
-	public int count(ArtefactOwner owner) {
-		int count = 0;
-
-		for (InstalledArtefacts.Artefact artefact : this.mods) {
-			if (ownerOf(artefact) == owner) {
-				count++;
-			}
-		}
-
-		return count;
-	}
 
 	/** The mods that are loaded. */
 	public List<InstalledArtefacts.Artefact> mods() {
@@ -328,9 +267,6 @@ public final class ScAdminData {
 				artefact.version(),
 				artefact.sha256(),
 				artefact.fileName(),
-				entry != null && entry.isLauncherOwned(),
-				InstalledArtefacts.isPlayerModFile(artefact.file()),
-				this.ownership.ownerOf(artefact.file()),
 				loaded);
 	}
 
@@ -605,8 +541,4 @@ public final class ScAdminData {
 		return path == null ? "-" : path.toString();
 	}
 
-	/** The action that was taken with a file - used by the report. */
-	public static String actionOf(ArtefactAction action) {
-		return action == null ? "" : action.name();
-	}
 }

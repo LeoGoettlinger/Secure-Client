@@ -33,8 +33,7 @@ class AllowlistWriterTest {
 	 */
 	private static ModPackCompare.LoadedMod instanceMod(String id, String name, String version,
 			String hash, String fileName) {
-		return new ModPackCompare.LoadedMod(id, name, version, hash, fileName, false, true,
-				ArtefactOwner.PLAYER);
+		return new ModPackCompare.LoadedMod(id, name, version, hash, fileName);
 	}
 
 	/**
@@ -46,8 +45,11 @@ class AllowlistWriterTest {
 	 */
 	private static ModPackCompare.LoadedMod launcherCacheMod(String id, String name, String version,
 			String hash, String fileName) {
-		return new ModPackCompare.LoadedMod(id, name, version, hash, fileName, false, false,
-				ArtefactOwner.LAUNCHER);
+		// Frueher entschied der Ordner, was mit der Mod geschieht. Jetzt zaehlt
+		// nur, ob die Allowlist, die .noriskpack oder das offizielle Pack die
+		// Mod nennt - der Ordner ist gleichgueltig. Der Helfer bleibt, damit
+		// die Tests lesbar bleiben.
+		return new ModPackCompare.LoadedMod(id, name, version, hash, fileName);
 	}
 
 	@Test
@@ -67,11 +69,10 @@ class AllowlistWriterTest {
 		assertEquals("a".repeat(64), entry.sha256());
 		assertEquals("waypoints-1.2.3.jar", entry.target());
 		assertEquals("", entry.url(), "eine eigene Mod hat keine Adresse");
-		// Der Pfad kann nicht unterscheiden, ob das die eigene Mod des
-		// Administrators aus der .noriskpack ist oder eine Mod des Spielers. Der
-		// Besitz des Launchers ist ein Schutz, der nie blockiert und nie meldet -
-		// ihn zu raten waere der gefaehrliche Rat.
-		assertEquals("player", entry.owner(), "der Pfad beweist den Besitz des Launchers nicht");
+		// Die Mod wird mit dem Hash dieser Instanz festgenagelt. Der Besitzer
+		// "player" dokumentiert nur diese Herkunft - die Pruefung liest ihn
+		// nicht mehr.
+		assertEquals("player", entry.owner());
 		assertEquals("", entry.file(), "die JAR gehoert nicht ins ModPack-Repository - der Client "
 				+ "installiert sie nicht, sonst laeuft die Mod zweimal im Spiel");
 		assertTrue(entry.versionFromJar(), "die Version kommt aus dem JAR");
@@ -79,19 +80,19 @@ class AllowlistWriterTest {
 	}
 
 	/**
-	 * A mod of the launcher cache that the allow list does not name yet.
+	 * A mod that the allow list does not name yet is pinned with the hash of this instance.
 	 *
 	 * <p>It runs in the game of the administrator - leaving it out would make the draft
-	 * incomplete. So it is pinned with the hash and the version of this instance, as a
-	 * launcher entry that is not finished: the administrator has to decide whether it
-	 * is his own mod from the {@code .noriskpack} (the pin is right then), a mod of the
-	 * official pack (then the address belongs into the entry instead of the hash), or a
-	 * mod that a player only fetched (then the entry has to go). The hint says all
-	 * three - writing the mod down silently would allow it for every player.</p>
+	 * incomplete. So it is pinned with the hash and the version of this instance. Where
+	 * its file lies does not matter any more: the pin is an entry like every other, and
+	 * the hint tells the administrator what to check - his own mod from the
+	 * {@code .noriskpack} (the pin is right then), a mod of the official pack (then the
+	 * address belongs into the entry instead of the hash), or a mod that a player only
+	 * fetched (then the entry has to go).</p>
 	 */
 	@Test
-	void aModOfTheLauncherThatIsNotNamedIsPinnedFromThisInstance() {
-		// Die Mod liegt im Cache des Launchers, die Allowlist nennt sie aber nicht.
+	void aModThatIsNotNamedIsPinnedFromThisInstance() {
+		// Die Mod liegt irgendwo in der Instanz, die Allowlist nennt sie aber nicht.
 		ModPackCompare.LoadedMod cheat = launcherCacheMod("hackclient", "Hack Client", "1.0.0",
 				"f".repeat(64), "hackclient-1.0.0.jar");
 
@@ -101,40 +102,35 @@ class AllowlistWriterTest {
 
 		AllowlistWriter.Entry entry = entries.get(0);
 
-		assertEquals("launcher", entry.owner(), "die Datei liefert der Launcher");
+		assertEquals("player", entry.owner());
 		assertEquals("f".repeat(64), entry.sha256(), "festgenagelt aus dieser Instanz");
 		assertEquals("1.0.0", entry.version());
 		assertTrue(entry.versionFromJar(), "die Version kommt aus der JAR");
-		assertEquals("", entry.file(), "eine Datei des Launchers gehoert nicht ins Repository");
-		assertFalse(entry.complete(), "die Adresse fehlt - der Eintrag ist nicht fertig");
+		assertEquals("", entry.file());
+		assertTrue(entry.complete(), "der Eintrag ist fertig - Hash und Version stehen drin");
 
 		String hint = entry.hint();
-		assertTrue(hint.contains("Cache des Launchers"), "der Hinweis nennt den Cache: " + hint);
-		assertTrue(hint.contains("offiziellen Packs"), "der Hinweis nennt das offizielle Pack: " + hint);
+		assertTrue(hint.contains(".noriskpack"), "der Hinweis nennt die .noriskpack: " + hint);
+		assertTrue(hint.contains("offiziellen Pack"), "der Hinweis nennt das offizielle Pack: " + hint);
 		assertTrue(hint.contains("loesche"), "der Hinweis sagt, dass der Eintrag zu loeschen sein kann: " + hint);
 
 		assertTrue(AllowlistWriter.skipped(List.of(cheat), List.of()).isEmpty(),
 				"sie steht im Entwurf und wird nicht als fehlend gemeldet");
 	}
 
+
 	/**
-	 * A mod of the launcher cache that the allow list does not name yet.
+	 * A mod that neither the {@code .noriskpack} nor the official pack names stays pinned.
 	 *
 	 * <p>Der Hash dieser einen Baustufe wuerde bei jedem Spieler mit einer anderen
-	 * Baustufe eine Meldung erzeugen - darum ist der Eintrag als nicht fertig
-	 * markiert, und der Hinweis sagt, dass die Adresse aus dem offiziellen Pack an
-	 * die Stelle von Hash und Version gehoert. Weglassen duerfte der Entwurf die
-	 * Mod nicht: sie laeuft im Spiel des Administrators.</p>
-	 *
-	 * <p>Wenn das offizielle Pack aufgeloest wurde, ist dieser Fall der seltene
-	 * Rest: eine Mod des Cache, die das Pack nicht nennt. Die geloesten Faelle
-	 * stehen in den Tests unten.</p>
+	 * Baustufe eine Meldung erzeugen - der Hinweis des Eintrags sagt dem Administrator
+	 * darum, was er hier pruefen muss. Weglassen duerfte der Entwurf die Mod nicht:
+	 * sie laeuft im Spiel des Administrators.</p>
 	 */
 	@Test
-	void aModOfTheLauncherCacheIsPinnedButNotFinished() {
+	void aModWithoutAPackMatchIsPinned() {
 		ModPackCompare.LoadedMod sodium = new ModPackCompare.LoadedMod("sodium", "Sodium",
-				"0.6.0+mc26.3", "b".repeat(64), "sodium-WpLMZKBh.jar", false, false,
-				ArtefactOwner.LAUNCHER);
+				"0.6.0+mc26.3", "b".repeat(64), "sodium-WpLMZKBh.jar");
 
 		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(sodium), List.of());
 
@@ -142,11 +138,11 @@ class AllowlistWriterTest {
 
 		AllowlistWriter.Entry entry = entries.get(0);
 
-		assertEquals("launcher", entry.owner());
+		assertEquals("player", entry.owner());
 		assertEquals("b".repeat(64), entry.sha256(), "aus dieser Instanz festgenagelt");
 		assertEquals("", entry.url(), "die Adresse kennt der Entwurf nicht");
 		assertEquals("", entry.file());
-		assertFalse(entry.complete(), "ohne Adresse ist der Eintrag nicht fertig");
+		assertTrue(entry.complete(), "Hash und Version stehen im Eintrag - er ist fertig");
 	}
 
 	/**
@@ -159,8 +155,7 @@ class AllowlistWriterTest {
 	@Test
 	void aPackModIsFinishedByItsFileName() {
 		ModPackCompare.LoadedMod sodium = new ModPackCompare.LoadedMod("sodium", "Sodium",
-				"0.6.0+mc26.3", "b".repeat(64), "sodium-WpLMZKBh.jar", false, false,
-				ArtefactOwner.LAUNCHER);
+				"0.6.0+mc26.3", "b".repeat(64), "sodium-WpLMZKBh.jar");
 		List<OfficialPack.Entry> pack = List.of(new OfficialPack.Entry("sodium", "Sodium",
 				"https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
 				"sodium-WpLMZKBh.jar"));
@@ -192,8 +187,7 @@ class AllowlistWriterTest {
 	@Test
 	void aPackModIsFoundByItsId() {
 		ModPackCompare.LoadedMod voice = new ModPackCompare.LoadedMod("voicechat", "Simple Voice Chat",
-				"2.6.0", "c".repeat(64), "voicechat-fabric-2.6.0.jar", false, false,
-				ArtefactOwner.LAUNCHER);
+				"2.6.0", "c".repeat(64), "voicechat-fabric-2.6.0.jar");
 		List<OfficialPack.Entry> pack = List.of(new OfficialPack.Entry("simple-voice-chat",
 				"Simple Voice Chat",
 				"https://api.modrinth.com/maven/maven/modrinth/simple-voice-chat/OLnMVWXy/voicechat-OLnMVWXy.jar",
@@ -219,8 +213,7 @@ class AllowlistWriterTest {
 	void aPackModIsFoundByItsName() {
 		ModPackCompare.LoadedMod kotlin = new ModPackCompare.LoadedMod("fabrickotlin",
 				"Fabric Kotlin",
-				"1.13.0", "d".repeat(64), "fabric-language-kotlin-1.13.0.jar", false, false,
-				ArtefactOwner.LAUNCHER);
+				"1.13.0", "d".repeat(64), "fabric-language-kotlin-1.13.0.jar");
 		List<OfficialPack.Entry> pack = List.of(new OfficialPack.Entry("fabric-language-kotlin",
 				"Fabric Kotlin",
 				"https://maven.norisk.gg/repository/norisk-production/org/jetbrains/kotlin/fabric-language-kotlin/1.13.0/fabric-language-kotlin-1.13.0.jar",
@@ -234,16 +227,15 @@ class AllowlistWriterTest {
 	}
 
 	/**
-	 * A mod of the cache that the official pack does not name stays pinned and not finished.
+	 * A mod that the official pack does not name stays pinned.
 	 *
 	 * <p>Report-and-continue: the administrator decides what it is. The pack must
 	 * not swallow a mod that is not in it.</p>
 	 */
 	@Test
-	void aCacheModOutsideThePackStaysPinned() {
+	void aModOutsideThePackStaysPinned() {
 		ModPackCompare.LoadedMod own = new ModPackCompare.LoadedMod("myown", "My Own",
-				"1.0.0", "e".repeat(64), "myown-1.0.0.jar", false, false,
-				ArtefactOwner.LAUNCHER);
+				"1.0.0", "e".repeat(64), "myown-1.0.0.jar");
 		List<OfficialPack.Entry> pack = List.of(new OfficialPack.Entry("sodium", "Sodium",
 				"https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
 				"sodium-WpLMZKBh.jar"));
@@ -253,31 +245,35 @@ class AllowlistWriterTest {
 
 		assertEquals(1, entries.size());
 		assertEquals("e".repeat(64), entries.get(0).sha256());
-		assertFalse(entries.get(0).complete(), "bleibt die Entscheidung des Administrators");
+		assertTrue(entries.get(0).complete(), "Hash und Version stehen im Eintrag");
 	}
 
 	/**
-	 * A player mod of the mods folder is never lifted into the official pack.
+	 * A mod whose file the official pack names is lifted - wherever it lies.
 	 *
-	 * <p>Whose file it is decides the path - the pack proof lifts a file of the
-	 * launcher. A player mod with the same name stays a player mod, with the hash
-	 * of the instance.</p>
+	 * <p>Frueher entschied der Ordner: eine Datei im Mods-Ordner des Spielers wurde nie
+	 * zu einem Pack-Eintrag. Jetzt zaehlt nur, ob das Pack die Mod nennt: die Datei
+	 * {@code sodium-WpLMZKBh.jar} ist die Datei des Packs, also bekommt sie den
+	 * Eintrag des Packs - mit Adresse und ohne Hash dieser Instanz. Die Pruefung
+	 * vergleicht ohnehin jede Datei, egal in welchem Ordner sie liegt.</p>
 	 */
 	@Test
-	void aPlayerModIsNeverAPackMod() {
+	void aModWithTheFileNameOfThePackIsLiftedWhereverItLies() {
 		ModPackCompare.LoadedMod own = instanceMod("sodium", "Sodium", "0.6.1", "f".repeat(64),
 				"sodium-WpLMZKBh.jar");
 		List<OfficialPack.Entry> pack = List.of(new OfficialPack.Entry("sodium", "Sodium",
 				"https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
 				"sodium-WpLMZKBh.jar"));
 
-		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(own), List.of(),
-				Set.of(), pack);
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(own), List.of(), Set.of(),
+				pack);
 
 		assertEquals(1, entries.size());
-		assertEquals("player", entries.get(0).owner(), "der Besitzer kommt vom Pfad");
-		assertEquals("f".repeat(64), entries.get(0).sha256());
-		assertEquals("", entries.get(0).url());
+		assertEquals("launcher", entries.get(0).owner(), "der Eintrag kommt aus dem offiziellen Pack");
+		assertEquals("", entries.get(0).sha256(), "der Hash dieser Instanz gehoert nicht in den Eintrag");
+		assertEquals("https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
+				entries.get(0).url());
+		assertTrue(entries.get(0).complete());
 	}
 
 	/**
@@ -363,7 +359,7 @@ class AllowlistWriterTest {
 				"https://example.invalid/nrc-standalone.jar", "launcher");
 
 		ModPackCompare.LoadedMod sodium = new ModPackCompare.LoadedMod("sodium", "Sodium",
-				"0.6.0", "b".repeat(64), "sodium.jar", true, false, ArtefactOwner.LAUNCHER);
+				"0.6.0", "b".repeat(64), "sodium.jar");
 
 		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(sodium),
 				List.of(mini, standalone));
@@ -387,7 +383,7 @@ class AllowlistWriterTest {
 				"", null, "sodium.jar", "https://example.invalid/sodium.jar", "launcher");
 
 		ModPackCompare.LoadedMod loaded = new ModPackCompare.LoadedMod("sodium", "Sodium",
-				"0.6.0", "c".repeat(64), "sodium.jar", true, false, ArtefactOwner.LAUNCHER);
+				"0.6.0", "c".repeat(64), "sodium.jar");
 
 		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(loaded),
 				List.of(sodium));
@@ -425,7 +421,7 @@ class AllowlistWriterTest {
 				"c".repeat(64), "0.6.0", null, "sodium-0.6.0.jar", null, "launcher");
 
 		ModPackCompare.LoadedMod sodium = new ModPackCompare.LoadedMod("sodium", "Sodium",
-				"0.6.0", "d".repeat(64), "sodium-0.6.0.jar", true, false, ArtefactOwner.LAUNCHER);
+				"0.6.0", "d".repeat(64), "sodium-0.6.0.jar");
 
 		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(sodium),
 				List.of(known));
@@ -444,7 +440,7 @@ class AllowlistWriterTest {
 				"https://example.invalid/sodium.jar", "launcher");
 
 		ModPackCompare.LoadedMod sodium = new ModPackCompare.LoadedMod("sodium", "Sodium",
-				"0.6.0", "e".repeat(64), "sodium-WpLMZKBh.jar", true, false, ArtefactOwner.LAUNCHER);
+				"0.6.0", "e".repeat(64), "sodium-WpLMZKBh.jar");
 
 		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(sodium),
 				List.of(known));
@@ -484,8 +480,7 @@ class AllowlistWriterTest {
 	@Test
 	void aJarThatIsNotLoadedGetsAnEntryWithAWarning() {
 		ModPackCompare.LoadedMod asleep = new ModPackCompare.LoadedMod("waypoints2", "Waypoints 2",
-				"2.0.0", "e".repeat(64), "waypoints2-2.0.0.jar", false, true,
-				ArtefactOwner.PLAYER, false);
+				"2.0.0", "e".repeat(64), "waypoints2-2.0.0.jar", false);
 
 		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(asleep), List.of());
 

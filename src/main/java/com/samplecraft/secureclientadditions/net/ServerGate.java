@@ -14,9 +14,9 @@ import com.samplecraft.secureclientadditions.config.ScConfig;
  * <p>This is the fallback for everything that cannot be fixed on the client:</p>
  *
  * <ul>
- * <li>The client could not block a file - the file is locked by the running game, or it
- * belongs to the launcher, or it is an injection that already runs. The game cannot be
- * fixed while it runs, so the player is removed from the server.</li>
+ * <li>The client found something that is not allowed - an old client that still stops
+ * the game for it, for example. The game has to be fixed first, so the player is
+ * removed from the server.</li>
  * <li>The client runs a version that the mod pack does not want. The mod pack names the
  * version it wants - the player has to update.</li>
  * <li>The client did not answer at all. A client that does not report cannot be checked,
@@ -37,9 +37,6 @@ public final class ServerGate {
 
 		/** The player has a file that is not allowed and may not play. */
 		NOT_ALLOWED("ist auf diesem Server nicht erlaubt"),
-
-		/** The client could not block a file and the game has to be fixed first. */
-		COULD_NOT_BLOCK("konnte nicht gesperrt werden - bitte entferne die Datei aus dem Spiel"),
 
 		/** The client runs a version that the mod pack does not want. */
 		WRONG_VERSION("laeuft in einer falschen Version"),
@@ -143,6 +140,9 @@ public final class ServerGate {
 		String status = reportStatus.trim();
 
 		return "checks-ok".equalsIgnoreCase(status)
+				|| "checks-violated".equalsIgnoreCase(status)
+				// Die alten Status einer aelteren Modversion bedeuten dasselbe: der
+				// Client hat geprueft. Der Server entscheidet aus dem Report selbst.
 				|| "checks-reported".equalsIgnoreCase(status)
 				|| "checks-blocked".equalsIgnoreCase(status);
 	}
@@ -208,9 +208,8 @@ public final class ServerGate {
 	 * Decides whether a player may play, based on the status of his report.
 	 *
 	 * <p>The status comes from the client. It is not trusted alone - the server checks the
-	 * files of the report itself. But a client that says that it could not block
-	 * something tells the server that the game of the player is not in the state that the
-	 * mod pack wants.</p>
+	 * files of the report itself. A report that says the check found something fits that
+	 * picture: the findings of the audit decide whether the player goes.</p>
 	 *
 	 * @param status the status of the report
 	 * @return the result
@@ -222,9 +221,10 @@ public final class ServerGate {
 		}
 
 		if ("checks-failed".equalsIgnoreCase(status)) {
-			// The client found something that it could not block. The game has to be
-			// fixed first - the player may not play until then.
-			return new Result(Decision.COULD_NOT_BLOCK, "Eine Datei");
+			// An older client stopped its game because it found something that is not
+			// allowed. The game has to be fixed first - the player may not play until
+			// then.
+			return new Result(Decision.NOT_ALLOWED, "Eine Datei");
 		}
 
 		if (!isAccepted(status)) {

@@ -45,21 +45,33 @@ public class ServerGateTest {
 	}
 
 	@Test
-	public void einReportMitGesperrtenDateienIstErlaubt() {
-		// Der Client hat die Datei umbenannt - das Spiel startet neu und die
-		// Datei wird nicht mehr geladen. Das ist kein Grund, den Spieler zu
-		// entfernen.
-		ServerGate.Result result = ServerGate.statusOf("checks-blocked");
+	public void einReportMitVerstoessenIstVomGateErlaubt() {
+		// Der neue Status des Clients: die Pruefung hat etwas gefunden. Ob der
+		// Spieler bleibt, entscheidet die Pruefung des Reports auf dem Server -
+		// nicht das Gate.
+		ServerGate.Result result = ServerGate.statusOf("checks-violated");
 
-		assertTrue(result.isAllowed(), "eine gesperrte Datei ist kein Grund fuer das Gate");
+		assertTrue(result.isAllowed(), "das Gate entscheidet nicht ueber Verstoesse");
 	}
 
 	@Test
-	public void einClientDerNichtsSperrenKonnteWirdEntfernt() {
+	public void einAlterReportMitGesperrtenDateienIstErlaubt() {
+		// Der alte Status eines Clients, der die Datei noch umbenannt hat. Er
+		// wird noch angenommen - ob der Spieler bleibt, entscheidet der Audit.
+		ServerGate.Result result = ServerGate.statusOf("checks-blocked");
+
+		assertTrue(result.isAllowed(), "ein alter Report ist kein Grund fuer das Gate");
+	}
+
+	@Test
+	public void einAlterClientDerDasSpielGestopptHatWirdEntfernt() {
+		// Ein aelterer Client hat sein Spiel gestoppt, weil er eine nicht
+		// erlaubte Datei gefunden hat. Das Spiel muss erst repariert werden -
+		// der Spieler darf nicht weiterspielen.
 		ServerGate.Result result = ServerGate.statusOf("checks-failed");
 
 		assertFalse(result.isAllowed(), "der Spieler muss entfernt werden");
-		assertEquals(ServerGate.Decision.COULD_NOT_BLOCK, result.decision());
+		assertEquals(ServerGate.Decision.NOT_ALLOWED, result.decision());
 	}
 
 	@Test

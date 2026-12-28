@@ -23,13 +23,13 @@ import com.samplecraft.secureclientadditions.config.ScConfig;
 public class ReportRoundTripTest {
 	/** A mod of the player. */
 	private static ModReportPayload.ModInfo mod(String id, String hash, String file) {
-		return new ModReportPayload.ModInfo(id, id, "1.0", hash, "player", file);
+		return new ModReportPayload.ModInfo(id, id, "1.0", hash, file);
 	}
 
 	/** A file of the player. */
 	private static ModReportPayload.ArtefactInfo artefakt(String kind, String name, String hash,
 			String file) {
-		return new ModReportPayload.ArtefactInfo(kind, name, "", hash, "player", file);
+		return new ModReportPayload.ArtefactInfo(kind, name, "", hash, file);
 	}
 
 	/** The version of the protocol that the client speaks. */

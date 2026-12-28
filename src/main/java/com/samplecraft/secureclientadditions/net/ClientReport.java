@@ -148,7 +148,7 @@ public final class ClientReport {
 			// benennen und nicht nur eine Mod. Nur so weiss der Server, ob die Datei auf
 			// der Platte die erlaubte ist.
 			mods.add(new ModReportPayload.ModInfo(string(object, "id"), string(object, "name"),
-					string(object, "version"), string(object, "sha256"), string(object, "owner"),
+					string(object, "version"), string(object, "sha256"),
 					string(object, "file")));
 		}
 
@@ -226,7 +226,7 @@ public final class ClientReport {
 
 			artefacts.add(new ModReportPayload.ArtefactInfo(string(object, "kind"),
 					string(object, "name"), string(object, "version"), string(object, "sha256"),
-					string(object, "owner"), string(object, "file")));
+					string(object, "file")));
 		}
 
 		return artefacts;
@@ -235,10 +235,9 @@ public final class ClientReport {
 	/**
 	 * Reads the findings of the check out of the report.
 	 *
-	 * <p>They say what the client did with every file: a file of the player that is not
-	 * allowed was renamed ({@code BLOCK}), a file that the launcher manages was only
-	 * reported ({@code REPORT}). The server needs that to tell the player the truth: a
-	 * file that was only reported was <em>not</em> blocked.</p>
+	 * <p>They say what the check found. The server does not need them for its decision -
+	 * it compares the lists of the report itself - but they are part of the report for
+	 * the administrator.</p>
 	 *
 	 * @param report the report of the client
 	 * @return the findings of the check
@@ -277,7 +276,7 @@ public final class ClientReport {
 
 			findings.add(new ModReportPayload.Finding(string(object, "kind"), string(object, "id"),
 					string(object, "name"), string(object, "version"), string(object, "sha256"),
-					string(object, "owner"), string(object, "action"), string(object, "reason"),
+					string(object, "reason"),
 					string(object, "path")));
 		}
 

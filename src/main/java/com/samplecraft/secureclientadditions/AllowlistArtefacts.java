@@ -55,9 +55,6 @@ public final class AllowlistArtefacts {
 	/** The owner of a file that the player himself put there. */
 	private static final String OWNER_PLAYER = "player";
 
-	/** The owner of a file that the launcher delivers. */
-	private static final String OWNER_LAUNCHER = "launcher";
-
 	/**
 	 * The four lists of the allow list, with the name that the administrator knows.
 	 *
@@ -84,11 +81,25 @@ public final class AllowlistArtefacts {
 	 * @param target the name of the file in the game directory
 	 * @param file the path of the file in the mod pack repository
 	 * @param url the address of the file
-	 * @param owner who is in charge of the file
+	 * @param owner who is in charge of the file - only documents where the entry came
+	 *     from; the check compares every file and does not look at it
 	 * @param versionFromJar whether the version was read from the file itself
+	 * @param optional whether the file may be missing
 	 */
 	public record Entry(String name, String id, String modId, String sha256, String version,
-			String target, String file, String url, String owner, boolean versionFromJar) {
+			String target, String file, String url, String owner, boolean versionFromJar,
+			boolean optional) {
+		/**
+		 * An entry whose optionality is not named - the form the builders use for the
+		 * required files.
+		 */
+		public Entry(String name, String id, String modId, String sha256, String version,
+				String target, String file, String url, String owner,
+				boolean versionFromJar) {
+			this(name, id, modId, sha256, version, target, file, url, owner, versionFromJar,
+					false);
+		}
+
 		/** What the administrator has to do with this entry. */
 		public String hint() {
 			if (file != null && !file.isBlank()) {
@@ -96,13 +107,8 @@ public final class AllowlistArtefacts {
 						+ "des ModPacks liegen.";
 			}
 
-			if (OWNER_PLAYER.equals(owner)) {
-				return "Diese Datei gehoert dem Spieler. Sie wird gesperrt, wenn sie nicht "
-						+ "in der Allowlist steht - die Datei selbst bleibt erhalten.";
-			}
-
-			return "Diese Datei gehoert dem ModPack: sie muss im Repository des ModPacks "
-					+ "liegen, sonst laedt der Client sie nicht.";
+			return "Diese Datei wird nur verglichen - installiert ist sie erlaubt und muss "
+					+ "passen, fehlt sie, ist das in Ordnung.";
 		}
 	}
 
@@ -156,10 +162,10 @@ public final class AllowlistArtefacts {
 	 * game of the player. Only the files that are not named yet are added.</p>
 	 *
 	 * <p>A new file of a list with a repository folder ({@code files/resourcepacks} or
-	 * {@code files/shaders}) becomes a file of the mod pack: the entry names the file in
-	 * the repository, and the client delivers it. A file without a repository folder
-	 * (the injections) stays with the player as the owner - the client cannot deliver
-	 * an injection that is already running.</p>
+	 * {@code files/shaders}) becomes a file of the mod pack: the entry also names the
+	 * file in the repository, and the {@code owner} field documents that origin. The
+	 * check reads the owner no longer - it compares every file. A file without a
+	 * repository folder (the injections) stays with the player as the owner.</p>
 	 *
 	 * <p>A file without a hash or without a file name gets no entry - see
 	 * {@link #skipped(List, List)}. The new entries are sorted by name and written down
@@ -329,12 +335,10 @@ public final class AllowlistArtefacts {
 		put(object, "target", entry.target());
 		put(object, "url", entry.url());
 		put(object, "owner", entry.owner());
+		put(object, "file", entry.file());
 
-		// Der Client laedt eine Datei des Launchers und eine Datei des Spielers
-		// nicht. Ein Eintrag, der trotzdem eine Datei im ModPack nennt, waere ein
-		// Fehler des Administrators - der Entwurf schreibt sie nicht mit.
-		if (!OWNER_LAUNCHER.equals(entry.owner()) && !OWNER_PLAYER.equals(entry.owner())) {
-			put(object, "file", entry.file());
+		if (entry.optional()) {
+			object.addProperty("optional", true);
 		}
 
 		if (entry.versionFromJar() && entry.version() != null && !entry.version().isBlank()) {
@@ -631,10 +635,8 @@ public final class AllowlistArtefacts {
 	 * @return the entry of the draft
 	 */
 	private static Entry fromAllowList(ScConfig.AllowedEntry known) {
-		// Der Besitz bleibt, wie er dasteht. Ein Eintrag ohne Besitzer gehoert dem
-		// ModPack - so liest der Client ihn. Wuerde der Entwurf hier den Launcher
-		// eintragen, wuerde der Client die Datei nicht mehr installieren und nicht
-		// mehr pruefen.
+		// Der Besitzer bleibt, wie er dasteht - er aendert an der Pruefung nichts
+		// mehr, er dokumentiert nur, woher der Eintrag kommt.
 		String owner = known.owner() == null ? "" : known.owner();
 
 		return new Entry(
@@ -647,7 +649,8 @@ public final class AllowlistArtefacts {
 				known.file() == null ? "" : known.file(),
 				known.url() == null ? "" : known.url(),
 				owner,
-				known.versionFromJar());
+				known.versionFromJar(),
+				known.optional());
 	}
 
 	/**

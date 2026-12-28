@@ -154,6 +154,11 @@ public final class ServerArtefactAudit {
 	/**
 	 * Checks one kind of file.
 	 *
+	 * <p>Every reported file has to fit the allow list - where it lies does not matter.
+	 * For the positive lists (resource packs and shaders) the other direction counts
+	 * too: an entry that is not there is missing, unless it is optional. An injection
+	 * entry only permits - a missing permitted injection is no finding.</p>
+	 *
 	 * @param kind what kind of file it is
 	 * @param artefacts the files of the client
 	 * @param allowList the entries of the mod pack
@@ -163,18 +168,14 @@ public final class ServerArtefactAudit {
 	public static Result check(Kind kind, List<ModReportPayload.ArtefactInfo> artefacts,
 			List<ScConfig.AllowedEntry> allowList, boolean positive) {
 		List<Violation> violations = new ArrayList<>();
+		List<ModReportPayload.ArtefactInfo> reported = artefacts == null
+				? List.of() : artefacts;
 
-		for (ModReportPayload.ArtefactInfo artefact : artefacts == null
-				? List.<ModReportPayload.ArtefactInfo>of() : artefacts) {
+		for (ModReportPayload.ArtefactInfo artefact : reported) {
 			if (artefact == null) {
 				continue;
 			}
 
-			// Der Besitz wird nicht aus dem Report uebernommen: der Report kann von
-			// einem gefaelschten Client kommen. Der Server rechnet den Besitz
-			// selbst aus - er kennt nur die Datei des Spielers, nicht die des
-			// Launchers. Eine Datei, die der Client als dem Launcher gehoerend
-			// meldet, wird deshalb wie eine Datei des Spielers behandelt.
 			String reason = reason(kind, artefact, allowList, positive);
 
 			if (reason != null) {
@@ -182,7 +183,45 @@ public final class ServerArtefactAudit {
 			}
 		}
 
+		if (positive && allowList != null) {
+			for (ScConfig.AllowedEntry entry : allowList) {
+				if (entry == null || entry.optional() || !ArtefactRules.isNamed(entry)
+						|| isPresent(entry, reported)) {
+					continue;
+				}
+
+				violations.add(new Violation(kind, displayName(entry),
+						"fehlt - bitte installiere die Datei"));
+			}
+		}
+
 		return new Result(List.copyOf(violations));
+	}
+
+	/** Whether a file that belongs to the entry is in the report. */
+	private static boolean isPresent(ScConfig.AllowedEntry entry,
+			List<ModReportPayload.ArtefactInfo> artefacts) {
+		for (ModReportPayload.ArtefactInfo artefact : artefacts) {
+			if (artefact != null && ArtefactRules.matches(entry, "", artefact.name(),
+					artefact.file())) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/** The name of an entry, for the message - the display name first, then the id, then the file. */
+	private static String displayName(ScConfig.AllowedEntry entry) {
+		if (entry.name() != null && !entry.name().isBlank()) {
+			return entry.name().trim();
+		}
+
+		if (entry.id() != null && !entry.id().isBlank()) {
+			return entry.id().trim();
+		}
+
+		return entry.targetName();
 	}
 
 	/**

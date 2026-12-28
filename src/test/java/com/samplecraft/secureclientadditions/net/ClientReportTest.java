@@ -59,14 +59,12 @@ class ClientReportTest {
 		assertEquals("Sodium", sodium.name());
 		assertEquals("0.6.0", sodium.version());
 		assertEquals("aaa", sodium.sha256());
-		assertEquals("LAUNCHER", sodium.owner());
 		assertEquals("sodium-WpLMZKBh.jar", sodium.file());
 		assertTrue(sodium.hasFile(), "der Name der Datei ist bekannt");
 
 		ModReportPayload.ModInfo waypoints = mods.get(1);
 
 		assertEquals("waypoints-1.2.3.jar", waypoints.file());
-		assertEquals("PLAYER", waypoints.owner());
 	}
 
 	/** The findings of the check are read with all their fields. */
@@ -83,9 +81,7 @@ class ClientReportTest {
 		assertEquals("Waypoints", finding.name());
 		assertEquals("1.2.3", finding.version());
 		assertEquals("bbb", finding.sha256());
-		assertEquals("PLAYER", finding.owner());
-		assertEquals("BLOCK", finding.action());
-		assertEquals("nicht in der Allowlist", finding.reason());
+		assertTrue(finding.reason().contains("Allowlist"), finding.reason());
 		assertEquals("/mods/waypoints-1.2.3.jar", finding.path());
 	}
 

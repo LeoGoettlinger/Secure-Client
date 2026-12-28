@@ -106,38 +106,34 @@ class ScConfigTest {
 
 		ScConfig.AllowedEntry optifine = config.allowedMods().get(1);
 		assertFalse(optifine.hasHash());
-		// Ohne Hash gibt es nichts zu vergleichen - die bereits installierte Datei
-		// bleibt. Heruntergeladen wird sie trotzdem nicht, siehe isDownloadable().
+		// Ohne Hash gibt es nichts zu vergleichen - die installierte Datei bleibt,
+		// wie sie ist. Die Pruefung vergleicht nur, was die Allowlist nennt.
 		assertTrue(optifine.matchesHash("irgendwas"));
 	}
 
 	/**
-	 * A file is only downloaded when the allow list names its hash. Without a hash the file
-	 * cannot be checked - a wrong file would end up in the game otherwise.
+	 * The field {"optional"} says that a file may be missing.
+	 *
+	 * <p>Missing is no problem for such an entry - but installed, it has to fit like
+	 * every other entry. The field is read in all four lists of the allow list and
+	 * defaults to {@code false}: an entry that is not optional has to be installed.</p>
 	 */
 	@Test
-	void aFileIsOnlyDownloadedWhenItsHashIsKnown() {
-		ScConfig.AllowedEntry withHash = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				"abc", "0.6.0", "files/mods/sodium.jar", "sodium.jar", null);
+	void optionalIsReadFromTheAllowList() {
+		ScConfig.Data config = ScConfig.merge(null, """
+				{
+				  "mods": [ { "id": "sodium", "name": "Sodium", "optional": true } ],
+				  "resourcePacks": [ { "name": "fancy.zip" } ],
+				  "shaders": [ { "name": "complementary.zip", "optional": true } ],
+				  "agents": [ { "id": "agentamelzer" } ]
+				}
+				""", null, null, null);
 
-		assertTrue(withHash.isDownloadable());
-
-		ScConfig.AllowedEntry withoutHash = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				null, "0.6.0", "files/mods/sodium.jar", "sodium.jar", null);
-
-		assertFalse(withoutHash.isDownloadable());
-
-		// A blank hash is as good as no hash.
-		ScConfig.AllowedEntry withBlankHash = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				"   ", "0.6.0", "files/mods/sodium.jar", "sodium.jar", null);
-
-		assertFalse(withBlankHash.isDownloadable());
-
-		// Without an address there is nothing to download.
-		ScConfig.AllowedEntry withoutSource = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				"abc", "0.6.0", null, "sodium.jar", null);
-
-		assertFalse(withoutSource.isDownloadable());
+		assertTrue(config.allowedMods().get(0).optional(), "ein optionaler Eintrag wird gelesen");
+		assertFalse(config.allowedResourcePacks().get(0).optional(),
+				"ohne das Feld ist ein Eintrag nicht optional");
+		assertTrue(config.allowedShaders().get(0).optional());
+		assertFalse(config.allowedAgents().get(0).optional());
 	}
 
 	/** A file that is not in the game folder is never touched. */
@@ -375,32 +371,44 @@ class ScConfigTest {
 		ScConfig.AllowedEntry launcher = config.allowedMods().get(0);
 		ScConfig.AllowedEntry modpack = config.allowedMods().get(1);
 
-		assertTrue(launcher.isLauncherOwned());
-		assertFalse(modpack.isLauncherOwned());
+		// Der Besitzer wird noch gelesen - er dokumentiert, woher der Eintrag
+		// kommt. An der Pruefung aendert er nichts mehr: jede Datei wird
+		// verglichen, egal welchem Ordner sie entstammt.
+		assertEquals("launcher", launcher.owner());
+		assertTrue(launcher.usesModpack());
 
 		// Ohne einen Besitzer gehoert die Datei dem ModPack - das ist die Regel,
 		// die vor den Besitzern galt.
 		assertEquals(ScConfig.OWNER_MODPACK, modpack.owner());
+		assertTrue(modpack.usesModpack());
 	}
 
 	/**
-	 * A file that the launcher owns is never installed by the client.
+	 * Whether an entry stands for a file of the mod pack definition.
 	 *
-	 * <p>Der Hash allein macht die Datei nicht installierbar: der Besitzer entscheidet
-	 * darueber, wer die Datei in das Spiel legt.</p>
+	 * <p>Originally the owner decided what the client may do with the file: a file of
+	 * the launcher was only reported, a file of the mod pack was installed and
+	 * replaced, a file of the player was blocked. All of that is gone - the check
+	 * compares every file and the client never touches one. The marker stays
+	 * useful for the draft of the allow list: a mod of the official pack is written
+	 * with the address of the pack.</p>
 	 */
 	@Test
-	void aLauncherOwnedFileIsNeverInstalled() {
+	void usesModpackMarksTheFilesOfTheModPackDefinition() {
 		ScConfig.AllowedEntry launcher = new ScConfig.AllowedEntry("Sodium", "sodium", null,
 				"abc", "0.6.0", "files/mods/sodium.jar", "sodium.jar", null, ScConfig.OWNER_LAUNCHER);
 
-		assertTrue(launcher.hasHash());
-		assertFalse(launcher.isDownloadable(), "The client must not install a file of the launcher");
+		assertTrue(launcher.usesModpack());
 
 		ScConfig.AllowedEntry modpack = new ScConfig.AllowedEntry("Sodium", "sodium", null,
 				"abc", "0.6.0", "files/mods/sodium.jar", "sodium.jar", null, ScConfig.OWNER_MODPACK);
 
-		assertTrue(modpack.isDownloadable());
+		assertTrue(modpack.usesModpack());
+
+		ScConfig.AllowedEntry player = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				"abc", "0.6.0", null, "sodium.jar", null, ScConfig.OWNER_PLAYER);
+
+		assertFalse(player.usesModpack());
 	}
 
 	/**

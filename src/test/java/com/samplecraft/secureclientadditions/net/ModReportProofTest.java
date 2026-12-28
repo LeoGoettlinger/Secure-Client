@@ -19,10 +19,9 @@ import org.junit.jupiter.api.Test;
 class ModReportProofTest {
 	/** The mods of a report. */
 	private static final List<ModReportPayload.ModInfo> MODS = List.of(
-			new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "aaa", "LAUNCHER",
+			new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "aaa",
 					"sodium-WpLMZKBh.jar"),
-			new ModReportPayload.ModInfo("hackclient", "Hack Client", "1.0.0", "bbb", "PLAYER",
-					"hackclient.jar"));
+			new ModReportPayload.ModInfo("hackclient", "Hack Client", "1.0.0", "bbb", "hackclient.jar"));
 
 	/** The version of the protocol that the client speaks. */
 	private static final String PROTOCOL = ModReportPayload.PROTOCOL_VERSION;
@@ -66,7 +65,7 @@ class ModReportProofTest {
 	@Test
 	void anotherListGivesAnotherProof() {
 		List<ModReportPayload.ModInfo> changed = List.of(
-				new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "ccc", "LAUNCHER",
+				new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "ccc",
 						"sodium-WpLMZKBh.jar"),
 				MODS.get(1));
 
@@ -84,7 +83,7 @@ class ModReportProofTest {
 	@Test
 	void anotherFileNameGivesAnotherProof() {
 		List<ModReportPayload.ModInfo> changed = List.of(
-				new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "aaa", "LAUNCHER",
+				new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "aaa",
 						"evil.jar"),
 				MODS.get(1));
 
@@ -142,11 +141,11 @@ class ModReportProofTest {
 		String proof = proof("nonce", MODS);
 
 		assertNotEquals(proof, ModReportProof.compute("nonce", PROTOCOL,
-				ModReportPayload.Status.FAILED.id(), VERSION, MODS, List.of(), List.of(), List.of()),
+				ModReportPayload.Status.VIOLATED.id(), VERSION, MODS, List.of(), List.of(), List.of()),
 				"der Status der Pruefung gehoert in den Beweis");
 
 		assertFalse(ModReportProof.matches("nonce", proof, PROTOCOL,
-				ModReportPayload.Status.FAILED.id(), VERSION, MODS, List.of(), List.of(), List.of()),
+				ModReportPayload.Status.VIOLATED.id(), VERSION, MODS, List.of(), List.of(), List.of()),
 				"ein geaenderter Status darf nicht passen");
 	}
 

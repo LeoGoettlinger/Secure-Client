@@ -11,7 +11,6 @@ import java.util.Map;
 
 import com.samplecraft.secureclientadditions.AllowlistArtefacts;
 import com.samplecraft.secureclientadditions.AllowlistWriter;
-import com.samplecraft.secureclientadditions.FileBlocking;
 import com.samplecraft.secureclientadditions.ModPackCompare;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.AdminSettings;
@@ -447,28 +446,7 @@ public class ScAdminScreen extends Screen {
 		rows.add(new Row("Konfiguration neu laden", COLOR_BUTTON_TEXT, 0,
 				() -> SecureClientAdditionsClient.requestRefresh()));
 		rows.add(new Row("Spiel neu starten", COLOR_BUTTON_TEXT, 0,
-				() -> ScResetter.restart(this.minecraft)));
-
-		rows.add(new Row("Gesperrte Dateien", COLOR_HEADING, 0, null));
-
-		List<Path> blocked = this.data.blockedFiles();
-
-		if (blocked.isEmpty()) {
-			rows.add(new Row("Es ist keine Datei gesperrt.", COLOR_TEXT, 1, null));
-		}
-
-		for (Path file : blocked) {
-			rows.add(new Row(file.getFileName() + "  ->  zurueckholen", COLOR_BUTTON_TEXT, 1, () -> {
-				Path restored = FileBlocking.restore(file);
-
-				if (restored != null) {
-					SecureClientAdditions.LOGGER.info("The blocked file {} was restored", restored);
-				}
-
-				this.data = null;
-				this.rebuildWidgets();
-			}));
-		}
+				() -> ScSelfUpdate.restart(this.minecraft)));
 
 		rows.add(new Row("Server", COLOR_HEADING, 0, null));
 
@@ -534,13 +512,6 @@ public class ScAdminScreen extends Screen {
 			this.rebuildWidgets();
 		}));
 
-		rows.add(new Row("Nur melden, nichts sperren: "
-				+ (settings.dryRun() ? "ja" : "nein"), COLOR_BUTTON_TEXT, 0, () -> {
-			settings.setDryRun(!settings.dryRun());
-			settings.save();
-			this.data = null;
-			this.rebuildWidgets();
-		}));
 
 		rows.add(new Row("Blockliste anwenden: "
 				+ (settings.applyBlocklist() ? "ja" : "nein"), COLOR_BUTTON_TEXT, 0, () -> {

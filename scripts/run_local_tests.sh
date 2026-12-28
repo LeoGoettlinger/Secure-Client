@@ -72,7 +72,6 @@ echo "Uebersetze die gemeinsamen Klassen und den Client ..."
 CLIENT_SRC="src/client/java/com/samplecraft/secureclientadditions/client/AdminLayout.java
 src/client/java/com/samplecraft/secureclientadditions/client/ArtefactChecker.java
 src/client/java/com/samplecraft/secureclientadditions/client/InstalledArtefacts.java
-src/client/java/com/samplecraft/secureclientadditions/client/ScResetter.java
 src/client/java/com/samplecraft/secureclientadditions/client/ScSelfUpdate.java
 src/client/java/com/samplecraft/secureclientadditions/client/AdminMenuAccess.java
 src/client/java/com/samplecraft/secureclientadditions/client/ScAdminData.java
@@ -83,16 +82,11 @@ if ! compile "$OUT" "$STUBS/out" \
 	$(find src/main/java/com/samplecraft/secureclientadditions/config -name '*.java') \
 	$(find src/main/java/com/samplecraft/secureclientadditions/net -name '*.java') \
 	src/main/java/com/samplecraft/secureclientadditions/ArtefactRules.java \
-	src/main/java/com/samplecraft/secureclientadditions/ArtefactOwner.java \
-	src/main/java/com/samplecraft/secureclientadditions/ArtefactAction.java \
-	src/main/java/com/samplecraft/secureclientadditions/ArtefactOwnership.java \
 	src/main/java/com/samplecraft/secureclientadditions/AllowlistWriter.java \
 	src/main/java/com/samplecraft/secureclientadditions/OfficialPack.java \
 	src/main/java/com/samplecraft/secureclientadditions/AllowlistArtefacts.java \
 	src/main/java/com/samplecraft/secureclientadditions/HashCache.java \
 	src/main/java/com/samplecraft/secureclientadditions/ModPackCompare.java \
-	src/main/java/com/samplecraft/secureclientadditions/CleanupHelper.java \
-	src/main/java/com/samplecraft/secureclientadditions/FileBlocking.java \
 	src/main/java/com/samplecraft/secureclientadditions/ModInfo.java \
 	src/main/java/com/samplecraft/secureclientadditions/ModsFolder.java \
 	src/main/java/com/samplecraft/secureclientadditions/JvmInjection.java \
@@ -112,11 +106,8 @@ if ! compile "$TOUT" "$STUBS/out:$OUT" \
 	src/test/java/com/samplecraft/secureclientadditions/ArtefactRulesTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/HashCacheTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/AllowlistArtefactsTest.java \
-	src/test/java/com/samplecraft/secureclientadditions/ArtefactOwnershipTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/AllowlistWriterTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/ModPackCompareTest.java \
-	src/test/java/com/samplecraft/secureclientadditions/FileBlockingTest.java \
-	src/test/java/com/samplecraft/secureclientadditions/CleanupHelperTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/ModInfoTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/ModsFolderTest.java \
 	src/test/java/com/samplecraft/secureclientadditions/JvmInjectionTest.java \
@@ -143,7 +134,6 @@ echo "Fuehre die Tests aus ..."
 	com.samplecraft.secureclientadditions.config.ServerAdminsTest \
 	com.samplecraft.secureclientadditions.config.ConfigPathsTest \
 	com.samplecraft.secureclientadditions.client.ArtefactCheckerTest \
-	com.samplecraft.secureclientadditions.client.ScResetterTest \
 	com.samplecraft.secureclientadditions.client.AdminMenuAccessTest \
 	com.samplecraft.secureclientadditions.ArtefactRulesTest \
 	com.samplecraft.secureclientadditions.HashCacheTest \
@@ -155,11 +145,8 @@ echo "Fuehre die Tests aus ..."
 	com.samplecraft.secureclientadditions.client.AdminArtefactsTest \
 	com.samplecraft.secureclientadditions.client.InstalledArtefactsTest \
 	com.samplecraft.secureclientadditions.net.DraftRoundTripTest \
-	com.samplecraft.secureclientadditions.ArtefactOwnershipTest \
 	com.samplecraft.secureclientadditions.AllowlistWriterTest \
 	com.samplecraft.secureclientadditions.ModPackCompareTest \
-	com.samplecraft.secureclientadditions.FileBlockingTest \
-	com.samplecraft.secureclientadditions.CleanupHelperTest \
 	com.samplecraft.secureclientadditions.ModInfoTest \
 	com.samplecraft.secureclientadditions.ModsFolderTest \
 	com.samplecraft.secureclientadditions.JvmInjectionTest \
