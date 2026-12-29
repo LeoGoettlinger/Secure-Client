@@ -6,6 +6,8 @@ Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
 ## Unreleased
 
+## v1.2.1
+
 ### Geaendert
 
 * **`owner` ist ganz aus dem Format entfernt.** Ein Eintrag kennt keine Herkunft
