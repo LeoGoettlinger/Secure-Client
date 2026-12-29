@@ -463,10 +463,10 @@ Adresse aus der Allowlist:
 {
   "id": "secureclientadditions",
   "name": "Secure Client Additions",
-  "version": "1.1.9",
-  "sha256": "53c918adeda3d2e77be8ccad8d86bc78f889fabbeecbe44f440aa69269dbe731",
-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.1.9/secure-client-additions-1.1.9.jar",
-  "target": "secure-client-additions-1.1.9.jar",
+  "version": "1.2.0",
+  "sha256": "61a1759556f2d3c20e1e21fb1c8757d18cc559ea20de2af068fa19454b3c3581",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.2.0/secure-client-additions-1.2.0.jar",
+  "target": "secure-client-additions-1.2.0.jar",
   "owner": "modpack"
 }
 ```

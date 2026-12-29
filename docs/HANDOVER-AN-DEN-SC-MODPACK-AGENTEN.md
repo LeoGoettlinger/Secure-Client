@@ -53,6 +53,12 @@ Zu uebernehmen nach `secure-client/` bzw. `scripts/`:
 * `scripts/test_check_launcher.py`
 * `scripts/update_modpack.py` (falls vorhanden in diesem Repo)
 
+**Ausnahme `Prompt.md`:** Das Beispiel fuer den Self-Eintrag darin wurde erst
+nach dem Tag auf `1.2.0` gezogen (im Tag steht noch `1.1.9`). Nimm die
+`Prompt.md` vom aktuellen Stand des Branches `arena/c20c2f3f-secure-client`
+des Secure-Client-Repos, nicht aus dem Tag — sonst meldet `check_prompt.py`
+vier Abweichungen gegen die neue Allowlist, die nicht von dir stammen.
+
 ### 2.2 Den Eintrag der Mod selbst auf v1.2.0 setzen
 
 Der Eintrag `secureclientadditions` in `secure-client/allowlist.json` muss exakt
