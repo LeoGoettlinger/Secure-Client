@@ -272,16 +272,8 @@ def main() -> int:
                 check(entry["url"].startswith("https://"),
                       f"Allowlist-Adresse ist sicher: {kind}/{name}")
 
-            # Der Besitzer dokumentiert nur die Herkunft: "modpack" (Vorgabe),
-            # "launcher" (der offizielle NoRisk-Launcher liefert die Datei) oder
-            # "player" (der Spieler hat sie hingelegt). Die Pruefung liest das Feld
-            # nicht - geprueft wird jede Datei gegen den Eintrag, egal, wer sie
-            # hingelegt hat. Ein unbekannter Wert waere ein Tippfehler in der
-            # Dokumentation und wird deshalb gemeldet, auch wenn er nichts entscheidet.
-            owner = entry.get("owner") or "modpack"
-
-            check(owner in ("modpack", "launcher", "player"),
-                  f"Allowlist-Besitzer ist bekannt: {kind}/{name} ({owner})")
+            # Ein "owner"-Feld aus einer aelteren Allowlist wird nicht gelesen:
+            # ein Eintrag kennt keine Herkunft, jeder Eintrag zaehlt gleich.
 
             # Ohne SHA-256 prueft der Eintrag nur den Namen. Das ist erlaubt (die
             # Mods des offiziellen Packs stehen bewusst ohne Hash in der Liste),
@@ -343,14 +335,10 @@ def main() -> int:
 
     # 4b. the specification has to describe the rules that the client uses
     #
-    # Der Besitzer einer Datei, die Positivliste der Shader und der Resource Packs
-    # und der Unterschied zwischen "leer" und "nicht gelesen" sind Verhalten des
-    # Clients. Steht das nicht in der Prompt.md, arbeitet der naechste Agent gegen
-    # eine veraltete Beschreibung.
-    check("`owner`" in prompt, "der Besitzer einer Datei ist dokumentiert")
-    check("launcher" in prompt and "modpack" in prompt and "player" in prompt,
-          "alle drei Besitzer sind dokumentiert")
-
+    # Die Positivliste der Shader und der Resource Packs und der Unterschied
+    # zwischen "leer" und "nicht gelesen" sind Verhalten des Clients. Steht das
+    # nicht in der Prompt.md, arbeitet der naechste Agent gegen eine veraltete
+    # Beschreibung.
     check(re.search(r"Positivliste", prompt) is not None,
           "die Positivliste der Shader und der Resource Packs ist dokumentiert")
 
@@ -379,9 +367,7 @@ def main() -> int:
           "die UUID als Nachweis der Administratoren ist dokumentiert")
 
     # Eine Datei im Eintrag (`file`) ist reine Dokumentation: der Client laedt
-    # nichts nach, also darf auch ein Eintrag mit Besitzer "launcher" oder "player"
-    # eine Datei im ModPack nennen. Die fruehere Regel, die das verboten hat, ist
-    # mit dem Besitzer-Modell gefallen.
+    # nichts nach, also darf jeder Eintrag eine Datei im ModPack nennen.
 
     # 5. the modules of the prompt have to be the ones of the mod
     table = re.search(r"## 6\..*?\n\| Enum \| Modul \|\n\| --- \| --- \|\n((?:\| `.*\n)+)",

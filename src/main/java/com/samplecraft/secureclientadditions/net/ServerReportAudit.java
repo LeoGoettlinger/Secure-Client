@@ -17,7 +17,7 @@ import com.samplecraft.secureclientadditions.config.ScConfig;
  * allow list of the mod pack and watches the behaviour of the player over the time.</p>
  *
  * <p>Every reported mod is compared with the allow list - no matter where its file lies
- * and who put it there. The server knows no owners: a mod that the allow list does not
+ * and who put it there. The server does not distinguish origins: a mod that the allow list does not
  * name, a file that the allow list does not allow, a wrong hash and a wrong version are
  * all findings of the player, exactly like on the client. The same goes the other way
  * round: an entry of the allow list that is not in the report fails the audit - unless

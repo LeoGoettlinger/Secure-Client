@@ -35,8 +35,8 @@ import com.samplecraft.secureclientadditions.config.ScConfig;
  * {@code files/resourcepacks/<name>} or {@code files/shaders/<name>} and the client
  * delivers the file to every player - the administrator copies the file into the
  * repository, exactly as {@code scripts/generate_allowlist.py} does with an installed
- * instance. An injection cannot be delivered that way: its entry stays with the player
- * as the owner, and the entry only allows the file.</p>
+ * instance. An injection cannot be delivered that way: its entry only allows the
+ * file.</p>
  *
  * <p><strong>A file without a hash or without a file name gets no entry.</strong> Such
  * an entry would allow every file of that name - for an injection that means the
@@ -52,9 +52,6 @@ import com.samplecraft.secureclientadditions.config.ScConfig;
  * drops them would break the mod pack for every player.</p>
  */
 public final class AllowlistArtefacts {
-	/** The owner of a file that the player himself put there. */
-	private static final String OWNER_PLAYER = "player";
-
 	/**
 	 * The four lists of the allow list, with the name that the administrator knows.
 	 *
@@ -81,22 +78,20 @@ public final class AllowlistArtefacts {
 	 * @param target the name of the file in the game directory
 	 * @param file the path of the file in the mod pack repository
 	 * @param url the address of the file
-	 * @param owner who is in charge of the file - only documents where the entry came
-	 *     from; the check compares every file and does not look at it
 	 * @param versionFromJar whether the version was read from the file itself
 	 * @param optional whether the file may be missing
 	 */
 	public record Entry(String name, String id, String modId, String sha256, String version,
-			String target, String file, String url, String owner, boolean versionFromJar,
+			String target, String file, String url, boolean versionFromJar,
 			boolean optional) {
 		/**
 		 * An entry whose optionality is not named - the form the builders use for the
 		 * required files.
 		 */
 		public Entry(String name, String id, String modId, String sha256, String version,
-				String target, String file, String url, String owner,
+				String target, String file, String url,
 				boolean versionFromJar) {
-			this(name, id, modId, sha256, version, target, file, url, owner, versionFromJar,
+			this(name, id, modId, sha256, version, target, file, url, versionFromJar,
 					false);
 		}
 
@@ -163,9 +158,8 @@ public final class AllowlistArtefacts {
 	 *
 	 * <p>A new file of a list with a repository folder ({@code files/resourcepacks} or
 	 * {@code files/shaders}) becomes a file of the mod pack: the entry also names the
-	 * file in the repository, and the {@code owner} field documents that origin. The
-	 * check reads the owner no longer - it compares every file. A file without a
-	 * repository folder (the injections) stays with the player as the owner.</p>
+	 * file in the repository. A file without a repository folder (the injections)
+	 * gets an entry that only allows the file.</p>
 	 *
 	 * <p>A file without a hash or without a file name gets no entry - see
 	 * {@link #skipped(List, List)}. The new entries are sorted by name and written down
@@ -224,11 +218,10 @@ public final class AllowlistArtefacts {
 			}
 
 			boolean deliverable = repoFolder != null && !repoFolder.isBlank();
-			String owner = deliverable ? "modpack" : OWNER_PLAYER;
 			String path = deliverable ? repoFolder + "/" + file.target() : "";
 
 			added.add(new Entry(file.name(), "", "", file.sha256(), "", file.target(), path, "",
-					owner, false));
+					false));
 		}
 
 		added.sort(java.util.Comparator
@@ -334,7 +327,6 @@ public final class AllowlistArtefacts {
 		put(object, "version", entry.version());
 		put(object, "target", entry.target());
 		put(object, "url", entry.url());
-		put(object, "owner", entry.owner());
 		put(object, "file", entry.file());
 
 		if (entry.optional()) {
@@ -635,10 +627,6 @@ public final class AllowlistArtefacts {
 	 * @return the entry of the draft
 	 */
 	private static Entry fromAllowList(ScConfig.AllowedEntry known) {
-		// Der Besitzer bleibt, wie er dasteht - er aendert an der Pruefung nichts
-		// mehr, er dokumentiert nur, woher der Eintrag kommt.
-		String owner = known.owner() == null ? "" : known.owner();
-
 		return new Entry(
 				known.name() == null ? "" : known.name(),
 				known.id() == null ? "" : known.id(),
@@ -648,7 +636,6 @@ public final class AllowlistArtefacts {
 				known.target() == null ? "" : known.target(),
 				known.file() == null ? "" : known.file(),
 				known.url() == null ? "" : known.url(),
-				owner,
 				known.versionFromJar(),
 				known.optional());
 	}

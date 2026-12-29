@@ -585,7 +585,7 @@ public final class ArtefactRules {
 	 * rule such a mod would look like an unknown mod and the player would be reported
 	 * for a mod of the official pack.</p>
 	 *
-	 * <p>Which folder the file lies in does not matter here - the check knows no owners.</p>
+	 * <p>Which folder the file lies in does not matter here - an entry carries no origin.</p>
 	 *
 	 * @param entry the entry of the allow list
 	 * @param id the id of the mod

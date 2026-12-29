@@ -20,9 +20,8 @@ public class ServerArtefactAuditTest {
 	}
 
 	/** An entry of the allow list. */
-	private static ScConfig.AllowedEntry eintrag(String name, String target, String hash,
-			String owner) {
-		return new ScConfig.AllowedEntry(name, name, "", hash, "", "", target, "", owner, false);
+	private static ScConfig.AllowedEntry eintrag(String name, String target, String hash) {
+		return new ScConfig.AllowedEntry(name, name, "", hash, "", "", target, "", false);
 	}
 
 	@Test
@@ -39,7 +38,7 @@ public class ServerArtefactAuditTest {
 	public void einErlaubterResourcePackIstKeinVerstoss() {
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
 				List.of(artefakt("Resource Pack", "gut.zip", "abc", "gut.zip")),
-				List.of(eintrag("gut.zip", "gut.zip", "abc", "modpack")));
+				List.of(eintrag("gut.zip", "gut.zip", "abc")));
 
 		assertTrue(result.isClean(), "der erlaubte Pack darf kein Verstoss sein");
 	}
@@ -69,7 +68,7 @@ public class ServerArtefactAuditTest {
 	public void eineErlaubteInjectionIstKeinVerstoss() {
 		ServerArtefactAudit.Result result = ServerArtefactAudit.agents(
 				List.of(artefakt("Injection", "gut-agent.jar", "abc", "gut-agent.jar")),
-				List.of(eintrag("gut-agent.jar", "gut-agent.jar", "abc", "modpack")));
+				List.of(eintrag("gut-agent.jar", "gut-agent.jar", "abc")));
 
 		assertTrue(result.isClean(), "die erlaubte Injection darf kein Verstoss sein");
 	}
@@ -78,7 +77,7 @@ public class ServerArtefactAuditTest {
 	public void einAbweichenderHashIstEinVerstoss() {
 		ServerArtefactAudit.Result result = ServerArtefactAudit.shaders(
 				List.of(artefakt("Shader", "shader.zip", "falscher-hash", "shader.zip")),
-				List.of(eintrag("shader.zip", "shader.zip", "richtiger-hash", "modpack")));
+				List.of(eintrag("shader.zip", "shader.zip", "richtiger-hash")));
 
 		assertEquals(1, result.violations().size());
 		assertTrue(result.violations().get(0).reason().contains("SHA-256"),
@@ -91,7 +90,7 @@ public class ServerArtefactAuditTest {
 		// die erlaubte Datei. Und der erlaubte Pack selbst fehlt im Report.
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
 				List.of(artefakt("Resource Pack", "evil.zip", "abc", "evil.zip")),
-				List.of(eintrag("gut.zip", "gut.zip", "abc", "modpack")));
+				List.of(eintrag("gut.zip", "gut.zip", "abc")));
 
 		assertEquals(2, result.violations().size());
 		assertEquals("evil.zip", result.violations().get(0).name());
@@ -104,7 +103,7 @@ public class ServerArtefactAuditTest {
 	public void einFehlenderErlaubterPackIstEinVerstoss() {
 		// Die Allowlist verlangt den Pack - fehlt er im Report, fehlt er im Spiel.
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(List.of(),
-				List.of(eintrag("gut.zip", "gut.zip", "abc", "modpack")));
+				List.of(eintrag("gut.zip", "gut.zip", "abc")));
 
 		assertEquals(1, result.violations().size());
 		assertEquals("gut.zip", result.violations().get(0).name());
@@ -131,7 +130,7 @@ public class ServerArtefactAuditTest {
 		// darf er nicht freigeben.
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
 				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "", "", "gut.zip")),
-				List.of(eintrag("gut.zip", "gut.zip", "abc", "modpack")));
+				List.of(eintrag("gut.zip", "gut.zip", "abc")));
 
 		assertEquals(1, result.violations().size(), "ohne Hash darf kein Pack freigegeben werden");
 		assertTrue(result.violations().get(0).reason().contains("SHA-256"),
@@ -144,7 +143,7 @@ public class ServerArtefactAuditTest {
 		// der Server nicht sagen, ob die Datei die erlaubte ist.
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
 				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "", "abc", "")),
-				List.of(eintrag("gut.zip", "gut.zip", "abc", "modpack")));
+				List.of(eintrag("gut.zip", "gut.zip", "abc")));
 
 		assertEquals(1, result.violations().size(), "ohne Dateinamen darf kein Pack freigegeben werden");
 	}
@@ -195,7 +194,7 @@ public class ServerArtefactAuditTest {
 		// Wenn die Allowlist keinen Hash nennt, gibt es keinen zu pruefen.
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
 				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "", "", "gut.zip")),
-				List.of(eintrag("gut.zip", "gut.zip", "", "modpack")));
+				List.of(eintrag("gut.zip", "gut.zip", "")));
 
 		assertTrue(result.isClean(), "ohne Hash in der Allowlist gibt es nichts zu pruefen");
 	}
@@ -301,7 +300,7 @@ public class ServerArtefactAuditTest {
 		kaputt.add(null);
 
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(kaputt,
-				List.of(eintrag("gut.zip", "gut.zip", "abc", "modpack")));
+				List.of(eintrag("gut.zip", "gut.zip", "abc")));
 
 		assertEquals(1, result.violations().size());
 		assertTrue(result.violations().get(0).reason().contains("fehlt"),

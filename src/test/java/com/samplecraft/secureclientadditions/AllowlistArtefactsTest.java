@@ -20,10 +20,9 @@ public class AllowlistArtefactsTest {
 	}
 
 	/** An entry of the allow list. */
-	private static ScConfig.AllowedEntry eintrag(String name, String target, String hash,
-			String owner) {
-		// name, id, modId, sha256, version, file, target, url, owner, versionFromJar
-		return new ScConfig.AllowedEntry(name, name, "", hash, "", "", target, "", owner, false);
+	private static ScConfig.AllowedEntry eintrag(String name, String target, String hash) {
+		// name, id, modId, sha256, version, file, target, url, versionFromJar
+		return new ScConfig.AllowedEntry(name, name, "", hash, "", "", target, "", false);
 	}
 
 	@Test
@@ -36,7 +35,6 @@ public class AllowlistArtefactsTest {
 		assertEquals(1, entries.size());
 		assertEquals("evil-pack.zip", entries.get(0).name());
 		assertEquals("abc", entries.get(0).sha256());
-		assertEquals("modpack", entries.get(0).owner());
 		assertEquals("files/resourcepacks/evil-pack.zip", entries.get(0).file());
 	}
 
@@ -46,7 +44,6 @@ public class AllowlistArtefactsTest {
 				List.of(datei("Complementary.zip", "def")), List.of());
 
 		assertEquals(1, entries.size());
-		assertEquals("modpack", entries.get(0).owner());
 		assertEquals("files/shaders/Complementary.zip", entries.get(0).file());
 	}
 
@@ -83,10 +80,9 @@ public class AllowlistArtefactsTest {
 	public void eineDateiDieSchonInDerAllowlistIstKommtNichtDoppeltRein() {
 		List<AllowlistArtefacts.Entry> entries = AllowlistArtefacts.resourcePacks(
 				List.of(datei("gut.zip", "abc")),
-				List.of(eintrag("gut.zip", "gut.zip", "abc", "modpack")));
+				List.of(eintrag("gut.zip", "gut.zip", "abc")));
 
 		assertEquals(1, entries.size());
-		assertEquals("modpack", entries.get(0).owner());
 	}
 
 	@Test
@@ -95,19 +91,21 @@ public class AllowlistArtefactsTest {
 		// die Allowlist ihren Inhalt.
 		List<AllowlistArtefacts.Entry> entries = AllowlistArtefacts.shaders(
 				List.of(),
-				List.of(eintrag("nicht-geladen.zip", "nicht-geladen.zip", "abc", "modpack")));
+				List.of(eintrag("nicht-geladen.zip", "nicht-geladen.zip", "abc")));
 
 		assertEquals(1, entries.size());
 		assertEquals("nicht-geladen.zip", entries.get(0).name());
 	}
 
 	@Test
-	public void eineInjectionGehoertDemSpieler() {
+	public void eineInjectionWirdNurVerglichen() {
 		List<AllowlistArtefacts.Entry> entries = AllowlistArtefacts.agents(
 				List.of(datei("evil-agent.jar", "abc")), List.of());
 
 		assertEquals(1, entries.size());
-		assertEquals("player", entries.get(0).owner());
+		assertEquals("abc", entries.get(0).sha256());
+		assertEquals("", entries.get(0).file(),
+				"eine Injection nennt keine Datei im Repository");
 	}
 
 	@Test
@@ -207,7 +205,7 @@ public class AllowlistArtefactsTest {
 		// kann der Client die Datei nicht mehr holen - und der ModPack ist fuer
 		// alle kaputt.
 		ScConfig.AllowedEntry mitDatei = new ScConfig.AllowedEntry("gut.zip", "", "", "abc", "",
-				"files/resourcepacks/gut.zip", "gut.zip", "", "modpack", false);
+				"files/resourcepacks/gut.zip", "gut.zip", "", false);
 
 		List<AllowlistArtefacts.Entry> entries = AllowlistArtefacts.resourcePacks(
 				List.of(datei("gut.zip", "abc")), List.of(mitDatei));
@@ -225,7 +223,7 @@ public class AllowlistArtefactsTest {
 	@Test
 	public void einVorhandenerEintragBehaeltSeineAdresse() {
 		ScConfig.AllowedEntry mitUrl = new ScConfig.AllowedEntry("gut.zip", "", "", "abc", "",
-				"", "gut.zip", "https://example.org/gut.zip", "modpack", false);
+				"", "gut.zip", "https://example.org/gut.zip", false);
 
 		List<AllowlistArtefacts.Entry> entries = AllowlistArtefacts.resourcePacks(
 				List.of(datei("gut.zip", "abc")), List.of(mitUrl));
@@ -239,7 +237,7 @@ public class AllowlistArtefactsTest {
 	@Test
 	public void einVorhandenerEintragBehaeltSeineIdUndVersion() {
 		ScConfig.AllowedEntry voll = new ScConfig.AllowedEntry("Sodium", "sodium", "sodium",
-				"abc", "0.6.0", "", "sodium.jar", "", "launcher", true);
+				"abc", "0.6.0", "", "sodium.jar", "", true);
 
 		List<AllowlistArtefacts.Entry> entries = AllowlistArtefacts.shaders(
 				List.of(), List.of(voll));
@@ -269,7 +267,7 @@ public class AllowlistArtefactsTest {
 		// Die Allowlist nennt "sodium-0.6.0.jar", die Datei heisst
 		// "sodium-0.6.0.jar" - aber der Name ohne Endung passt auch.
 		ScConfig.AllowedEntry eintrag = new ScConfig.AllowedEntry("sodium", "sodium", "", "abc",
-				"", "", "sodium-0.6.0.jar", "", "modpack", false);
+				"", "", "sodium-0.6.0.jar", "", false);
 
 		List<AllowlistArtefacts.Entry> entries = AllowlistArtefacts.resourcePacks(
 				List.of(datei("sodium-0.6.0.jar", "abc")), List.of(eintrag));
@@ -292,7 +290,7 @@ public class AllowlistArtefactsTest {
 	public void eineGenannteDateiWirdNichtGemeldet() {
 		List<AllowlistArtefacts.Skipped> skipped = AllowlistArtefacts.skipped(
 				List.of(datei("gut.zip", "abc")),
-				List.of(eintrag("gut.zip", "gut.zip", "abc", "modpack")));
+				List.of(eintrag("gut.zip", "gut.zip", "abc")));
 
 		assertEquals(0, skipped.size());
 	}

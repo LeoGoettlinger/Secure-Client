@@ -28,7 +28,7 @@ Die Mod liest von `main` und findet dort alles, was sie braucht:
 
 **Der Stand von v1.1.6 liegt noch nicht dort.** Er steckt im Patch
 `docs/sc-modpack.patch` dieses Repos: der Besitz einer Datei (`owner` — inzwischen
-reine Herkunftsangabe ohne Aktion, siehe Abschnitt unten), das Sperren
+ganz aus dem Format entfernt, siehe Abschnitt unten), das Sperren
 statt dem Löschen (ebenfalls inzwischen gefallen: der Client meldet nur noch), die Administratoren in `admins.json`, die Positivlisten für die
 Shader und die Resource Packs, das Selbst-Update auf v1.1.6 und ein README, das nichts
 Falsches mehr verspricht. Der Patch wurde gegen einen frischen Klon von `main`
@@ -119,8 +119,9 @@ Vermerk für jede gesetzte Version.
    (`<Launcher-Daten>/mod_cache/`) und gibt sie von dort an den Loader.
 
    Das Secure Client Additions installiert sie **nicht** - wie keine andere Datei.
-   Ihr Eintrag nennt `owner: "launcher"` als Herkunft; der Launcher darf seine Dateien
-   jederzeit aktualisieren. Der Client **prüft** sie wie jede Datei: nach dem Namen, und
+   Ihr Eintrag nennt die Adresse der Datei; der Launcher darf seine Dateien
+   jederzeit aktualisieren. Woher eine Datei kommt, steht nicht im Eintrag und
+   entscheidet nichts. Der Client **prüft** sie wie jede Datei: nach dem Namen, und
    nach `version` und `sha256`, wenn der Eintrag sie nennt. Das ModPack-Repo
    bleibt dadurch klein und die Mods sind immer die des offiziellen Packs.
 

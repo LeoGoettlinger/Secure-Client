@@ -363,21 +363,20 @@ class ArtefactRulesTest {
 	}
 
 	/**
-	 * A file that the launcher owns is still checked.
+	 * Every file is checked the same way - by its entry alone.
 	 *
-	 * <p>Der Besitzer entscheidet darueber, wer die Datei installiert - nicht darueber,
-	 * ob sie geprueft wird. Eine ausgetauschte Datei eines Spielers muss auffallen,
-	 * auch wenn der Launcher sie verwaltet.</p>
+	 * <p>Where a file comes from decides nothing: a swapped file must be reported,
+	 * no matter who put it in the mods folder.</p>
 	 */
 	@Test
-	void aLauncherOwnedFileIsStillChecked() {
-		ScConfig.AllowedEntry launcher = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				"abc", "0.6.0", null, null, null, ScConfig.OWNER_LAUNCHER);
+	void everyFileIsCheckedTheSameWay() {
+		ScConfig.AllowedEntry pinned = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				"abc", "0.6.0", null, null, null);
 
-		assertEquals(ArtefactRules.Verdict.HASH_MISMATCH, ArtefactRules.check(List.of(), launcher,
+		assertEquals(ArtefactRules.Verdict.HASH_MISMATCH, ArtefactRules.check(List.of(), pinned,
 				"sodium", "Sodium", "0.6.0", "def", ""));
 
-		assertEquals(ArtefactRules.Verdict.VERSION_MISMATCH, ArtefactRules.check(List.of(), launcher,
+		assertEquals(ArtefactRules.Verdict.VERSION_MISMATCH, ArtefactRules.check(List.of(), pinned,
 				"sodium", "Sodium", "0.5.0", "abc", ""));
 
 		assertEquals(ArtefactRules.Verdict.ALLOWED, ArtefactRules.check(List.of(), launcher,
@@ -524,7 +523,7 @@ class ArtefactRulesTest {
 	@Test
 	void anEntryThatNamesAFileAllowsThatFile() {
 		ScConfig.AllowedEntry pinned = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				null, "", null, "sodium-WpLMZKBh.jar", null, ScConfig.OWNER_LAUNCHER);
+				null, "", null, "sodium-WpLMZKBh.jar", null);
 
 		assertTrue(ArtefactRules.allowsArtefact(pinned, "sodium-WpLMZKBh.jar"),
 				"die erlaubte Datei ist erlaubt");
@@ -547,7 +546,7 @@ class ArtefactRulesTest {
 	@Test
 	void aFileThatTheEntryDoesNotAllowIsNotAllowed() {
 		ScConfig.AllowedEntry pinned = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				null, "", null, "sodium-WpLMZKBh.jar", null, ScConfig.OWNER_LAUNCHER);
+				null, "", null, "sodium-WpLMZKBh.jar", null);
 
 		assertEquals(ArtefactRules.Verdict.NOT_ALLOWED, ArtefactRules.check(List.of(), pinned,
 				"sodium", "Sodium", "0.6.0", "", "evil.jar"),

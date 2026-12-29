@@ -26,20 +26,6 @@ public final class ScConfig {
 	 */
 	public static final int MAX_CHECK_INTERVAL_TICKS = 20 * 300;
 
-	/** The name of the owner that stands for the mod pack itself. */
-	public static final String OWNER_MODPACK = "modpack";
-
-	/** The name of the owner that stands for the launcher of the player. */
-	public static final String OWNER_LAUNCHER = "launcher";
-
-	/**
-	 * The name of the owner that stands for the player himself.
-	 *
-	 * <p>Kept from older allow lists - the check no longer distinguishes owners, so the
-	 * field only documents where an entry came from.</p>
-	 */
-	public static final String OWNER_PLAYER = "player";
-
 	/**
 	 * A single entry of the allow list (mod, resource pack, shader or java agent).
 	 *
@@ -52,17 +38,10 @@ public final class ScConfig {
 	 * the jar. They can be different - the pack calls the voice chat {@code simple-voice-chat},
 	 * the mod itself calls itself {@code voicechat}. Both are compared.</p>
 	 *
-	 * <p>{@code owner} is kept from older allow lists and no longer decides anything: the
-	 * check compares every installed file with the allow list, wherever it lies and whoever
-	 * put it there, and a file that does not fit is reported - never touched, never
-	 * downloaded. The field only documents where an entry came from. Originally it said who
-	 * is in charge of the file. {@code modpack} means that the mod
-	 * pack owns it. {@code launcher} means
-	 * that the launcher of the player owns it - the official NoRisk launcher keeps the mods of
-	 * a profile in its own mod cache and puts the mods of a mod pack into the mods folder of
-	 * the instance. Such a file is never installed by the client: it would end up twice in the
-	 * game, and the game refuses to start with two copies of the same mod. The client only
-	 * checks it - the name, and the hash and the version when the allow list names them.</p>
+	 * <p>An entry carries no origin. Every entry counts the same: the check compares every
+	 * installed file with the allow list, wherever it lies and whoever put it there, and a
+	 * file that does not fit is reported - never touched, never downloaded. An
+	 * {@code owner} field from an older allow list is simply not read any more.</p>
 	 *
 	 * <p>{@code optional} says that the artefact may be missing. An entry that is not
 	 * optional has to be installed - if it is not there, the check reports it as missing
@@ -76,40 +55,29 @@ public final class ScConfig {
 	 * does not change an entry behind the back of the administrator.</p>
 	 */
 	public record AllowedEntry(String name, String id, String modId, String sha256, String version, String file,
-			String target, String url, String owner, boolean versionFromJar, boolean optional) {
+			String target, String url, boolean versionFromJar, boolean optional) {
 		/**
-		 * Creates an entry that belongs to the mod pack.
-		 *
-		 * <p>Without a named owner the mod pack is in charge of the file - that is the rule
-		 * that was in force before the owners were introduced.</p>
-		 */
-		public AllowedEntry(String name, String id, String modId, String sha256, String version, String file,
-				String target, String url) {
-			this(name, id, modId, sha256, version, file, target, url, OWNER_MODPACK);
-		}
-
-		/**
-		 * Creates an entry without a named owner.
+		 * Creates an entry without the markers.
 		 *
 		 * <p>Without a marker the version is assumed to come from the jar - that is the rule
 		 * of the allow list: an entry that names a version must name a version that the
 		 * client can read from the mod itself.</p>
 		 */
 		public AllowedEntry(String name, String id, String modId, String sha256, String version, String file,
-				String target, String url, String owner) {
-			this(name, id, modId, sha256, version, file, target, url, owner,
+				String target, String url) {
+			this(name, id, modId, sha256, version, file, target, url,
 					version != null && !version.isBlank(), false);
 		}
 
 		/**
-		 * Creates an entry without the optional marker.
+		 * Creates an entry that is not optional.
 		 *
 		 * <p>Kept so that the older style of calling the entry keeps working - an entry
 		 * that was written before the marker existed is not optional.</p>
 		 */
 		public AllowedEntry(String name, String id, String modId, String sha256, String version, String file,
-				String target, String url, String owner, boolean versionFromJar) {
-			this(name, id, modId, sha256, version, file, target, url, owner, versionFromJar, false);
+				String target, String url, boolean versionFromJar) {
+			this(name, id, modId, sha256, version, file, target, url, versionFromJar, false);
 		}
 
 		public boolean hasHash() {
@@ -130,24 +98,6 @@ public final class ScConfig {
 		 */
 		public boolean hasTarget() {
 			return !targetName().isEmpty();
-		}
-
-		/**
-		 * Whether the entry of the allow list names a file that was delivered by the mod
-		 * pack definition.
-		 *
-		 * <p>Originally this marker meant "the launcher owns the file, the client only
-		 * reports it". The check does not look at that any more - it compares every file,
-		 * wherever it lies and whoever installed it. The marker stays useful for the draft
-		 * of the allow list: a mod that fits to an entry of the official pack is written
-		 * with the address of the pack, because its hash is only known to the build of the
-		 * pack.</p>
-		 *
-		 * @return whether the entry stands for a mod pack file
-		 */
-		public boolean usesModpack() {
-			return owner != null && (OWNER_LAUNCHER.equalsIgnoreCase(owner.trim())
-				|| "modpack".equalsIgnoreCase(owner.trim()));
 		}
 
 		/**
@@ -737,7 +687,6 @@ public final class ScConfig {
 					string(entry, "file", ""),
 					string(entry, "target", ""),
 					string(entry, "url", ""),
-					string(entry, "owner", OWNER_MODPACK),
 					bool(entry, "versionFromJar", !string(entry, "version", "").isBlank()),
 					bool(entry, "optional", false)
 			));

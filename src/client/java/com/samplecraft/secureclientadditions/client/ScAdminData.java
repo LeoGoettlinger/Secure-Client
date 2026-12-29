@@ -35,21 +35,19 @@ public final class ScAdminData {
 	private final List<InstalledArtefacts.Artefact> resourcePacks;
 	private final List<InstalledArtefacts.Artefact> shaders;
 	private final List<InstalledArtefacts.Artefact> injections;
-	private final Set<String> noriskpackFiles;
 	private final ScConfig.Data config;
 	private final AdminSettings settings;
 
 	private ScAdminData(List<InstalledArtefacts.Artefact> mods,
 			List<InstalledArtefacts.Artefact> instanceMods,
 			List<InstalledArtefacts.Artefact> resourcePacks, List<InstalledArtefacts.Artefact> shaders,
-			List<InstalledArtefacts.Artefact> injections, Set<String> noriskpackFiles,
+			List<InstalledArtefacts.Artefact> injections,
 			ScConfig.Data config, AdminSettings settings) {
 		this.mods = mods;
 		this.instanceMods = instanceMods;
 		this.resourcePacks = resourcePacks;
 		this.shaders = shaders;
 		this.injections = injections;
-		this.noriskpackFiles = noriskpackFiles;
 		this.config = config;
 		this.settings = settings;
 	}
@@ -64,7 +62,7 @@ public final class ScAdminData {
 	 */
 	public static ScAdminData empty() {
 		return new ScAdminData(List.of(), List.of(), List.of(),
-				List.of(), List.of(), Set.of(), ScConfigService.get().config(),
+				List.of(), List.of(), ScConfigService.get().config(),
 				AdminSettings.get());
 	}
 
@@ -77,21 +75,8 @@ public final class ScAdminData {
 		return new ScAdminData(safe(InstalledArtefacts::mods),
 			safe(InstalledArtefacts::instanceMods),
 			safe(InstalledArtefacts::resourcePacks), safe(InstalledArtefacts::shaders),
-			safe(InstalledArtefacts::injections), safeNoriskpack(),
+			safe(InstalledArtefacts::injections),
 			ScConfigService.get().config(), AdminSettings.get());
-	}
-
-	/** The file names of the {@code .noriskpack} in the game directory, if there is one. */
-	private static Set<String> safeNoriskpack() {
-		try {
-			Set<String> files = InstalledArtefacts.noriskpackModFiles();
-
-			return files == null ? Set.of() : files;
-		} catch (Throwable t) {
-			SecureClientAdditions.LOGGER.warn("The .noriskpack could not be read: {}",
-					t.toString());
-			return Set.of();
-		}
 	}
 
 	/** Reads a list of artefacts without ending the game in an error. */
@@ -209,10 +194,9 @@ public final class ScAdminData {
 	 * ({@code loaded() == false}): the comparison judges only the running mods, the
 	 * draft writes the whole instance down.</p>
 	 *
-	 * <p>The owner of an entry says only where the file comes from - the launcher, the
-	 * administrator (out of the {@code .noriskpack}) or the player. It decides nothing:
-	 * the check compares every file against its entry, and the draft pins every mod of
-	 * the instance that the allow list does not name yet.</p>
+	 * <p>An entry carries no origin: the check compares every file against its entry,
+	 * and the draft pins every mod of the instance that the allow list does not name
+	 * yet.</p>
 	 *
 	 * @return the loaded mods
 	 */
@@ -287,11 +271,6 @@ public final class ScAdminData {
 		}
 	}
 
-	/** The file names that the {@code .noriskpack} in the game directory names. */
-	public Set<String> noriskpackModFiles() {
-		return this.noriskpackFiles == null ? Set.of() : this.noriskpackFiles;
-	}
-
 	/**
 	 * The comparison of the loaded mods with the allow list of the mod pack.
 	 *
@@ -309,8 +288,8 @@ public final class ScAdminData {
 	 */
 	public String allowlistDraft() {
 		return AllowlistWriter.toJson(
-				AllowlistWriter.entries(loadedMods(), this.config.allowedMods(), noriskpackModFiles(),
-					officialPack()));
+				AllowlistWriter.entries(loadedMods(), this.config.allowedMods(),
+						officialPack()));
 	}
 
 	/**
@@ -371,10 +350,9 @@ public final class ScAdminData {
 	/**
 	 * The hints for the entries that the draft adds.
 	 *
-	 * <p>They say what the administrator still has to do: the address of a mod of the
-	 * official pack comes from the official pack, and the jar of an own mod of the
-	 * administrator belongs into the {@code .noriskpack} and not into the repository of
-	 * the mod pack.</p>
+	 * <p>They say what the administrator still has to do: an entry without hash and
+	 * without address allows every file of that name, and a jar that is not loaded
+	 * stands in the draft so that he can decide whether it may be used.</p>
 	 *
 	 * @return the hints
 	 */
@@ -382,7 +360,7 @@ public final class ScAdminData {
 		List<String> hints = new ArrayList<>();
 
 		for (AllowlistWriter.Entry entry : AllowlistWriter.newEntries(loadedMods(),
-				this.config.allowedMods(), noriskpackModFiles(), officialPack())) {
+				this.config.allowedMods(), officialPack())) {
 			String hint = entry.hint();
 
 			if (hint.isEmpty()) {
@@ -400,14 +378,13 @@ public final class ScAdminData {
 	 *
 	 * <p>Those are the mods that cannot be pinned: the mod itself, a mod without a
 	 * file or without a hash, a mod without an id, and the mods of the installation.
-	 * Everything else stands in the draft - the mods of the launcher cache that the
-	 * allow list does not name yet as pinned launcher entries that are not finished,
-	 * and the jars that are not loaded with the hint that they do not run.</p>
+	 * Everything else stands in the draft, including the jars that are not loaded
+	 * with the hint that they do not run.</p>
 	 *
 	 * @return the mods that were not written down
 	 */
 	public List<AllowlistWriter.Skipped> allowlistDraftSkipped() {
-		return AllowlistWriter.skipped(loadedMods(), this.config.allowedMods(), noriskpackModFiles(),
+		return AllowlistWriter.skipped(loadedMods(), this.config.allowedMods(),
 				officialPack());
 	}
 
@@ -473,7 +450,7 @@ public final class ScAdminData {
 	 */
 	public int allowlistDraftNewCount() {
 		return AllowlistWriter.newEntries(loadedMods(), this.config.allowedMods(),
-				noriskpackModFiles(), officialPack()).size();
+				officialPack()).size();
 	}
 
 	/**

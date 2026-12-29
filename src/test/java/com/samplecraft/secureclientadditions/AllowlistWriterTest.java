@@ -69,10 +69,6 @@ class AllowlistWriterTest {
 		assertEquals("a".repeat(64), entry.sha256());
 		assertEquals("waypoints-1.2.3.jar", entry.target());
 		assertEquals("", entry.url(), "eine eigene Mod hat keine Adresse");
-		// Die Mod wird mit dem Hash dieser Instanz festgenagelt. Der Besitzer
-		// "player" dokumentiert nur diese Herkunft - die Pruefung liest ihn
-		// nicht mehr.
-		assertEquals("player", entry.owner());
 		assertEquals("", entry.file(), "die JAR gehoert nicht ins ModPack-Repository - der Client "
 				+ "installiert sie nicht, sonst laeuft die Mod zweimal im Spiel");
 		assertTrue(entry.versionFromJar(), "die Version kommt aus dem JAR");
@@ -84,11 +80,8 @@ class AllowlistWriterTest {
 	 *
 	 * <p>It runs in the game of the administrator - leaving it out would make the draft
 	 * incomplete. So it is pinned with the hash and the version of this instance. Where
-	 * its file lies does not matter any more: the pin is an entry like every other, and
-	 * the hint tells the administrator what to check - his own mod from the
-	 * {@code .noriskpack} (the pin is right then), a mod of the official pack (then the
-	 * address belongs into the entry instead of the hash), or a mod that a player only
-	 * fetched (then the entry has to go).</p>
+	 * its file lies and who put it there does not matter: the pin is an entry like
+	 * every other and allows exactly this file.</p>
 	 */
 	@Test
 	void aModThatIsNotNamedIsPinnedFromThisInstance() {
@@ -102,7 +95,6 @@ class AllowlistWriterTest {
 
 		AllowlistWriter.Entry entry = entries.get(0);
 
-		assertEquals("player", entry.owner());
 		assertEquals("f".repeat(64), entry.sha256(), "festgenagelt aus dieser Instanz");
 		assertEquals("1.0.0", entry.version());
 		assertTrue(entry.versionFromJar(), "die Version kommt aus der JAR");
@@ -110,9 +102,7 @@ class AllowlistWriterTest {
 		assertTrue(entry.complete(), "der Eintrag ist fertig - Hash und Version stehen drin");
 
 		String hint = entry.hint();
-		assertTrue(hint.contains(".noriskpack"), "der Hinweis nennt die .noriskpack: " + hint);
-		assertTrue(hint.contains("offiziellen Pack"), "der Hinweis nennt das offizielle Pack: " + hint);
-		assertTrue(hint.contains("loesche"), "der Hinweis sagt, dass der Eintrag zu loeschen sein kann: " + hint);
+		assertEquals("", hint, "ein festgenagelter Eintrag braucht keinen Herkunftshinweis");
 
 		assertTrue(AllowlistWriter.skipped(List.of(cheat), List.of()).isEmpty(),
 				"sie steht im Entwurf und wird nicht als fehlend gemeldet");
@@ -120,12 +110,12 @@ class AllowlistWriterTest {
 
 
 	/**
-	 * A mod that neither the {@code .noriskpack} nor the official pack names stays pinned.
+	 * A mod that the official pack does not name stays pinned.
 	 *
 	 * <p>Der Hash dieser einen Baustufe wuerde bei jedem Spieler mit einer anderen
-	 * Baustufe eine Meldung erzeugen - der Hinweis des Eintrags sagt dem Administrator
-	 * darum, was er hier pruefen muss. Weglassen duerfte der Entwurf die Mod nicht:
-	 * sie laeuft im Spiel des Administrators.</p>
+	 * Baustufe eine Meldung erzeugen - aber weglassen duerfte der Entwurf die Mod
+	 * nicht: sie laeuft im Spiel des Administrators, und die Allowlist des
+	 * Administrators nennt genau diese Datei.</p>
 	 */
 	@Test
 	void aModWithoutAPackMatchIsPinned() {
@@ -138,7 +128,6 @@ class AllowlistWriterTest {
 
 		AllowlistWriter.Entry entry = entries.get(0);
 
-		assertEquals("player", entry.owner());
 		assertEquals("b".repeat(64), entry.sha256(), "aus dieser Instanz festgenagelt");
 		assertEquals("", entry.url(), "die Adresse kennt der Entwurf nicht");
 		assertEquals("", entry.file());
@@ -160,8 +149,7 @@ class AllowlistWriterTest {
 				"https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
 				"sodium-WpLMZKBh.jar"));
 
-		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(sodium), List.of(),
-				Set.of(), pack);
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(sodium), List.of(), pack);
 
 		assertEquals(1, entries.size());
 
@@ -173,7 +161,6 @@ class AllowlistWriterTest {
 		assertEquals("sodium-WpLMZKBh.jar", entry.target());
 		assertEquals("https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
 				entry.url());
-		assertEquals("launcher", entry.owner());
 		assertTrue(entry.complete(), "mit der Adresse des Packs ist der Eintrag fertig");
 	}
 
@@ -193,8 +180,7 @@ class AllowlistWriterTest {
 				"https://api.modrinth.com/maven/maven/modrinth/simple-voice-chat/OLnMVWXy/voicechat-OLnMVWXy.jar",
 				"voicechat-OLnMVWXy.jar"));
 
-		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(voice), List.of(),
-				Set.of(), pack);
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(voice), List.of(), pack);
 
 		assertEquals(1, entries.size());
 
@@ -219,8 +205,7 @@ class AllowlistWriterTest {
 				"https://maven.norisk.gg/repository/norisk-production/org/jetbrains/kotlin/fabric-language-kotlin/1.13.0/fabric-language-kotlin-1.13.0.jar",
 				"fabric-language-kotlin-1.13.0.jar"));
 
-		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(kotlin), List.of(),
-				Set.of(), pack);
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(kotlin), List.of(), pack);
 
 		assertEquals(1, entries.size(), "ueber den Namen gefunden");
 		assertTrue(entries.get(0).complete());
@@ -240,8 +225,7 @@ class AllowlistWriterTest {
 				"https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
 				"sodium-WpLMZKBh.jar"));
 
-		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(own), List.of(),
-				Set.of(), pack);
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(own), List.of(), pack);
 
 		assertEquals(1, entries.size());
 		assertEquals("e".repeat(64), entries.get(0).sha256());
@@ -265,11 +249,10 @@ class AllowlistWriterTest {
 				"https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
 				"sodium-WpLMZKBh.jar"));
 
-		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(own), List.of(), Set.of(),
-				pack);
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(own), List.of(), pack);
 
 		assertEquals(1, entries.size());
-		assertEquals("launcher", entries.get(0).owner(), "der Eintrag kommt aus dem offiziellen Pack");
+		assertEquals("", entries.get(0).hint(), "mit Adresse aus dem Pack braucht der Eintrag keinen Hinweis");
 		assertEquals("", entries.get(0).sha256(), "der Hash dieser Instanz gehoert nicht in den Eintrag");
 		assertEquals("https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
 				entries.get(0).url());
@@ -301,30 +284,20 @@ class AllowlistWriterTest {
 	}
 
 	/**
-	 * The hint of an own mod of the administrator.
+	 * A pinned entry needs no hint.
 	 *
-	 * <p>It must say that the jar does not belong into the repository of the mod pack,
-	 * and what the administrator has to check: whether it is his own mod from the
-	 * {{@code .noriskpack}}, a mod of the official pack, or a mod that only a
-	 * player fetched.</p>
+	 * <p>Where the file comes from does not matter - the entry allows exactly this
+	 * file, so there is nothing to classify and nothing to check.</p>
 	 */
 	@Test
-	void theHintOfAnOwnModSaysThatTheJarDoesNotBelongIntoTheRepository() {
+	void aPinnedEntryNeedsNoHint() {
 		ModPackCompare.LoadedMod waypoints = instanceMod("waypoints", "Waypoints", "1.2.3",
 				"a".repeat(64), "waypoints-1.2.3.jar");
 
 		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(waypoints), List.of());
 
-		String hint = entries.get(0).hint();
-
-		assertFalse(hint.isEmpty(), "der Administrator bekommt einen Hinweis");
-		assertTrue(hint.contains(".noriskpack"), "der Hinweis nennt die .noriskpack: " + hint);
-		assertTrue(hint.contains("nicht ins ModPack-Repository"),
-				"der Hinweis sagt, dass die JAR nicht ins Repository gehoert: " + hint);
-		assertTrue(hint.contains("offiziellen Packs"),
-				"der Hinweis nennt die Mod des offiziellen Packs: " + hint);
-		assertTrue(hint.contains("loesche den Eintrag"),
-				"der Hinweis sagt, dass der Eintrag zu loeschen sein kann: " + hint);
+		assertEquals("", entries.get(0).hint(),
+				"ein festgenagelter Eintrag braucht keinen Herkunftshinweis");
 	}
 
 	/**
@@ -336,7 +309,7 @@ class AllowlistWriterTest {
 	@Test
 	void theMarkerOfTheVersionIsKept() {
 		ScConfig.AllowedEntry known = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				"c".repeat(64), "0.6.0", null, "sodium-0.6.0.jar", null, "launcher", false);
+				"c".repeat(64), "0.6.0", null, "sodium-0.6.0.jar", null, false);
 
 		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(), List.of(known));
 
@@ -355,11 +328,11 @@ class AllowlistWriterTest {
 		// der Allowlist zu streichen waere ein Fehler - wer den Entwurf einfuegt,
 		// verliert die beiden Nightly-Packs.
 		ScConfig.AllowedEntry mini = new ScConfig.AllowedEntry("nrc-mini", "nrc-mini", null, null,
-				"", null, "nrc-mini.jar", "https://example.invalid/nrc-mini.jar", "launcher");
+				"", null, "nrc-mini.jar", "https://example.invalid/nrc-mini.jar");
 
 		ScConfig.AllowedEntry standalone = new ScConfig.AllowedEntry("nrc-standalone",
 				"nrc-standalone", null, null, "", null, "nrc-standalone.jar",
-				"https://example.invalid/nrc-standalone.jar", "launcher");
+				"https://example.invalid/nrc-standalone.jar");
 
 		ModPackCompare.LoadedMod sodium = new ModPackCompare.LoadedMod("sodium", "Sodium",
 				"0.6.0", "b".repeat(64), "sodium.jar");
@@ -376,9 +349,8 @@ class AllowlistWriterTest {
 		assertEquals("sodium", entries.get(2).id());
 		// Die laufende Sodium wird aus dieser Instanz festgenagelt - der Ordner,
 		// aus dem sie kommt, entscheidet nichts mehr. Der Eintrag ist fertig
-		// (Hash und Version stehen drin); der Hinweis sagt dem Administrator,
-		// was er zu pruefen hat.
-		assertEquals("player", entries.get(2).owner());
+		// (Hash und Version stehen drin).
+		assertEquals("b".repeat(64), entries.get(2).sha256());
 		assertTrue(entries.get(2).complete(), "Hash und Version der Instanz stehen im Eintrag");
 		assertEquals("https://example.invalid/nrc-mini.jar", entries.get(0).url(),
 				"die Adresse der Nightly-Packs bleibt stehen");
@@ -387,7 +359,7 @@ class AllowlistWriterTest {
 	@Test
 	void aModThatIsNamedAlreadyIsNotWrittenTwice() {
 		ScConfig.AllowedEntry sodium = new ScConfig.AllowedEntry("Sodium", "sodium", null, null,
-				"", null, "sodium.jar", "https://example.invalid/sodium.jar", "launcher");
+				"", null, "sodium.jar", "https://example.invalid/sodium.jar");
 
 		ModPackCompare.LoadedMod loaded = new ModPackCompare.LoadedMod("sodium", "Sodium",
 				"0.6.0", "c".repeat(64), "sodium.jar");
@@ -400,24 +372,22 @@ class AllowlistWriterTest {
 	}
 
 	@Test
-	void aModOfTheLauncherWithoutAnAddressIsNotFinished() {
-		// Ein Eintrag ohne Adresse und ohne Hash ist ein Eintrag aus einer Allowlist,
-		// die es vor dem Besitzer-Feld gab: die Adresse muss aus dem offiziellen
-		// Pack geholt werden.
+	void anEntryWithoutHashAndAddressIsNotFinished() {
+		// Ein Eintrag ohne Adresse und ohne Hash erlaubt jede Datei dieses
+		// Namens - er ist nicht fertig, und der Hinweis sagt das.
 		ScConfig.AllowedEntry known = new ScConfig.AllowedEntry("Sodium", "sodium", null, null,
-				"", null, "sodium.jar", null, "launcher");
+				"", null, "sodium.jar", null);
 
 		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(), List.of(known));
 
 		AllowlistWriter.Entry entry = entries.get(0);
 
-		assertEquals("", entry.sha256(), "eine Mod des Launchers wird nicht festgenagelt");
-		assertEquals("", entry.version(), "eine Mod des Launchers bekommt keine Version");
+		assertEquals("", entry.sha256(), "ohne Hash kein Pin");
+		assertEquals("", entry.version());
 		assertEquals("", entry.url(), "die Adresse ist hier nicht bekannt");
-		assertEquals("launcher", entry.owner());
-		assertFalse(entry.complete(), "die Adresse fehlt - der Eintrag ist nicht fertig");
-		assertFalse(entry.hint().isEmpty(), "der Administrator wird auf die fehlende Adresse "
-				+ "aufmerksam gemacht");
+		assertFalse(entry.complete(), "ohne Hash und ohne Adresse ist der Eintrag nicht fertig");
+		assertTrue(entry.hint().contains("weder SHA-256 noch Adresse"),
+				"der Hinweis sagt, was dem Eintrag fehlt: " + entry.hint());
 	}
 
 	@Test
@@ -425,7 +395,7 @@ class AllowlistWriterTest {
 		// Der Hash ist der Beweis, dass die Datei nicht ausgetauscht wurde. Er darf
 		// nicht durch den Hash der gerade laufenden Datei ersetzt werden.
 		ScConfig.AllowedEntry known = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				"c".repeat(64), "0.6.0", null, "sodium-0.6.0.jar", null, "launcher");
+				"c".repeat(64), "0.6.0", null, "sodium-0.6.0.jar", null);
 
 		ModPackCompare.LoadedMod sodium = new ModPackCompare.LoadedMod("sodium", "Sodium",
 				"0.6.0", "d".repeat(64), "sodium-0.6.0.jar");
@@ -444,7 +414,7 @@ class AllowlistWriterTest {
 	void theAddressOfAModOfThePackIsKept() {
 		ScConfig.AllowedEntry known = new ScConfig.AllowedEntry("Sodium", "sodium", null, null,
 				"", null, "sodium-WpLMZKBh.jar",
-				"https://example.invalid/sodium.jar", "launcher");
+				"https://example.invalid/sodium.jar");
 
 		ModPackCompare.LoadedMod sodium = new ModPackCompare.LoadedMod("sodium", "Sodium",
 				"0.6.0", "e".repeat(64), "sodium-WpLMZKBh.jar");
@@ -470,7 +440,7 @@ class AllowlistWriterTest {
 		assertTrue(text.stripLeading().startsWith("["), "der Entwurf ist eine Liste");
 		assertTrue(text.contains("\"id\": \"waypoints\""), "die Mod steht in dem Entwurf");
 		assertTrue(text.contains("\"sha256\": \"" + "a".repeat(64) + "\""), "der Hash steht drin");
-		assertTrue(text.contains("\"owner\": \"player\""), "der Besitzer steht drin");
+		assertFalse(text.contains("\"owner\""), "ein Eintrag kennt keine Herkunft - kein owner-Feld im Entwurf");
 		assertFalse(text.contains("\"file\""), "der Entwurf nennt keine Datei im ModPack - der "
 				+ "Client installiert die Mod des Launchers nicht");
 		assertTrue(text.contains("\"versionFromJar\": true"), "die Version kommt aus dem JAR");
@@ -498,30 +468,30 @@ class AllowlistWriterTest {
 	}
 
 	/**
-	 * The {@code .noriskpack} of the administrator is the proof for the owner.
+	 * There is no proof of origin - a mod is pinned by its hash alone.
 	 *
-	 * <p>A mod whose file the pack names under {@code overrides/mods/} is delivered by
-	 * the launcher - the entry is a finished launcher entry, pinned with hash and
-	 * version, exactly as the script writes it. Without the pack the same file would
-	 * stay a player entry.</p>
+	 * <p>Whatever folder the file lies in: the entry allows exactly this file.
+	 * The draft writes no origin into the entry.</p>
 	 */
 	@Test
-	void aModOfTheNoriskpackIsALauncherMod() {
+	void aModIsPinnedByItsHashAlone() {
 		ModPackCompare.LoadedMod own = instanceMod("waypoints", "Waypoints", "1.2.3",
 				"a".repeat(64), "waypoints-1.2.3.jar");
 
-		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(own), List.of(),
-				java.util.Set.of("waypoints-1.2.3.jar"));
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(own), List.of());
 
 		assertEquals(1, entries.size());
 
 		AllowlistWriter.Entry entry = entries.get(0);
 
-		assertEquals("launcher", entry.owner(), "die .noriskpack belegt den Launcher");
 		assertEquals("a".repeat(64), entry.sha256());
 		assertEquals("", entry.file());
 		assertTrue(entry.complete(), "der Eintrag ist fertig - er braucht keine Adresse");
-		assertTrue(entry.hint().contains(".noriskpack"), "der Hinweis nennt die .noriskpack");
+
+		String text = AllowlistWriter.toJson(entries);
+
+		assertFalse(text.contains("\"owner\""),
+				"der Entwurf schreibt keine Herkunft in den Eintrag");
 	}
 
 	/**
@@ -563,7 +533,7 @@ class AllowlistWriterTest {
 		// darauf nicht als "schon benannt" passen - sonst faellt die JAR aus
 		// der Liste der nicht eingetragenen heraus, ohne eingetragen zu sein.
 		ScConfig.AllowedEntry sodium = new ScConfig.AllowedEntry("Sodium", "sodium", "", "",
-				"", "", "sodium.jar", "https://example.invalid/sodium.jar", "launcher", false);
+				"", "", "sodium.jar", "https://example.invalid/sodium.jar", false);
 
 		List<AllowlistWriter.Skipped> skipped = AllowlistWriter.skipped(List.of(nameless),
 				List.of(sodium));
@@ -605,16 +575,16 @@ class AllowlistWriterTest {
 	}
 
 	/**
-	 * The file of a mod of the mod pack is kept.
+	 * The {@code file} of an entry is kept.
 	 *
-	 * <p>A mod that the mod pack installs itself has its jar in the repository. The draft
-	 * must not lose that path - the client would stop installing the file.</p>
+	 * <p>What stands in the allow list stays in the draft - also its {@code file}:
+	 * the draft must not lose a field behind the back of the administrator.</p>
 	 */
 	@Test
-	void theFileOfAModOfTheModPackIsKept() {
+	void theFileOfAnEntryIsKept() {
 		ScConfig.AllowedEntry known = new ScConfig.AllowedEntry("Waypoints", "waypoints", null,
 				"a".repeat(64), "1.2.3", "files/mods/waypoints-1.2.3.jar", "waypoints-1.2.3.jar",
-				null, "modpack");
+				null);
 
 		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(), List.of(known));
 
@@ -627,28 +597,29 @@ class AllowlistWriterTest {
 	}
 
 	/**
-	 * An entry without an owner stays without an owner.
+	 * An entry that stands in the allow list keeps its {@code file} and its
+	 * {@code optional} marker.
 	 *
-	 * <p>An entry without a named owner belongs to the mod pack - that is how the
-	 * client reads it. The draft must not turn it into a launcher entry: the client
-	 * would then neither install the file nor check it, and the entry would lose
-	 * its file in the repository.</p>
+	 * <p>Every field stays as it is written - the draft must not invent an origin
+	 * and must not drop or add a marker behind the back of the administrator.</p>
 	 */
 	@Test
-	void anEintragOhneBesitzerBleibtOhneBesitzer() {
+	void anExistingEntryKeepsItsFileAndItsOptionalMarker() {
 		ScConfig.AllowedEntry known = new ScConfig.AllowedEntry("Waypoints", "waypoints", null,
 				"a".repeat(64), "1.2.3", "files/mods/waypoints-1.2.3.jar", "waypoints-1.2.3.jar",
-				null, "");
+				null, true, true);
 
 		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(), List.of(known));
 
-		assertEquals("", entries.get(0).owner(), "der Besitzer bleibt, wie er dasteht");
+		assertEquals("files/mods/waypoints-1.2.3.jar", entries.get(0).file());
+		assertTrue(entries.get(0).optional(), "das optional bleibt, wie es geschrieben war");
 
 		String text = AllowlistWriter.toJson(entries);
 
-		assertFalse(text.contains("\"owner\""), "der Entwurf erfindet keinen Besitzer");
+		assertFalse(text.contains("\"owner\""), "der Entwurf schreibt keine Herkunft in den Eintrag");
 		assertTrue(text.contains("\"file\": \"files/mods/waypoints-1.2.3.jar\""),
-				"die Datei des ModPacks bleibt im Entwurf");
+				"die Datei bleibt im Entwurf");
+		assertTrue(text.contains("\"optional\": true"), "das optional bleibt im Entwurf");
 	}
 
 	/**
@@ -661,21 +632,23 @@ class AllowlistWriterTest {
 	 */
 	@Test
 	void anExistingEntryStaysInTheDraftAsWritten() {
-		ScConfig.AllowedEntry launcher = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+		ScConfig.AllowedEntry withUrl = new ScConfig.AllowedEntry("Sodium", "sodium", null,
 				"c".repeat(64), "0.6.0", "files/mods/sodium.jar", "sodium.jar",
-				"https://example.invalid/sodium.jar", "launcher");
+				"https://example.invalid/sodium.jar");
 
-		ScConfig.AllowedEntry player = new ScConfig.AllowedEntry("Hack", "hack", null,
-				"d".repeat(64), "1.0.0", "files/mods/hack.jar", "hack.jar", null, "player");
+		ScConfig.AllowedEntry withoutUrl = new ScConfig.AllowedEntry("Hack", "hack", null,
+				"d".repeat(64), "1.0.0", "files/mods/hack.jar", "hack.jar", null);
 
 		String text = AllowlistWriter.toJson(
-				AllowlistWriter.entries(List.of(), List.of(launcher, player)));
+				AllowlistWriter.entries(List.of(), List.of(withUrl, withoutUrl)));
 
 		assertTrue(text.contains("\"file\": \"files/mods/sodium.jar\""),
 				"die Datei der Sodium bleibt im Entwurf: " + text);
 		assertTrue(text.contains("\"file\": \"files/mods/hack.jar\""),
 				"die Datei der anderen Mod bleibt im Entwurf: " + text);
-		assertTrue(text.contains("\"owner\": \"launcher\""),
-				"der Besitzer der Sodium bleibt im Entwurf: " + text);
+		assertFalse(text.contains("\"owner\""),
+				"der Entwurf schreibt keine Herkunft in die Eintraege: " + text);
+		assertFalse(text.contains("\"optional\""),
+				"kein Eintrag wird optional, der es nicht war: " + text);
 	}
 }

@@ -4,17 +4,15 @@
 Der Generator schreibt die Allowlist des ModPack-Repos. Fehler darin sind
 teuer: eine Mod ohne Eintrag meldet der Client jedem Spieler als Verletzung,
 und ein fehlender ``sha256`` laesst eine gepinnte Datei ungeprueft
-durchwinken. Das ``owner``-Feld dokumentiert nur die Herkunft - die Pruefung
-liest es nicht.
+durchwinken. Ein Eintrag kennt keine Herkunft: ob eine Mod erlaubt ist,
+entscheidet die Allowlist ueber Name, Version und SHA-256.
 
 Diese Tests decken die Regeln ab, die in der Allowlist-Beschreibung
 (``Prompt.md``) stehen:
 
 * Die Mods einer Instanz werden festgenagelt: Version aus dem
   ``fabric.mod.json``, SHA-256 der Datei und **ohne** ``file`` - ihre JAR
-  gehoert nicht ins Repo. Der Besitzer dokumentiert die Herkunft:
-  ``launcher`` fuer die eigenen Mods aus der ``.noriskpack``, ``player``
-  fuer alles andere.
+  gehoert nicht ins Repo.
 * Die Mods des offiziellen Packs bleiben **namens-only**, solange die JAR
   nicht vorliegt.
 * Die Mods des offiziellen Packs ueberleben einen Lauf gegen eine Instanz -
@@ -95,8 +93,7 @@ def baue_instanz(wurzel: Path) -> Path:
     (instanz / "resourcepacks").mkdir(parents=True)
     (instanz / "shaderpacks").mkdir(parents=True)
 
-    # Zwei Mods des Administrators (sie liegen in der .noriskpack) und eine
-    # Datei, die keine Mod ist.
+    # Zwei Mods und eine Datei, die keine Mod ist.
     schreibe_mod(instanz / "mods" / "waypoints-1.2.3.jar", "waypoints", "Waypoints", "1.2.3")
     schreibe_mod(instanz / "mods" / "createfly-0.9.jar", "createfly", "Create Fly", "0.9")
 
@@ -113,7 +110,7 @@ def baue_instanz(wurzel: Path) -> Path:
 
 
 def test_instanz_mods(generator, instanz: Path, ausgabe: Path) -> None:
-    """Die Mods der Instanz sind festgenagelt - der Besitz folgt dem Beleg."""
+    """Die Mods der Instanz sind festgenagelt - ohne Herkunftsunterscheidung."""
     mods = generator.scan_mods(instanz / "mods")
 
     by_id = {eintrag["id"]: eintrag for eintrag in mods}
@@ -127,36 +124,12 @@ def test_instanz_mods(generator, instanz: Path, ausgabe: Path) -> None:
 
     eintrag = by_id["waypoints"]
 
-    # Ohne die .noriskpack ist der Besitz nicht bewiesen: im Mods-Ordner der
-    # Instanz liegen auch die Mods, die ein Spieler von Hand abgelegt hat.
-    pruefe(eintrag.get("owner") == "player",
-           "ohne .noriskpack gehoert die Mod der Instanz dem Spieler")
-
-    # Mit der .noriskpack ist es bewiesen: der Launcher liefert die Datei.
-    noriskpack = instanz / ".noriskpack"
-
-    with zipfile.ZipFile(noriskpack, "w") as archiv:
-        archiv.writestr("profile.json", "{}")
-        archiv.writestr("overrides/mods/waypoints-1.2.3.jar", "x")
-
-    bewiesen = generator.read_noriskpack(noriskpack)
-
-    pruefe(bewiesen == {"waypoints-1.2.3.jar"},
-           "die .noriskpack nennt die Mods des Administrators")
-
-    with_noriskpack = {eintrag["id"]: eintrag
-                       for eintrag in generator.scan_mods(instanz / "mods", bewiesen)}
-
-    pruefe(with_noriskpack["waypoints"].get("owner") == "launcher",
-           "mit der .noriskpack gehoert die Mod dem Launcher")
-    pruefe(with_noriskpack["createfly"].get("owner") == "player",
-           "eine Mod, die nicht in der .noriskpack steht, gehoert dem Spieler")
-    pruefe(with_noriskpack["waypoints"].get("target") == "waypoints-1.2.3.jar",
+    pruefe(eintrag.get("target") == "waypoints-1.2.3.jar",
            "der Eintrag nennt die erlaubte Datei")
-    pruefe("file" not in with_noriskpack["waypoints"],
-           "eine Datei des Launchers gehoert nicht ins ModPack-Repository")
-    pruefe("file" not in with_noriskpack["createfly"],
-           "eine Datei des Spielers gehoert nicht ins ModPack-Repository")
+    pruefe("owner" not in eintrag,
+           "der Eintrag kennt keine Herkunft")
+    pruefe(all("owner" not in item for item in mods),
+           "kein Eintrag der Instanz nennt einen Besitzer")
     pruefe(eintrag.get("version") == "1.2.3",
            "die Version kommt aus dem fabric.mod.json")
     pruefe(eintrag.get("versionFromJar") is True,
@@ -170,7 +143,7 @@ def test_instanz_mods(generator, instanz: Path, ausgabe: Path) -> None:
 
 
 def test_packs_und_shader(generator, instanz: Path) -> None:
-    """Resource Packs und Shader gehoeren dem ModPack."""
+    """Resource Packs und Shader stehen als Dateien des ModPacks in der Liste."""
     packs = generator.scan_folder(instanz / "resourcepacks", "resourcepacks")
     shader = generator.scan_folder(instanz / "shaderpacks", "shaderpacks")
 
@@ -180,14 +153,14 @@ def test_packs_und_shader(generator, instanz: Path) -> None:
     if not packs or not shader:
         return
 
-    pruefe(packs[0].get("owner") == "modpack",
-           "das Resource Pack gehoert dem ModPack")
+    pruefe("owner" not in packs[0],
+           "das Resource Pack kennt keine Herkunft")
     pruefe(packs[0].get("file") == "files/resourcepacks/MyPack.zip",
            "das Resource Pack nennt seine Datei im ModPack")
     pruefe(len(packs[0].get("sha256") or "") == 64,
            "das Resource Pack traegt seinen SHA-256")
-    pruefe(shader[0].get("owner") == "modpack",
-           "der Shader gehoert dem ModPack")
+    pruefe("owner" not in shader[0],
+           "der Shader kennt keine Herkunft")
     pruefe(shader[0].get("file") == "files/shaderpacks/MyShader.zip",
            "der Shader nennt seine Datei im ModPack")
 
@@ -201,8 +174,8 @@ def test_pack_mod_ohne_jar(generator) -> None:
         "filename": "sodium-0.6.0.jar",
     })
 
-    pruefe(eintrag.get("owner") == "launcher",
-           "die Mod des offiziellen Packs gehoert dem Launcher")
+    pruefe("owner" not in eintrag,
+           "die Mod des offiziellen Packs kennt keine Herkunft")
     pruefe(eintrag.get("version") == "",
            "ohne JAR wird keine Version behauptet")
     pruefe("sha256" not in eintrag,
@@ -215,25 +188,25 @@ def test_merge_instanz_mods(generator) -> None:
     """Die Mods des offiziellen Packs ueberleben einen Lauf gegen die Instanz."""
     vorher = [
         {"id": "secureclientadditions", "name": "Secure Client Additions",
-         "version": "1.1.6", "sha256": "a" * 64, "owner": "modpack"},
+         "version": "1.1.6", "sha256": "a" * 64},
         {"id": "sodium", "name": "Sodium", "version": "",
          "url": "https://example.invalid/sodium.jar",
-         "target": "sodium-0.6.0.jar", "owner": "launcher"},
+         "target": "sodium-0.6.0.jar"},
         {"id": "nrc-mini", "name": "nrc-mini", "version": "",
          "url": "https://example.invalid/nrc-mini.jar",
-         "target": "nrc-mini.jar", "owner": "launcher"},
+         "target": "nrc-mini.jar"},
         # Eine eigene Mod des Administrators: mit Hash, ohne Adresse.
         {"id": "waypoints", "name": "Waypoints", "version": "1.2.3",
-         "sha256": "b" * 64, "target": "waypoints-1.2.3.jar", "owner": "launcher"},
+         "sha256": "b" * 64, "target": "waypoints-1.2.3.jar"},
     ]
 
     instanz = [
         {"id": "waypoints", "name": "Waypoints", "version": "1.2.3",
-         "sha256": "c" * 64, "target": "waypoints-1.2.3.jar", "owner": "launcher"},
+         "sha256": "c" * 64, "target": "waypoints-1.2.3.jar"},
         # Eine Mod, die auch zum offiziellen Pack gehoert: sie liegt in der
         # Instanz, der offizielle Launcher liefert sie aber selbst.
         {"id": "sodium", "name": "Sodium", "version": "0.6.0",
-         "sha256": "d" * 64, "target": "sodium-0.6.0.jar", "owner": "launcher"},
+         "sha256": "d" * 64, "target": "sodium-0.6.0.jar"},
     ]
 
     ergebnis = generator.merge_instanz_mods(instanz, vorher)
@@ -253,7 +226,7 @@ def test_merge_instanz_mods(generator) -> None:
     # wuerde sonst bei jedem Spieler als fehlende Datei gemeldet.
     vorher_alt = vorher + [{"id": "createfly", "name": "Create Fly",
                              "version": "0.9", "sha256": "e" * 64,
-                             "target": "createfly-0.9.jar", "owner": "launcher"}]
+                             "target": "createfly-0.9.jar"}]
 
     ergebnis = generator.merge_instanz_mods([], vorher_alt)
     ids = [eintrag["id"] for eintrag in ergebnis]
@@ -266,7 +239,7 @@ def test_merge_instanz_mods(generator) -> None:
     # Ohne bisherige Allowlist kommen die Mods des Packs aus dem Pack.
     pack = [{"id": "lithium", "name": "Lithium", "version": "",
              "url": "https://example.invalid/lithium.jar",
-             "target": "lithium.jar", "owner": "launcher"}]
+             "target": "lithium.jar"}]
 
     ergebnis = generator.merge_instanz_mods([], [], pack)
     ids = [eintrag["id"] for eintrag in ergebnis]
@@ -279,7 +252,7 @@ def test_merge_instanz_mods(generator) -> None:
     gepinnt = [{"id": "sodium", "name": "Sodium", "version": "0.6.0",
                 "versionFromJar": True, "sha256": "f" * 64,
                 "url": "https://example.invalid/sodium.jar",
-                "target": "sodium-0.6.0.jar", "owner": "launcher"}]
+                "target": "sodium-0.6.0.jar"}]
 
     ergebnis = generator.merge_instanz_mods([], gepinnt)
     ids = [eintrag["id"] for eintrag in ergebnis]
@@ -324,11 +297,11 @@ def test_keep_extra_mods(generator) -> None:
 
 
 def test_besitzer_der_nightly_mods(generator) -> None:
-    """Die Nightly-Mods gehoeren dem Launcher, nicht dem ModPack.
+    """Die Nightly-Mods bleiben erhalten - ohne Besitzerangabe.
 
-    Sie werden vom offizielle Launcher aus seinem Mod-Cache geliefert. Steht
-    kein Besitzer in der Allowlist, wuerde der Client sie selbst installieren
-    wollen - und das Spiel startet mit zwei Kopien derselben Mod nicht.
+    Sie werden vom offiziellen Launcher aus seinem Mod-Cache geliefert. Ein
+    Eintrag kennt keine Herkunft mehr: ob eine Mod erlaubt ist, entscheidet
+    die Allowlist ueber Name, Version und SHA-256.
     """
     vorher = [
         {"id": "secureclientadditions", "name": "Secure Client Additions",
@@ -344,30 +317,29 @@ def test_besitzer_der_nightly_mods(generator) -> None:
     ergebnis = generator.keep_extra_mods([], vorher)
     by_id = {eintrag["id"]: eintrag for eintrag in ergebnis}
 
-    pruefe(by_id.get("nrc-mini", {}).get("owner") == "launcher",
-           "nrc-mini gehoert dem Launcher")
-    pruefe(by_id.get("nrc-standalone", {}).get("owner") == "launcher",
-           "nrc-standalone gehoert dem Launcher")
-    pruefe(by_id.get("secureclientadditions", {}).get("owner") == "modpack",
-           "die Mod selbst gehoert dem ModPack")
+    pruefe("nrc-mini" in by_id and "owner" not in by_id["nrc-mini"],
+           "nrc-mini bleibt bestehen und kennt keine Herkunft")
+    pruefe("nrc-standalone" in by_id and "owner" not in by_id["nrc-standalone"],
+           "nrc-standalone bleibt bestehen und kennt keine Herkunft")
+    pruefe("secureclientadditions" in by_id
+           and "owner" not in by_id["secureclientadditions"],
+           "die Mod selbst kennt keine Herkunft")
 
-    # Auch dann, wenn die Eintraege schon dastanden - der Besitzer wird
-    # festgeschrieben.
+    # Auch dann, wenn der Eintrag schon dastand.
     ergebnis = generator.keep_extra_mods(
         [{"id": "nrc-mini", "name": "nrc-mini", "version": ""}], vorher)
     by_id = {eintrag["id"]: eintrag for eintrag in ergebnis}
 
-    pruefe(by_id.get("nrc-mini", {}).get("owner") == "launcher",
-           "der Besitzer wird auch bei einem vorhandenen Eintrag festgeschrieben")
+    pruefe("nrc-mini" in by_id and "owner" not in by_id["nrc-mini"],
+           "ein vorhandener Eintrag bekommt keinen Besitzer")
 
 
 def test_allowlist_ohne_besitzer(generator) -> None:
     """Eine Allowlist ohne Besitzerangabe verliert die Mods des Packs nicht.
 
-    Das SC-ModPack-Repo hatte vor dem Besitzer-Feld eine Allowlist ohne
-    ``owner``. Ohne die Regel, dass eine Adresse ohne Hash den Launcher
-    kennzeichnet, wuerde ein Lauf gegen die Instanz alle Mods des offiziellen
-    Packs verlieren - und der Spieler waere nicht mehr spielbar.
+    Ohne die Regel, dass eine Adresse den Launcher-Eintrag kennzeichnet,
+    wuerde ein Lauf gegen die Instanz alle Mods des offiziellen Packs
+    verlieren - und der Spieler waere nicht mehr spielbar.
     """
     vorher = [
         # Eine Mod des offiziellen Packs: Adresse, kein Hash, kein Besitzer.
@@ -392,8 +364,8 @@ def test_allowlist_ohne_besitzer(generator) -> None:
            "die Mod des offiziellen Packs ueberlebt den Lauf auch ohne Besitzer")
     pruefe(by_id.get("sodium", {}).get("sha256") is None,
            "die Mod des offiziellen Packs bleibt namens-only")
-    pruefe(by_id.get("sodium", {}).get("owner") == "launcher",
-           "der Besitzer der Mod des offiziellen Packs wird festgeschrieben")
+    pruefe("owner" not in by_id.get("sodium", {}),
+           "die Mod des offiziellen Packs bekommt keinen Besitzer")
     pruefe(by_id.get("waypoints", {}).get("sha256") == "c" * 64,
            "die eigene Mod des Administrators traegt den Hash der Instanz")
 
@@ -419,7 +391,7 @@ def test_lauf(generator, instanz: Path, wurzel: Path) -> None:
         "mods": [
             {"id": "sodium", "name": "Sodium", "version": "",
              "url": "https://example.invalid/sodium.jar",
-             "target": "sodium-0.6.0.jar", "owner": "launcher"},
+             "target": "sodium-0.6.0.jar"},
         ],
     }, indent=2), encoding="utf-8")
 
@@ -448,14 +420,12 @@ def test_lauf(generator, instanz: Path, wurzel: Path) -> None:
     if "sodium" in mods:
         pruefe(mods["sodium"].get("sha256") is None,
                "die Mod des offiziellen Packs bleibt namens-only")
-        pruefe(mods["sodium"].get("owner") == "launcher",
-               "die Mod des offiziellen Packs gehoert dem Launcher")
+        pruefe("owner" not in mods["sodium"],
+               "die Mod des offiziellen Packs kennt keine Herkunft")
 
     if "waypoints" in mods:
-        # Ohne die .noriskpack ist der Besitz nicht bewiesen: der Pfad kann die
-        # Mods des Administrators und die Mods des Spielers nicht unterscheiden.
-        pruefe(mods["waypoints"].get("owner") == "player",
-               "ohne .noriskpack gehoert die Mod der Instanz dem Spieler")
+        pruefe("owner" not in mods["waypoints"],
+               "die Mod der Instanz kennt keine Herkunft")
         pruefe("file" not in mods["waypoints"],
                "die Mod der Instanz nennt keine Datei im ModPack")
         pruefe(len(mods["waypoints"].get("sha256") or "") == 64,
@@ -468,10 +438,10 @@ def test_lauf(generator, instanz: Path, wurzel: Path) -> None:
     pruefe("MyShader.zip" in shader, "der Shader steht in der Allowlist")
 
     if "MyPack.zip" in packs:
-        pruefe(packs["MyPack.zip"].get("owner") == "modpack",
-               "das Resource Pack steht als Besitz des ModPacks drin")
+        pruefe("owner" not in packs["MyPack.zip"],
+               "das Resource Pack kennt keine Herkunft")
 
-    # Die Dateien des Launchers duerfen nicht im ModPack liegen.
+    # Die JARs der Mods duerfen nicht im ModPack liegen.
     mods_ordner = ausgabe / "files" / "mods"
 
     if mods_ordner.is_dir():
@@ -480,9 +450,9 @@ def test_lauf(generator, instanz: Path, wurzel: Path) -> None:
         abgelegt = []
 
     pruefe("waypoints-1.2.3.jar" not in abgelegt,
-           "die Mod des Spielers wird nicht in das ModPack kopiert")
+           "die Mod wird nicht in das ModPack kopiert")
     pruefe("createfly-0.9.jar" not in abgelegt,
-           "die zweite Mod des Spielers wird nicht in das ModPack kopiert")
+           "die zweite Mod wird nicht in das ModPack kopiert")
 
     # Die Packs und Shader des ModPacks werden dagegen sehr wohl abgelegt.
     pruefe((ausgabe / "files" / "resourcepacks" / "MyPack.zip").is_file(),
@@ -491,9 +461,8 @@ def test_lauf(generator, instanz: Path, wurzel: Path) -> None:
            "der Shader wird in das ModPack kopiert")
 
     # Die Leerlisten: Shader und Resource Packs sind Positivlisten.
-    pruefe(allowlist["shaders"] == [] or all(
-        eintrag.get("owner") == "modpack" for eintrag in allowlist["shaders"]),
-        "jeder Shader gehoert dem ModPack")
+    pruefe(all("owner" not in eintrag for eintrag in allowlist["shaders"]),
+        "kein Shader nennt einen Besitzer")
     pruefe(allowlist.get("agents") == [],
            "die Liste der Agents bleibt leer")
 
@@ -557,7 +526,6 @@ def test_checker_und_erlaubliste() -> None:
             "versionFromJar": True,
             "sha256": "a" * 64,
             "target": "waypoints-1.2.3.jar",
-            "owner": "launcher",
         })
         erlaubnis.write_text(json.dumps(daten, indent=2, ensure_ascii=False), encoding="utf-8")
 

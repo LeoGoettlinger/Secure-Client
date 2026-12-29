@@ -4,6 +4,20 @@ Die Aenderungen an der Mod. Der Stand des ModPack-Repos steht in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack); die vollstaendige
 Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
+## Unreleased
+
+### Geaendert
+
+* **`owner` ist ganz aus dem Format entfernt.** Ein Eintrag kennt keine Herkunft
+  mehr: ob eine Datei aus dem Mod-Cache des Launchers kommt, der Spieler sie
+  hingelegt hat oder sie aus dem ModPack stammt, steht nicht in der Allowlist und
+  entscheidet nichts. Die Generatoren schreiben kein `owner` mehr; ein altes Feld
+  in einer bestehenden Allowlist wird beim Einlesen ignoriert und beim Schreiben
+  gestrichen. Damit entfallen auch der Besitzer-Nachweis ueber die `.noriskpack`:
+  der Entwurf und das Skript nageln **jede** Mod der Instanz mit SHA-256 und
+  Version fest - die Mods des offiziellen Packs bekommen ihre Adresse aus dem
+  Pack, wie bisher.
+
 ## v1.2.0
 
 Das Besitzer-Modell ist gefallen. Der Client **prueft nur noch** - er laedt keine

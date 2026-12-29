@@ -132,11 +132,11 @@ def baue_allowlist(wurzel: Path, instanz: Path, mit_waypoints: bool = True,
                    ohne: list[str] | None = None) -> Path:
     """Baut eine Allowlist mit den Mods des offiziellen Packs."""
     eintraege = [
-        {"id": "sodium", "name": "Sodium", "version": "", "owner": "launcher",
+        {"id": "sodium", "name": "Sodium", "version": "",
          "url": "https://example.invalid/sodium.jar"},
-        {"id": "nrc-client", "name": "nrc-client", "version": "", "owner": "launcher",
+        {"id": "nrc-client", "name": "nrc-client", "version": "",
          "url": "https://example.invalid/nrc-client.jar"},
-        {"id": "nrc-voicechat", "name": "nrc-voicechat", "version": "", "owner": "launcher",
+        {"id": "nrc-voicechat", "name": "nrc-voicechat", "version": "",
          "url": "https://example.invalid/nrc-voicechat.jar"},
     ]
 
@@ -150,10 +150,8 @@ def baue_allowlist(wurzel: Path, instanz: Path, mit_waypoints: bool = True,
             "version": "1.2.3",
             "sha256": "a" * 64 if falscher_hash else hashlib.sha256(
                 (instanz / "mods" / "waypoints-1.2.3.jar").read_bytes()).hexdigest(),
-            # Der Eintrag der eigenen Mod: die Herkunft steht als "player" drin.
-            # Die Pruefung liest das Feld nicht - erlaubt ist, was die Allowlist
-            # nennt.
-            "owner": "player",
+            # Der Eintrag der eigenen Mod: festgenagelt mit Hash und Version.
+            # Erlaubt ist, was die Allowlist nennt - egal, woher die Datei kommt.
         })
 
     if mit_mod_vom_installer:
@@ -163,7 +161,6 @@ def baue_allowlist(wurzel: Path, instanz: Path, mit_waypoints: bool = True,
             "version": "0.9",
             "sha256": hashlib.sha256(
                 (instanz / "mods" / "createfly-0.9.jar").read_bytes()).hexdigest(),
-            # Kein Besitzer-Feld: auch das darf nichts entscheiden.
         })
 
     pfad = wurzel / "allowlist.json"
@@ -437,9 +434,8 @@ def test_identitaet(checker) -> None:
     # dem Anzeigenamen und nach dem Dateinamen.
     allowlist = [
         {"id": "wavey-capes", "modId": "waveycapes", "name": "Wavey Capes",
-         "target": "wavey-capes-HzJI5xeL.jar", "owner": "launcher"},
-        {"id": "sodium", "name": "Sodium", "target": "sodium-WpLMZKBh.jar",
-         "owner": "launcher"},
+         "target": "wavey-capes-HzJI5xeL.jar"},
+        {"id": "sodium", "name": "Sodium", "target": "sodium-WpLMZKBh.jar"},
     ]
 
     pruefe(checker.finde_eintrag(allowlist, "waveycapes", "Wavey Capes",
@@ -476,7 +472,6 @@ def test_ziel_und_gefahr(checker) -> None:
         "version": "",
         "sha256": "",
         "target": "sodium-WpLMZKBh.jar",
-        "owner": "launcher",
     }]
 
     # Die erlaubte Datei und dieselbe Mod in einer anderen Baustufe.
@@ -491,15 +486,14 @@ def test_ziel_und_gefahr(checker) -> None:
     pruefe(not checker.erlaubt_die_datei(allowlist[0], "sodium.jar.disabled"),
            "eine gesperrte Datei einer anderen Mod ist nicht erlaubt")
 
-    # Das owner-Feld des Eintrags entscheidet nichts ueber die Datei: ein
-    # Eintrag mit Besitzer "player" erlaubt die genannte Datei genauso, und
-    # einer mit Besitzer "launcher" erlaubt eine fremde Datei nicht.
-    eintrag_spieler = dict(allowlist[0])
-    eintrag_spieler["owner"] = "player"
-    pruefe(checker.erlaubt_die_datei(eintrag_spieler, "sodium-WpLMZKBh.jar"),
-           "die erlaubte Datei ist auch mit Besitzer 'player' erlaubt")
-    pruefe(not checker.erlaubt_die_datei(eintrag_spieler, "sodium-evil.jar"),
-           "eine andere Datei ist auch mit Besitzer 'player' nicht erlaubt")
+    # Ein "owner"-Feld aus einer aelteren Allowlist entscheidet nichts ueber
+    # die Datei: die erlaubte Datei bleibt erlaubt, eine fremde bleibt es nicht.
+    eintrag_alt = dict(allowlist[0])
+    eintrag_alt["owner"] = "player"
+    pruefe(checker.erlaubt_die_datei(eintrag_alt, "sodium-WpLMZKBh.jar"),
+           "die erlaubte Datei ist auch mit einem alten 'owner'-Feld erlaubt")
+    pruefe(not checker.erlaubt_die_datei(eintrag_alt, "sodium-evil.jar"),
+           "eine andere Datei ist auch mit einem alten 'owner'-Feld nicht erlaubt")
 
 
 def main() -> int:

@@ -30,9 +30,8 @@
     "Feld 'optional': true heisst, dass die Datei fehlen darf. Ist sie da, muss sie zum",
     "Eintrag passen. Ohne 'optional' wird eine fehlende genannte Datei gemeldet.",
     "",
-    "Feld 'owner' dokumentiert nur die Herkunft: 'modpack' (Vorgabe), 'launcher'",
-    "(der offizielle NoRisk-Launcher liefert die Datei) oder 'player' (der Spieler hat sie",
-    "selbst hingelegt). Die Pruefung liest das Feld nicht.",
+    "Ein Eintrag kennt keine Herkunft: woher eine Datei kommt, entscheidet nichts.",
+    "Ein 'owner'-Feld aus einer aelteren Allowlist wird beim Einlesen ignoriert.",
     "",
     "Feld 'kickOnNotAllowedMod': wenn true (Vorgabe), entfernt der Server einen Spieler, dessen",
     "  Report Verstoesse enthaelt. Auf false setzen, wenn das offizielle Pack ein Mod bekommen",
@@ -49,208 +48,182 @@
       "versionFromJar": true,
       "sha256": "61a1759556f2d3c20e1e21fb1c8757d18cc559ea20de2af068fa19454b3c3581",
       "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.2.0/secure-client-additions-1.2.0.jar",
-      "target": "secure-client-additions-1.2.0.jar",
-      "owner": "modpack"
+      "target": "secure-client-additions-1.2.0.jar"
     },
     {
       "id": "nrc-abstraction",
       "name": "nrc-abstraction",
       "version": "",
       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-abstraction/26.4.6363223-working+fabric.26.3/nrc-abstraction-26.4.6363223-working+fabric.26.3.jar",
-      "target": "nrc-abstraction-26.4.6363223-working+fabric.26.3.jar",
-      "owner": "launcher"
+      "target": "nrc-abstraction-26.4.6363223-working+fabric.26.3.jar"
     },
     {
       "id": "nrc-animations",
       "name": "nrc-animations",
       "version": "",
       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-animations/26.4.6351046-working+fabric.26.3/nrc-animations-26.4.6351046-working+fabric.26.3.jar",
-      "target": "nrc-animations-26.4.6351046-working+fabric.26.3.jar",
-      "owner": "launcher"
+      "target": "nrc-animations-26.4.6351046-working+fabric.26.3.jar"
     },
     {
       "id": "nrc-client",
       "name": "nrc-client",
       "version": "",
       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-client/26.4.6297484-working+fabric.26.3/nrc-client-26.4.6297484-working+fabric.26.3.jar",
-      "target": "nrc-client-26.4.6297484-working+fabric.26.3.jar",
-      "owner": "launcher"
+      "target": "nrc-client-26.4.6297484-working+fabric.26.3.jar"
     },
     {
       "id": "nrc-compat",
       "name": "nrc-compat",
       "version": "",
       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-compat/26.4.6362834-working+fabric.26.3/nrc-compat-26.4.6362834-working+fabric.26.3.jar",
-      "target": "nrc-compat-26.4.6362834-working+fabric.26.3.jar",
-      "owner": "launcher"
+      "target": "nrc-compat-26.4.6362834-working+fabric.26.3.jar"
     },
     {
       "id": "nrc-cosmetics",
       "name": "nrc-cosmetics",
       "version": "",
       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-cosmetics/26.4.6349411-working+fabric.26.3/nrc-cosmetics-26.4.6349411-working+fabric.26.3.jar",
-      "target": "nrc-cosmetics-26.4.6349411-working+fabric.26.3.jar",
-      "owner": "launcher"
+      "target": "nrc-cosmetics-26.4.6349411-working+fabric.26.3.jar"
     },
     {
       "id": "nrc-friends",
       "name": "nrc-friends",
       "version": "",
       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-friends/26.4.6297484-working+fabric.26.3/nrc-friends-26.4.6297484-working+fabric.26.3.jar",
-      "target": "nrc-friends-26.4.6297484-working+fabric.26.3.jar",
-      "owner": "launcher"
+      "target": "nrc-friends-26.4.6297484-working+fabric.26.3.jar"
     },
     {
       "id": "nrc-mcreal",
       "name": "nrc-mcreal",
       "version": "",
       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-mcreal/26.4.6297484-working+fabric.26.3/nrc-mcreal-26.4.6297484-working+fabric.26.3.jar",
-      "target": "nrc-mcreal-26.4.6297484-working+fabric.26.3.jar",
-      "owner": "launcher"
+      "target": "nrc-mcreal-26.4.6297484-working+fabric.26.3.jar"
     },
     {
       "id": "nrc-minigames",
       "name": "nrc-minigames",
       "version": "",
       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-minigames/26.4.6297484-working+fabric.26.3/nrc-minigames-26.4.6297484-working+fabric.26.3.jar",
-      "target": "nrc-minigames-26.4.6297484-working+fabric.26.3.jar",
-      "owner": "launcher"
+      "target": "nrc-minigames-26.4.6297484-working+fabric.26.3.jar"
     },
     {
       "id": "nrc-owolib",
       "name": "nrc-owolib",
       "version": "",
       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-owolib/26.4.6335919-working+fabric.26.3/nrc-owolib-26.4.6335919-working+fabric.26.3.jar",
-      "target": "nrc-owolib-26.4.6335919-working+fabric.26.3.jar",
-      "owner": "launcher"
+      "target": "nrc-owolib-26.4.6335919-working+fabric.26.3.jar"
     },
     {
       "id": "nrc-voicechat",
       "name": "nrc-voicechat",
       "version": "",
       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-voicechat/26.4.6297484-working+fabric.26.3/nrc-voicechat-26.4.6297484-working+fabric.26.3.jar",
-      "target": "nrc-voicechat-26.4.6297484-working+fabric.26.3.jar",
-      "owner": "launcher"
+      "target": "nrc-voicechat-26.4.6297484-working+fabric.26.3.jar"
     },
     {
       "id": "nrc-mini",
       "name": "nrc-mini",
       "version": "",
       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-mini/26.4.5916041-working+fabric.26.3/nrc-mini-26.4.5916041-working+fabric.26.3.jar",
-      "target": "nrc-mini-26.4.5916041-working+fabric.26.3.jar",
-      "owner": "launcher"
+      "target": "nrc-mini-26.4.5916041-working+fabric.26.3.jar"
     },
     {
       "id": "nrc-standalone",
       "name": "nrc-standalone",
       "version": "",
       "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-standalone/26.4.5916041-working+fabric.26.3/nrc-standalone-26.4.5916041-working+fabric.26.3.jar",
-      "target": "nrc-standalone-26.4.5916041-working+fabric.26.3.jar",
-      "owner": "launcher"
+      "target": "nrc-standalone-26.4.5916041-working+fabric.26.3.jar"
     },
     {
       "id": "sodium",
       "name": "Sodium",
       "version": "",
       "url": "https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
-      "target": "sodium-WpLMZKBh.jar",
-      "owner": "launcher"
+      "target": "sodium-WpLMZKBh.jar"
     },
     {
       "id": "fabric-language-kotlin",
       "name": "Fabric Language Kotlin",
       "version": "",
       "url": "https://api.modrinth.com/maven/maven/modrinth/fabric-language-kotlin/SKW1BTL3/fabric-language-kotlin-SKW1BTL3.jar",
-      "target": "fabric-language-kotlin-SKW1BTL3.jar",
-      "owner": "launcher"
+      "target": "fabric-language-kotlin-SKW1BTL3.jar"
     },
     {
       "id": "fabric-api",
       "name": "Fabric API",
       "version": "",
       "url": "https://api.modrinth.com/maven/maven/modrinth/fabric-api/LEklt8GT/fabric-api-LEklt8GT.jar",
-      "target": "fabric-api-LEklt8GT.jar",
-      "owner": "launcher"
+      "target": "fabric-api-LEklt8GT.jar"
     },
     {
       "id": "immediatelyfast",
       "name": "ImmediatelyFast",
       "version": "",
       "url": "https://api.modrinth.com/maven/maven/modrinth/immediatelyfast/3MP9UR23/immediatelyfast-3MP9UR23.jar",
-      "target": "immediatelyfast-3MP9UR23.jar",
-      "owner": "launcher"
+      "target": "immediatelyfast-3MP9UR23.jar"
     },
     {
       "id": "ferrite-core",
       "name": "FerriteCore",
       "version": "",
       "url": "https://api.modrinth.com/maven/maven/modrinth/ferrite-core/d5ddUdiB/ferrite-core-d5ddUdiB.jar",
-      "target": "ferrite-core-d5ddUdiB.jar",
-      "owner": "launcher"
+      "target": "ferrite-core-d5ddUdiB.jar"
     },
     {
       "id": "lithium",
       "name": "Lithium",
       "version": "",
       "url": "https://api.modrinth.com/maven/maven/modrinth/lithium/xS0Q8LSi/lithium-xS0Q8LSi.jar",
-      "target": "lithium-xS0Q8LSi.jar",
-      "owner": "launcher"
+      "target": "lithium-xS0Q8LSi.jar"
     },
     {
       "id": "cloth-config",
       "name": "Cloth Config API",
       "version": "",
       "url": "https://api.modrinth.com/maven/maven/modrinth/cloth-config/fg2uyxOW/cloth-config-fg2uyxOW.jar",
-      "target": "cloth-config-fg2uyxOW.jar",
-      "owner": "launcher"
+      "target": "cloth-config-fg2uyxOW.jar"
     },
     {
       "id": "simple-voice-chat",
       "name": "Simple Voice Chat",
       "version": "",
       "url": "https://api.modrinth.com/maven/maven/modrinth/simple-voice-chat/OLnMVWXy/simple-voice-chat-OLnMVWXy.jar",
-      "target": "simple-voice-chat-OLnMVWXy.jar",
-      "owner": "launcher"
+      "target": "simple-voice-chat-OLnMVWXy.jar"
     },
     {
       "id": "modmenu",
       "name": "Mod Menu",
       "version": "",
       "url": "https://api.modrinth.com/maven/maven/modrinth/modmenu/kyy7dbrZ/modmenu-kyy7dbrZ.jar",
-      "target": "modmenu-kyy7dbrZ.jar",
-      "owner": "launcher"
+      "target": "modmenu-kyy7dbrZ.jar"
     },
     {
       "id": "3dskinlayers",
       "name": "3D Skin Layers",
       "version": "",
       "url": "https://api.modrinth.com/maven/maven/modrinth/3dskinlayers/gjM2TO0L/3dskinlayers-gjM2TO0L.jar",
-      "target": "3dskinlayers-gjM2TO0L.jar",
-      "owner": "launcher"
+      "target": "3dskinlayers-gjM2TO0L.jar"
     },
     {
       "id": "shulkerboxtooltip",
       "name": "Shulker Box Tooltip",
       "version": "",
       "url": "https://api.modrinth.com/maven/maven/modrinth/shulkerboxtooltip/Cj9VEeGt/shulkerboxtooltip-Cj9VEeGt.jar",
-      "target": "shulkerboxtooltip-Cj9VEeGt.jar",
-      "owner": "launcher"
+      "target": "shulkerboxtooltip-Cj9VEeGt.jar"
     },
     {
       "id": "waveycapes",
       "name": "WaveyCapes",
       "version": "",
       "url": "https://api.modrinth.com/maven/maven/modrinth/wavey-capes/HzJI5xeL/wavey-capes-HzJI5xeL.jar",
-      "target": "wavey-capes-HzJI5xeL.jar",
-      "owner": "launcher"
+      "target": "wavey-capes-HzJI5xeL.jar"
     },
     {
       "id": "appleskin",
       "name": "AppleSkin",
       "version": "",
       "url": "https://api.modrinth.com/maven/maven/modrinth/appleskin/PHjDtQay/appleskin-PHjDtQay.jar",
-      "target": "appleskin-PHjDtQay.jar",
-      "owner": "launcher"
+      "target": "appleskin-PHjDtQay.jar"
     }
   ],
   "resourcePacks": [],

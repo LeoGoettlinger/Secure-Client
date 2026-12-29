@@ -37,7 +37,7 @@ public final class ModReportProof {
 	 * The text the hash is built from.
 	 *
 	 * <p>The mods are sorted by their id, so that the order in which the client found them
-	 * does not matter. The owner is not part of the text: the server checks the list of the
+	 * does not matter. Where a file comes from is not part of the text: the server checks the list of the
 	 * mods itself and does not take the claim of the client for it.</p>
 	 *
 	 * <p>The name of the file <em>is</em> part of the text. The allow list may name a

@@ -350,15 +350,14 @@ class ScConfigTest {
 	}
 
 	/**
-	 * The allow list says who is in charge of a file.
+	 * An entry carries no origin.
 	 *
-	 * <p>The official NoRisk launcher keeps the mods of the official packs in its own mod
-	 * cache and puts the mods of a mod pack into the mods folder of the instance. Such a
-	 * file must not be installed by the client a second time - the game refuses to start
-	 * with two copies of the same mod.</p>
+	 * <p>An older allow list may still name an {@code owner} per entry. The field is
+	 * not read any more: every entry counts the same, wherever its file lies and
+	 * whoever put it there.</p>
 	 */
 	@Test
-	void theOwnerIsReadFromTheAllowList() {
+	void anOwnerFieldInAnOlderAllowListIsIgnored() {
 		ScConfig.Data config = ScConfig.merge(null, """
 				{
 				  "mods": [
@@ -368,47 +367,16 @@ class ScConfigTest {
 				}
 				""", null, null, null);
 
-		ScConfig.AllowedEntry launcher = config.allowedMods().get(0);
-		ScConfig.AllowedEntry modpack = config.allowedMods().get(1);
+		ScConfig.AllowedEntry sodium = config.allowedMods().get(0);
+		ScConfig.AllowedEntry waypoints = config.allowedMods().get(1);
 
-		// Der Besitzer wird noch gelesen - er dokumentiert, woher der Eintrag
-		// kommt. An der Pruefung aendert er nichts mehr: jede Datei wird
-		// verglichen, egal welchem Ordner sie entstammt.
-		assertEquals("launcher", launcher.owner());
-		assertTrue(launcher.usesModpack());
-
-		// Ohne einen Besitzer gehoert die Datei dem ModPack - das ist die Regel,
-		// die vor den Besitzern galt.
-		assertEquals(ScConfig.OWNER_MODPACK, modpack.owner());
-		assertTrue(modpack.usesModpack());
-	}
-
-	/**
-	 * Whether an entry stands for a file of the mod pack definition.
-	 *
-	 * <p>Originally the owner decided what the client may do with the file: a file of
-	 * the launcher was only reported, a file of the mod pack was installed and
-	 * replaced, a file of the player was blocked. All of that is gone - the check
-	 * compares every file and the client never touches one. The marker stays
-	 * useful for the draft of the allow list: a mod of the official pack is written
-	 * with the address of the pack.</p>
-	 */
-	@Test
-	void usesModpackMarksTheFilesOfTheModPackDefinition() {
-		ScConfig.AllowedEntry launcher = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				"abc", "0.6.0", "files/mods/sodium.jar", "sodium.jar", null, ScConfig.OWNER_LAUNCHER);
-
-		assertTrue(launcher.usesModpack());
-
-		ScConfig.AllowedEntry modpack = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				"abc", "0.6.0", "files/mods/sodium.jar", "sodium.jar", null, ScConfig.OWNER_MODPACK);
-
-		assertTrue(modpack.usesModpack());
-
-		ScConfig.AllowedEntry player = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				"abc", "0.6.0", null, "sodium.jar", null, ScConfig.OWNER_PLAYER);
-
-		assertFalse(player.usesModpack());
+		// Ein owner-Feld aus einer alten Allowlist wird beim Lesen einfach
+		// ignoriert: ein Eintrag kennt keine Herkunft, und jeder Eintrag
+		// zaehlt gleich - die uebrigen Felder werden ganz normal gelesen.
+		assertEquals("sodium", sodium.id());
+		assertEquals("Sodium", sodium.name());
+		assertEquals("waypoints", waypoints.id());
+		assertEquals("Waypoints", waypoints.name());
 	}
 
 	/**

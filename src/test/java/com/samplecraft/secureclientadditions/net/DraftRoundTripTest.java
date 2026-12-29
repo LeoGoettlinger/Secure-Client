@@ -38,7 +38,7 @@ public class DraftRoundTripTest {
 			}
 			""";
 
-	/** An allow list with a mod that has no owner. */
+	/** An allow list with one mod in it - entries carry no origin. */
 	private static final String ALLOWLIST_MIT_EINER_MOD_OHNE_BESITZER = """
 			{
 			  "mods": [{"id": "eigen", "name": "Eigen", "sha256": "abc",
@@ -169,8 +169,8 @@ public class DraftRoundTripTest {
 		ScConfig.Data config = configOf(draft);
 
 		assertEquals(1, config.allowedMods().size(), "die Mod muss erhalten bleiben");
-		assertTrue(config.allowedMods().get(0).usesModpack(),
-				"ein Eintrag ohne Besitzer gehoert dem ModPack");
+		assertFalse(draft.contains("\"owner\""),
+				"der Entwurf schreibt keine Herkunft in die Eintraege");
 		assertEquals("files/mods/eigen.jar", config.allowedMods().get(0).file(),
 				"die Datei im Repository muss erhalten bleiben");
 	}
@@ -200,7 +200,7 @@ public class DraftRoundTripTest {
 		// Entwurf muss ihn unveraendert uebernehmen - mit der Datei im Repository,
 		// damit der Client sie weiterhin holen kann.
 		ScConfig.AllowedEntry imRepo = new ScConfig.AllowedEntry("gut.zip", "", "", "hash-pack",
-				"", "files/resourcepacks/gut.zip", "gut.zip", "", "modpack", false);
+				"", "files/resourcepacks/gut.zip", "gut.zip", "", false);
 
 		String draft = AllowlistArtefacts.toDraft("[]",
 				AllowlistArtefacts.toJson(AllowlistArtefacts.resourcePacks(
@@ -331,12 +331,10 @@ public class DraftRoundTripTest {
 	 *
 	 * <p>The administrator builds the allow list from his running game: the mods of the
 	 * official pack that the allow list already names, his own mods from the mods
-	 * folder, a mod of the launcher cache that the allow list does not name yet, a jar
-	 * that is not loaded, a mod that the {@code .noriskpack} in the game directory
-	 * proves as a launcher mod - plus a resource pack, a shader and the injections.
-	 * Every file of the instance stands in the draft afterwards, with the owner the
-	 * instance proves - except the injection without a file, which cannot be pinned
-	 * and therefore stays forbidden.</p>
+	 * folder, a mod that the allow list does not name yet, a jar that is not loaded -
+	 * plus a resource pack, a shader and the injections. Every file of the instance
+	 * stands in the draft afterwards as an entry of its own - except the injection
+	 * without a file, which cannot be pinned and therefore stays forbidden.</p>
 	 */
 	@Test
 	public void derEntwurfAusDerGanzenInstanz() {
@@ -363,8 +361,7 @@ public class DraftRoundTripTest {
 
 		List<ScConfig.AllowedEntry> bisher = configOf(allowlist).allowedMods();
 
-		String mods = AllowlistWriter.toJson(AllowlistWriter.entries(instanz, bisher,
-				java.util.Set.of("norisk-4.0.jar")));
+		String mods = AllowlistWriter.toJson(AllowlistWriter.entries(instanz, bisher));
 		String packs = AllowlistArtefacts.toJson(AllowlistArtefacts.resourcePacks(
 				List.of(datei("gut.zip", "hash-pack")), List.of()));
 		String shaders = AllowlistArtefacts.toJson(AllowlistArtefacts.shaders(
@@ -380,6 +377,7 @@ public class DraftRoundTripTest {
 		assertEquals(5, config.allowedMods().size(),
 				"die vorhandene Sodium und die vier Mods der Instanz: " + draft);
 		assertEquals(List.of("wurst"), config.blockedKeywords(), "die Blockliste bleibt");
+		assertFalse(draft.contains("\"owner\""), "kein Eintrag nennt eine Herkunft: " + draft);
 
 		ScConfig.AllowedEntry sodium = config.allowedMods().stream()
 				.filter(entry -> "sodium".equals(entry.id())).findFirst().orElseThrow();
@@ -388,21 +386,19 @@ public class DraftRoundTripTest {
 
 		ScConfig.AllowedEntry eigen = config.allowedMods().stream()
 				.filter(entry -> "eigen".equals(entry.id())).findFirst().orElseThrow();
-		assertEquals("player", eigen.owner(),
-				"eine Mod, die weder .noriskpack noch Pack nennt, wird aus der Instanz festgenagelt");
-		assertEquals("b".repeat(64), eigen.sha256());
+		assertEquals("b".repeat(64), eigen.sha256(),
+				"eine Mod, die das Pack nicht nennt, wird aus der Instanz festgenagelt");
 
 		ScConfig.AllowedEntry cachemod = config.allowedMods().stream()
 				.filter(entry -> "cachemod".equals(entry.id())).findFirst().orElseThrow();
 		// Wo die Datei liegt, entscheidet nichts mehr: auch sie wird aus dieser
 		// Instanz festgenagelt.
-		assertEquals("player", cachemod.owner());
 		assertEquals("c".repeat(64), cachemod.sha256(), "festgenagelt aus der Instanz");
 
 		ScConfig.AllowedEntry norisk = config.allowedMods().stream()
 				.filter(entry -> "norisk".equals(entry.id())).findFirst().orElseThrow();
-		assertTrue(norisk.usesModpack(),
-				"die .noriskpack belegt die eigene Mod als Launcher-Mod");
+		assertEquals("e".repeat(64), norisk.sha256(),
+				"die eigene Mod wird aus der Instanz festgenagelt");
 
 		assertEquals(1, config.allowedResourcePacks().size());
 		assertEquals("files/resourcepacks/gut.zip", config.allowedResourcePacks().get(0).file(),

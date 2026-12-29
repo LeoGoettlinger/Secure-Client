@@ -18,8 +18,8 @@ liegt. Der Ordner entscheidet nichts: eine Mod im Mod-Cache, die nicht in der
 Allowlist steht, ist eine Verletzung wie eine im Mods-Ordner. Der Client
 aendert keine Datei - er sperrt nichts und benennt nichts um; er meldet dem
 Spieler, was nicht passt, und der Server wirft den Spieler hinaus. Die
-Allowlist allein entscheidet, ob eine Mod erlaubt ist; das ``owner``-Feld
-eines Eintrags dokumentiert nur die Herkunft und wird hier nicht gelesen.
+Allowlist allein entscheidet, ob eine Mod erlaubt ist; ein Eintrag kennt
+keine Herkunft.
 
 Aufruf:
 

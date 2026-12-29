@@ -297,13 +297,13 @@ class ServerReportAuditTest {
 	void theSameModInAnotherBuildIsAllowed() {
 		ServerReportAudit audit = new ServerReportAudit();
 
-		ScConfig.AllowedEntry launcher = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				null, "", null, "sodium-WpLMZKBh.jar", null, ScConfig.OWNER_LAUNCHER);
+		ScConfig.AllowedEntry pinned = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				null, "", null, "sodium-WpLMZKBh.jar", null);
 
 		ServerReportAudit.Result result = audit.check(PLAYER,
 				List.of(new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "",
 						"sodium-Q5eO2uNw.jar")),
-				List.of(launcher), List.of(), true, true);
+				List.of(pinned), List.of(), true, true);
 
 		assertEquals(ServerReportAudit.Verdict.ACCEPTED, result.verdict());
 		assertTrue(result.findings().isEmpty(), "die Datei ist die erlaubte - nur ein anderer Build");

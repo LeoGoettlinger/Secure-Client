@@ -19,7 +19,8 @@ Das **Besitzer-Modell ist gefallen**. Der Client **prüft nur noch**:
   prüfen“**) und dem Server, der den Spieler hinauswirft.
 * Erlaubt ist allein, was die Allowlist nennt — nach Name/ID, `version`, `sha256`.
   Wo eine Datei liegt (auch im Mod-Cache des Launchers) und wer sie hingelegt hat,
-  entscheidet nichts mehr. Das Feld `owner` dokumentiert nur die Herkunft.
+  entscheidet nichts mehr. Ein Eintrag kennt keine Herkunft: das Feld `owner`
+  ist entfernt und wird, wenn eine ältere Allowlist es noch trägt, ignoriert.
 * Neu: **`"optional": true`** — die Datei darf fehlen; ist sie da, muss sie passen.
 * `forcedConfigFiles` und `restoreMissingFiles` werden gelesen, aber **nicht mehr
   angewendet**.

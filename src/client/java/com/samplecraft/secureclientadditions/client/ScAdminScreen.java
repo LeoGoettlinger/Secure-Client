@@ -330,16 +330,11 @@ public class ScAdminScreen extends Screen {
 				+ "bekommen einen Eintrag mit dem Hinweis, dass sie nicht laufen. Die "
 				+ "Eintraege, die in der Allowlist stehen, bleiben unveraendert - auch die, "
 				+ "die nicht geladen sind: nrc-mini und nrc-standalone sind Alternativen zum "
-				+ "Produktionspack. Eine Mod aus dem Cache des Launchers, die die Allowlist "
-				+ "noch nicht nennt, kommt als festgenagelter Eintrag des Launchers hinein "
-				+ "und ist erst fertig, wenn geprueft ist, was sie ist (Hinweis unten). "
-				+ "Liegt die .noriskpack des Administrators im Spielverzeichnis, erkennt "
-				+ "der Entwurf ihre Mods am Dateinamen und traegt sie gleich als Mods des "
-				+ "Launchers ein - sonst steht bei einer Mod aus dem Mods-Ordner der "
-				+ "Spieler als Besitzer, und der Hinweis sagt, was zu pruefen ist. Eine "
-				+ "eigene Mod des Launchers bekommt SHA-256 und Version aus der JAR - ihre "
-				+ "JAR gehoert NICHT ins ModPack-Repository, sonst laeuft sie zweimal und "
-				+ "das Spiel startet nicht.", COLOR_DIM, 0, null));
+				+ "Produktionspack. Jede andere Mod der Instanz kommt als festgenagelter "
+				+ "Eintrag mit SHA-256 und Version aus ihrer JAR hinein - woher ihre Datei "
+				+ "kommt, entscheidet nichts. Ihre JAR gehoert NICHT ins "
+				+ "ModPack-Repository, sonst laeuft sie zweimal und das Spiel startet "
+				+ "nicht.", COLOR_DIM, 0, null));
 
 		rows.add(new Row("Die Resource Packs und die Shader sind Positivlisten: eine leere "
 				+ "Liste heisst, dass nichts von der Art erlaubt ist. Neue Packs und Shader "

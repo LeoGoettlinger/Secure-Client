@@ -20,9 +20,11 @@ Das **Besitzer-Modell ist gefallen**. Der Client **prueft nur noch**:
 * Ob eine Datei erlaubt ist, entscheidet **allein die Allowlist** — nach Name/ID,
   `version` und `sha256`. Wo eine Datei liegt (auch im Mod-Cache des Launchers) und
   wer sie hingelegt hat, entscheidet nichts.
-* Das Feld **`owner`** dokumentiert nur die Herkunft (`modpack`, `launcher`,
-  `player`). Die Pruefung liest es nicht. Fuer dich heisst das: keine
-  Besitzer-Aktionen mehr in der Allowlist pflegen, keine `file`-Verbote pro Besitzer.
+* **Ein Eintrag kennt keine Herkunft mehr.** Das Feld `owner` ist aus dem Format
+  entfernt: die Generatoren schreiben es nicht mehr, die Pruefung liest es nicht, und
+  ein altes Feld in einer bestehenden Allowlist wird ignoriert. Ob eine Mod aus dem
+  Mod-Cache des Launchers kommt oder der Spieler sie hingelegt hat, entscheidet
+  nichts - die Allowlist allein erlaubt sie.
 * Neu: **`"optional": true`** — die Datei darf fehlen; ist sie da, muss sie passen.
 * `restoreMissingFiles` und `forcedConfigFiles` werden gelesen, aber **nicht mehr
   angewendet**. Der Generator schreibt `restoreMissingFiles` nicht mehr.
@@ -72,8 +74,7 @@ diese Werte bekommen:
   "versionFromJar": true,
   "sha256": "61a1759556f2d3c20e1e21fb1c8757d18cc559ea20de2af068fa19454b3c3581",
   "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.2.0/secure-client-additions-1.2.0.jar",
-  "target": "secure-client-additions-1.2.0.jar",
-  "owner": "modpack"
+  "target": "secure-client-additions-1.2.0.jar"
 }
 ```
 
@@ -150,6 +151,6 @@ Warnungen sind kein Fehler, `Fehler: 0` ist das Kriterium.
   bisher).
 * Keine Hashes oder Versionen raten oder erfinden. Fehlender Hash = Warnung
   melden, nicht wertend eintragen.
-* Den `owner`-Wert eines Eintrags nicht ohne Grund aendern — er dokumentiert die
-  Herkunft, auch wenn die Pruefung ihn nicht liest.
+* Kein `owner`-Feld in Eintraege schreiben: das Feld ist entfernt. Ein altes Feld
+  wird beim Lesen ignoriert und beim naechsten Generator-Lauf gestrichen.
 * Keine Geheimnisse in dieses Repo schreiben — alles ist oeffentlich lesbar.
