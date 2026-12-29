@@ -6,6 +6,15 @@ Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
 ## Unreleased
 
+### Behoben
+
+* **Ein Namens-Eintrag fuer Agenten erlaubt nur die Option, keine Datei.** Der Eintrag
+  `log4j` (nur Name, ohne SHA-256) liess bisher auch eine Agent-Datei gleichen Stammes
+  durch (`log4j.jar` zu `log4j`). Er gilt jetzt nur fuer die Angabe ohne Datei; eine
+  Agent-Datei muss mit vollem Namen eingetragen sein. Dazu ist in `Prompt.md` der Satz
+  korrigiert, Agenten ausserhalb des Spielverzeichnisses wuerden nicht gemeldet - sie
+  werden gemeldet, wie bisher auch (der Runtime-Test prueft genau das).
+
 ## v1.2.1
 
 ### Geaendert

@@ -259,6 +259,41 @@ class ArtefactCheckerTest {
 		assertTrue(result.isClean(), result.violations().toString());
 	}
 
+	/**
+	 * A name-only entry names the option - not an agent file of the same stem. Without
+	 * this rule {@code log4j.jar} would slip through the entry {@code log4j} that
+	 * permits the launcher option.
+	 */
+	@Test
+	void anAgentFileNamedLikeTheLog4jOptionIsReported() {
+		ScConfig.Data config = config("""
+				{ "agents": [ { "name": "log4j" } ] }
+				""");
+
+		ArtefactChecker.Result result = ArtefactChecker.check(config, List.of(), List.of(),
+				List.of(),
+				List.of(artefact(InstalledArtefacts.Kind.AGENT, "log4j.jar",
+						"/spiel/log4j.jar", "", "abc123", Path.of("log4j.jar"))));
+
+		assertEquals(1, result.violations().size(), result.violations().toString());
+	}
+
+	/** A name-only entry with the full file name still allows exactly that file. */
+	@Test
+	void aNamedAgentFileIsAllowedByItsFullName() {
+		ScConfig.Data config = config("""
+				{ "agents": [ { "name": "erlaubter-agent.jar" } ] }
+				""");
+
+		ArtefactChecker.Result result = ArtefactChecker.check(config, List.of(), List.of(),
+				List.of(),
+				List.of(artefact(InstalledArtefacts.Kind.AGENT, "erlaubter-agent.jar",
+						"/spiel/erlaubter-agent.jar", "", "abc123",
+						Path.of("erlaubter-agent.jar"))));
+
+		assertTrue(result.isClean(), result.violations().toString());
+	}
+
 	/** The mod itself is never a violation, whatever the allow list says. */
 	@Test
 	void theModItselfIsNeverReported() {

@@ -133,7 +133,7 @@ public final class ArtefactChecker {
 		if (config.resourcePackCheckEnabled()) {
 			if (ArtefactRules.checksResourcePacks(config)) {
 				safely("resource packs", () -> checkArtefacts(config, blocked,
-						config.allowedResourcePacks(), packList, violations, allowed));
+						InstalledArtefacts.Kind.RESOURCE_PACK, config.allowedResourcePacks(), packList, violations, allowed));
 				safely("missing resource packs", () -> checkMissing(config.allowedResourcePacks(),
 						packList, InstalledArtefacts.Kind.RESOURCE_PACK, "resourcepacks", violations));
 			} else {
@@ -144,7 +144,7 @@ public final class ArtefactChecker {
 		if (config.shaderCheckEnabled()) {
 			if (ArtefactRules.checksShaders(config)) {
 				safely("shaders", () -> checkArtefacts(config, blocked,
-						config.allowedShaders(), shaderList, violations, allowed));
+						InstalledArtefacts.Kind.SHADER, config.allowedShaders(), shaderList, violations, allowed));
 				safely("missing shaders", () -> checkMissing(config.allowedShaders(), shaderList,
 						InstalledArtefacts.Kind.SHADER, "shaderpacks", violations));
 			} else {
@@ -161,7 +161,7 @@ public final class ArtefactChecker {
 		// A missing entry is therefore never a violation.
 		if (config.injectionCheckEnabled()) {
 			safely("injections", () -> checkArtefacts(config, blocked,
-					config.allowedAgents(), agentList, violations, allowed));
+					InstalledArtefacts.Kind.AGENT, config.allowedAgents(), agentList, violations, allowed));
 		}
 
 		return new Result(List.copyOf(violations), List.copyOf(allowed));
@@ -222,10 +222,24 @@ public final class ArtefactChecker {
 	}
 
 	private static void checkArtefacts(ScConfig.Data config, List<String> blockedKeywords,
-			List<ScConfig.AllowedEntry> allowList, List<InstalledArtefacts.Artefact> artefacts,
-			List<Violation> violations, List<String> allowed) {
+			InstalledArtefacts.Kind kind, List<ScConfig.AllowedEntry> allowList,
+			List<InstalledArtefacts.Artefact> artefacts, List<Violation> violations,
+			List<String> allowed) {
 		for (InstalledArtefacts.Artefact artefact : artefacts) {
 			ScConfig.AllowedEntry entry = findEntry(allowList, artefact);
+
+			if (kind == InstalledArtefacts.Kind.AGENT && entry != null
+					&& !entry.hasTarget()
+					&& (entry.sha256() == null || entry.sha256().isBlank())
+					&& (artefact.name() == null
+							|| !artefact.name().equalsIgnoreCase(entry.name()))) {
+				// Ein Eintrag nur mit Namen nennt eine Option ohne Datei - die
+				// Konfigurationsoption "log4j" des Launchers. Er erlaubt genau
+				// diese Angabe und keine Datei gleichen Stammes: eine Agent-Datei
+				// muss mit ihrem vollen Namen im Eintrag stehen. Sonst waere
+				// "log4j.jar" durch den Eintrag "log4j" erlaubt.
+				entry = null;
+			}
 
 			// Die Entscheidung steht in ArtefactRules - sie kann ohne das Spiel geprueft
 			// werden. Hier wird nur festgehalten, was sie ergeben hat.

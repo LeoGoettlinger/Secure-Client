@@ -709,9 +709,12 @@ Report eine nicht erlaubte Injection nennt. Entfernen muss der Spieler die Angab
 in den Startoptionen des Launchers. Das Spiel **startet** dabei weiter; gestoppt wird es
 durch einen Agenten-Fund nicht.
 
-**Wichtig:** Ein Agent, der ausserhalb des Spielverzeichnisses liegt, ist eine Angabe der
-Installation (zum Beispiel des Launchers) - als solcher wird er nicht als Verstoss gemeldet.
-Soll ein Agent erlaubt sein, gehoert er mit echtem SHA-256 in `agents`.
+**Wichtig:** Wo die Datei eines Agenten liegt, entscheidet nichts - auch ein Agent
+ausserhalb des Spielverzeichnisses wird gemeldet, wenn er nicht in `agents` steht. Soll
+eine Agent-**Datei** erlaubt sein, gehoert sie mit vollem Dateinamen in `agents`, fuer
+den Vergleich des Inhalts mit echtem SHA-256. Ein Eintrag **nur mit Namen** erlaubt
+genau die Angabe ohne Datei mit diesem Namen - die Konfigurationsoption `log4j` des
+Launchers. Eine Datei gleichen Stammes (`log4j.jar` zu `log4j`) ist damit nicht erlaubt.
 
 Zusaetzlich schliesst der Client beim Start den Sockel des Attach-Mechanismus der JVM. Damit
 kann von aussen kein Agent mehr in das laufende Spiel geladen werden. Preis: `jcmd` und
