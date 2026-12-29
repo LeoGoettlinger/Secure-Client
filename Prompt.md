@@ -457,10 +457,10 @@ Adresse aus der Allowlist:
 {
   "id": "secureclientadditions",
   "name": "Secure Client Additions",
-  "version": "1.2.1",
-  "sha256": "961827f95d4680980d17e34af0e382e1155f9f3a8d7190a5c12782a177357387",
-  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.2.1/secure-client-additions-1.2.1.jar",
-  "target": "secure-client-additions-1.2.1.jar"
+  "version": "1.2.2",
+  "sha256": "fa89516b084091444b42dbb86230aa21e216a798102c6060b17ca8c325f91d33",
+  "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.2.2/secure-client-additions-1.2.2.jar",
+  "target": "secure-client-additions-1.2.2.jar"
 }
 ```
 
