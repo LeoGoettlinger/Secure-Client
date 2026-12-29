@@ -154,7 +154,7 @@ class ArtefactRulesTest {
 	@Test
 	void anEntryIsFoundEvenIfThePackDoesNotDeliverItForThisVersion() {
 		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("Wavey Capes", "waveycapes", null,
-				null, null, null, "waveycapes-HzJI5xeL.jar");
+				null, null, null, "waveycapes-HzJI5xeL.jar", null);
 
 		assertEquals(entry, ArtefactRules.findEntry(List.of(entry), "waveycapes", "Wavey Capes",
 				"waveycapes-HzJI5xeL.jar"));
@@ -169,7 +169,7 @@ class ArtefactRulesTest {
 	@Test
 	void anEntryIsFoundWhenOnlyTheSeparatorsDiffer() {
 		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("WaveyCapes", "waveycapes", null,
-				null, null, null, "wavey-capes-HzJI5xeL.jar");
+				null, null, null, "wavey-capes-HzJI5xeL.jar", null);
 
 		// The mod announces an id with a dash.
 		assertEquals(entry, ArtefactRules.findEntry(List.of(entry), "wavey-capes", "Wavey Capes",
@@ -191,7 +191,7 @@ class ArtefactRulesTest {
 	@Test
 	void anEntryIsFoundWhenTheNameOfTheModCarriesASpace() {
 		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("Cloth Config API", "cloth-config",
-				null, null, null, null, "cloth-config-fg2uyxOW.jar");
+				null, null, null, null, "cloth-config-fg2uyxOW.jar", null);
 
 		assertEquals(entry, ArtefactRules.findEntry(List.of(entry), "clothconfig", "Cloth Config API",
 				"cloth-config-fg2uyxOW.jar"));
@@ -378,7 +378,7 @@ class ArtefactRulesTest {
 		assertEquals(ArtefactRules.Verdict.VERSION_MISMATCH, ArtefactRules.check(List.of(), pinned,
 				"sodium", "Sodium", "0.5.0", "abc", ""));
 
-		assertEquals(ArtefactRules.Verdict.ALLOWED, ArtefactRules.check(List.of(), launcher,
+		assertEquals(ArtefactRules.Verdict.ALLOWED, ArtefactRules.check(List.of(), pinned,
 				"sodium", "Sodium", "0.6.0", "abc", ""));
 	}
 

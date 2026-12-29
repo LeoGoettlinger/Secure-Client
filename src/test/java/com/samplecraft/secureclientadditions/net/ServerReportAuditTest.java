@@ -112,9 +112,9 @@ class ServerReportAuditTest {
 
 		List<ScConfig.AllowedEntry> allowList = List.of(
 				new ScConfig.AllowedEntry("Sodium", "sodium", null, "aaa", "", null, "sodium.jar",
-						null, null, false, true),
+						null, false, true),
 				new ScConfig.AllowedEntry("Fabric API", "fabric-api", null, "bbb", "", null,
-						"fabric-api.jar", null, null, false, true));
+						"fabric-api.jar", null, false, true));
 
 		ServerReportAudit.Result result = audit.check(PLAYER, List.of(sodium()), allowList,
 				List.of(), true, true);
