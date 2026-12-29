@@ -244,6 +244,21 @@ class ArtefactCheckerTest {
 		assertTrue(violation.fix().contains("-javaagent"), violation.fix());
 	}
 
+	/** The logging configuration option of the launcher is allowed by name. */
+	@Test
+	void theLog4jConfigurationOfTheLauncherIsAllowed() {
+		ScConfig.Data config = config("""
+				{ "agents": [ { "name": "log4j" } ] }
+				""");
+
+		ArtefactChecker.Result result = ArtefactChecker.check(config, List.of(), List.of(),
+				List.of(),
+				List.of(artefact(InstalledArtefacts.Kind.AGENT, "log4j",
+						"-Dlog4j2.configurationFile=/launcher/log4j2.xml", "", "", null)));
+
+		assertTrue(result.isClean(), result.violations().toString());
+	}
+
 	/** The mod itself is never a violation, whatever the allow list says. */
 	@Test
 	void theModItselfIsNeverReported() {

@@ -18,6 +18,20 @@ Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
   Version fest - die Mods des offiziellen Packs bekommen ihre Adresse aus dem
   Pack, wie bisher.
 
+### Behoben
+
+* **Die Konfigurationsoption `log4j` ist erlaubbar.** Der offizielle Launcher startet
+  das Spiel mit `-Dlog4j2.configurationFile=...` - eine Option ohne Datei. Ihr
+  `agents`-Eintrag nennt nur den Namen (`log4j`); der Entwurf erzeugt ihn jetzt
+  selbst, statt die Option als "nicht eingetragen" zu melden.
+* **Shader sind nur ZIP-Dateien.** Die Einstellungsdateien von Iris
+  (`<pack>.zip.txt`) im `shaderpacks`-Ordner werden nicht mehr als Shader geprueft -
+  ihr Inhalt aendert sich mit jeder Einstellung, ein Hash wuerde nie stabil bleiben.
+* **Der Dateivergleich kennt gemischte Build-Angaben.** `sodium-mc26.3-0.9.4-fabric.jar`
+  und `sodium-WpLMZKBh.jar` (Version oder mc-Version statt Build-ID) sind dieselbe
+  Datei; ein Name ohne jede Build-Angabe bleibt eine andere Datei. Damit passen auch
+  die Modrinth-Dateinamen aus dem Mods-Ordner zu den Eintraegen des offiziellen Packs.
+
 ## v1.2.0
 
 Das Besitzer-Modell ist gefallen. Der Client **prueft nur noch** - er laedt keine

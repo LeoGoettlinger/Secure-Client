@@ -446,6 +446,37 @@ class ArtefactRulesTest {
 	}
 
 	/**
+	 * A file name from Modrinth and the build id of the official pack are the
+	 * same file.
+	 *
+	 * <p>The official pack names its files with the build id of Modrinth
+	 * ({@code sodium-WpLMZKBh.jar}); a player who installs the mod himself gets
+	 * the file name of Modrinth ({@code modmenu-21.0.3.jar},
+	 * {@code sodium-mc26.3-0.9.4-fabric.jar}). Both names say which build they
+	 * are - the stem in front of it must be the same. A name without any build
+	 * information stays a different file.</p>
+	 */
+	@Test
+	void aModrinthFileNameIsTheBuildOfTheOfficialEntry() {
+		assertTrue(ArtefactRules.sameFile("sodium-WpLMZKBh.jar", "sodium-0.9.4.jar"),
+				"eine Version statt einer Build-ID ist derselbe Build");
+		assertTrue(ArtefactRules.sameFile("sodium-WpLMZKBh.jar",
+				"sodium-mc26.3-0.9.4-fabric.jar"),
+				"mc-Version und Loader im Namen sind kein Unterschied");
+		assertTrue(ArtefactRules.sameFile("modmenu-kyy7dbrZ.jar", "modmenu-21.0.3.jar"),
+				"Mod Menu aus dem Mods-Ordner ist die Datei des offiziellen Packs");
+		assertTrue(ArtefactRules.sameFile("cloth-config-fg2uyxOW.jar",
+				"cloth-config-26.3.172.jar"),
+				"Cloth Config aus dem Mods-Ordner ist die Datei des offiziellen Packs");
+		assertFalse(ArtefactRules.sameFile("sodium-WpLMZKBh.jar", "sodium-fabric.jar"),
+				"ein Loader allein ist keine Build-Angabe");
+		assertFalse(ArtefactRules.sameFile("sodium-WpLMZKBh.jar", "sodium-evil-1.0.jar"),
+				"ein anderer Stamm ist eine andere Datei");
+		assertFalse(ArtefactRules.sameFile("sodium-WpLMZKBh.jar", "sodium.jar"),
+				"ohne Build-Angabe bleibt es eine andere Datei");
+	}
+
+	/**
 	 * A new build of the same mod is the same file.
 	 *
 	 * <p>The mods of the official pack carry their build number in the middle of the

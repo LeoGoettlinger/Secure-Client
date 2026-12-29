@@ -36,6 +36,21 @@ class InstalledArtefactsTest {
 
 		assertTrue(InstalledArtefacts.jarsIn(directory.resolve("fehlt")).isEmpty());
 	}
+
+	/** Only zip archives are shader packs - the settings files of Iris are not. */
+	@Test
+	void nurZipDateienSindShader() throws IOException {
+		Path directory = Files.createTempDirectory("secure-client-shader");
+
+		Files.writeString(directory.resolve("pack.zip"), "x");
+		Files.writeString(directory.resolve("pack.zip.txt"), "einstellungen");
+		Files.createDirectory(directory.resolve("ordner.zip"));
+
+		List<InstalledArtefacts.Artefact> shaders = InstalledArtefacts.shadersIn(directory);
+
+		assertEquals(1, shaders.size(), "nur die .zip ist ein Shaderpack");
+		assertEquals("pack.zip", shaders.get(0).name());
+	}
 }
 
 // Die .noriskpack wird fuer die Allowlist nicht mehr gelesen: woher eine Mod

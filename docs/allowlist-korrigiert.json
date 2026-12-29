@@ -838,12 +838,6 @@
       "file": "files/shaders/ComplementaryReimagined_r5.10.1.zip"
     },
     {
-      "name": "ComplementaryReimagined_r5.6.1.zip.txt",
-      "sha256": "7366674ce1eed51861529dafd86d179b3de7d68288b02cd17a9075e32e1c95c5",
-      "target": "ComplementaryReimagined_r5.6.1.zip.txt",
-      "file": "files/shaders/ComplementaryReimagined_r5.6.1.zip.txt"
-    },
-    {
       "name": "CTR-VCR_v1.4.5.zip",
       "sha256": "9238d06b2ef365d9c0801e5f8bc8b642dabfc133912da90d7e6f7efc4a89e95a",
       "target": "CTR-VCR_v1.4.5.zip",
@@ -922,7 +916,13 @@
       "file": "files/shaders/Spooklementary_v2.0.4.zip"
     }
   ],
-  "agents": [],
+  "agents": [
+    {
+      "name": "log4j",
+      "version": "",
+      "sha256": ""
+    }
+  ],
   "blockedKeywords": [
     "wurst",
     "liquidbounce",

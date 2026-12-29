@@ -162,7 +162,9 @@ public final class AllowlistArtefacts {
 	 * gets an entry that only allows the file.</p>
 	 *
 	 * <p>A file without a hash or without a file name gets no entry - see
-	 * {@link #skipped(List, List)}. The new entries are sorted by name and written down
+	 * {@link #skipped(List, List)}. The one exception is the logging
+	 * configuration option of the launcher: it has no file and gets an entry
+	 * that names only the option. The new entries are sorted by name and written down
 	 * once, so that the draft is the same at every run.</p>
 	 *
 	 * @param files the files of the player
@@ -211,9 +213,18 @@ public final class AllowlistArtefacts {
 
 			if (file.sha256() == null || file.sha256().isBlank()
 					|| file.target() == null || file.target().isBlank()) {
-				// Ohne Hash und Dateinamen wuerde der Eintrag jede Datei dieses
-				// Namens erlauben - bei einer Injection die Injection selbst.
-				// Die Datei steht in der Liste der nicht eingetragenen.
+				if (isLog4jConfiguration(file)) {
+					// Die Konfigurationsoption des Launchers
+					// (-Dlog4j2.configurationFile=...) hat keine Datei, die man
+					// festnageln koennte. Ihr Eintrag nennt nur den Namen - er
+					// erlaubt genau diese Option und nichts sonst.
+					added.add(new Entry(file.name(), "", "", "", "", "", "", "", false));
+				}
+
+				// Sonst gilt: ohne Hash und Dateinamen wuerde der Eintrag jede
+				// Datei dieses Namens erlauben - bei einer Injection die
+				// Injection selbst. Die Datei steht in der Liste der nicht
+				// eingetragenen.
 				continue;
 			}
 
@@ -276,6 +287,11 @@ public final class AllowlistArtefacts {
 
 			if (hash && target) {
 				// Die Datei bekommt einen Eintrag - sie fehlt nicht im Entwurf.
+				continue;
+			}
+
+			if (isLog4jConfiguration(file)) {
+				// Bekommt einen Namens-Eintrag (siehe entries) - nicht uebersprungen.
 				continue;
 			}
 
@@ -612,6 +628,26 @@ public final class AllowlistArtefacts {
 	 * @param file the file of the player
 	 * @return whether the file is named
 	 */
+	/**
+	 * Whether the file is the logging configuration option of the launcher.
+	 *
+	 * <p>The official launcher starts every game with
+	 * {@code -Dlog4j2.configurationFile=...} (or the older
+	 * {@code -Dlog4j.configuration=...}). That is an option and not a file:
+	 * there is no file name and no hash to pin. Its entry therefore names
+	 * only the option - permitted is exactly that option, nothing else.
+	 * Every other injection without a file stays not allowed.</p>
+	 *
+	 * @param file the file to test
+	 * @return whether it is the logging configuration option
+	 */
+	private static boolean isLog4jConfiguration(File file) {
+		return file != null && file.name() != null
+				&& "log4j".equalsIgnoreCase(file.name().trim())
+				&& (file.sha256() == null || file.sha256().isBlank())
+				&& (file.target() == null || file.target().isBlank());
+	}
+
 	private static boolean isNamed(List<ScConfig.AllowedEntry> allowList, File file) {
 		if (allowList == null || allowList.isEmpty()) {
 			return false;

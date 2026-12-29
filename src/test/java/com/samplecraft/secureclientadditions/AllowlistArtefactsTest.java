@@ -108,6 +108,32 @@ public class AllowlistArtefactsTest {
 				"eine Injection nennt keine Datei im Repository");
 	}
 
+	/**
+	 * The logging configuration option of the launcher has no file - its entry
+	 * names only the option. Every other injection without a file stays out.
+	 */
+	@Test
+	public void dieLog4jKonfigurationBekommtEinenNamenEintrag() {
+		List<AllowlistArtefacts.File> files = List.of(
+				new AllowlistArtefacts.File("log4j", "", ""));
+
+		List<AllowlistArtefacts.Entry> entries = AllowlistArtefacts.agents(files, List.of());
+
+		assertEquals(1, entries.size());
+		assertEquals("log4j", entries.get(0).name());
+		assertEquals("", entries.get(0).sha256(),
+				"die Option hat keine Datei - nichts zu nageln");
+		assertTrue(AllowlistArtefacts.skipped(files, List.of()).isEmpty(),
+				"die Option steht im Entwurf und wird nicht als uebersprungen gemeldet");
+
+		// Eine andere Injection ohne Datei bleibt nicht erlaubt.
+		List<AllowlistArtefacts.File> onerror = List.of(
+				new AllowlistArtefacts.File("-xx:onerror", "", ""));
+
+		assertTrue(AllowlistArtefacts.agents(onerror, List.of()).isEmpty());
+		assertEquals(1, AllowlistArtefacts.skipped(onerror, List.of()).size());
+	}
+
 	@Test
 	public void derEntwurfHatAlleVierListen() {
 		String text = AllowlistArtefacts.toDraft(

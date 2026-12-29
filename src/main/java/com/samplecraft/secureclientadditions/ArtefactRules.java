@@ -359,6 +359,11 @@ public final class ArtefactRules {
 	 *       digits are at the same places are the same file - the number of the build
 	 *       changes with every update, and so does the number of the game version
 	 *       behind it.</li>
+	 *   <li><strong>Version and build mixed.</strong> A name that carries its version
+	 *       (with the game version and the loader) where the official pack carries
+	 *       the build id of Modrinth: {@code sodium-mc26.3-0.9.4-fabric.jar} and
+	 *       {@code sodium-WpLMZKBh.jar} are the same file. Both names say which
+	 *       build they are - only the stem in front of it must be the same.</li>
 	 * </ul>
 	 *
 	 * <p><strong>The two names must be of the same kind.</strong> A name without any
@@ -417,7 +422,85 @@ public final class ArtefactRules {
 			return true;
 		}
 
+		// Der Dateiname von Modrinth gegen die Build-ID des offiziellen Packs:
+		// "sodium-mc26.3-0.9.4-fabric.jar" und "sodium-WpLMZKBh.jar" sind
+		// dieselbe Datei. Beide Namen tragen ihre Build-Angabe - Version,
+		// mc-Version, Loader oder Build-ID - der Stamm davor ist der Name
+		// der Mod. Ein Name ohne jede Build-Angabe ("sodium.jar",
+		// "sodium-evil.jar") bleibt ein anderer: der Stamm allein schuetzt
+		// nicht, die Angabe dahinter muss eine echte sein.
+		String stemA = buildStem(baseA);
+		String stemB = buildStem(baseB);
+
+		if (stemA != null && stemB != null
+				&& ScConfig.normalize(stemA).equals(ScConfig.normalize(stemB))) {
+			return true;
+		}
+
 		return false;
+	}
+
+	/**
+	 * The stem of a file name: the name of the mod without the parts at the end
+	 * that say which build it is.
+	 *
+	 * <p>The parts that are cut off are a loader ({@code fabric}, {@code forge},
+	 * ...), a version ({@code 0.9.4}), a game version ({@code mc26.3}) or the
+	 * build id of Modrinth ({@code WpLMZKBh}). At least one of them must really
+	 * say which build the file is - a name that only ends in a word
+	 * ({@code sodium-evil}) or in a loader ({@code sodium-fabric}) has no stem
+	 * here and stays a different file.</p>
+	 *
+	 * @param base the name without its extension
+	 * @return the stem, or {@code null} when the name says nothing about its build
+	 */
+	private static String buildStem(String base) {
+		if (base == null || base.isBlank()) {
+			return null;
+		}
+
+		String[] parts = base.split("-", -1);
+		int end = parts.length;
+		boolean build = false;
+
+		while (end > 1) {
+			String part = parts[end - 1];
+
+			if (isLoaderPart(part)) {
+				end--;
+				continue;
+			}
+
+			if (isVersionPart(part) || isBuildPart(part) || isMcVersionPart(part)) {
+				build = true;
+				end--;
+				continue;
+			}
+
+			break;
+		}
+
+		if (!build || end == 0) {
+			return null;
+		}
+
+		return String.join("-", java.util.Arrays.copyOf(parts, end));
+	}
+
+	/** Whether a part of a name is the loader a build was made for. */
+	private static boolean isLoaderPart(String part) {
+		return part != null && (part.equalsIgnoreCase("fabric")
+				|| part.equalsIgnoreCase("forge")
+				|| part.equalsIgnoreCase("neoforge")
+				|| part.equalsIgnoreCase("quilt"));
+	}
+
+	/** Whether a part of a name is a game version: {@code mc26.3}. */
+	private static boolean isMcVersionPart(String part) {
+		return part != null && part.length() > 2
+				&& (part.charAt(0) == 'm' || part.charAt(0) == 'M')
+				&& (part.charAt(1) == 'c' || part.charAt(1) == 'C')
+				&& Character.isDigit(part.charAt(2));
 	}
 
 	/**

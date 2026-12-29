@@ -349,6 +349,15 @@ public final class InstalledArtefacts {
 				}
 
 				String name = file.getFileName().toString();
+
+				// Only a zip archive is a shader pack. Iris writes a settings file
+				// (<pack>.zip.txt) next to every pack whose settings were changed -
+				// it is not a pack and must not be checked like one: its content
+				// (and with it every hash) changes with every setting.
+				if (!name.toLowerCase(Locale.ROOT).endsWith(".zip")) {
+					continue;
+				}
+
 				artefacts.add(new Artefact(Kind.SHADER, name, name, "", hash(file), file));
 			}
 		} catch (IOException e) {

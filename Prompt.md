@@ -313,7 +313,9 @@ Clients (Minus-Taste) hat dafuer die Seite **"Modpack"**:
   bereits, wenn der Client startet.
   Eine Datei **ohne SHA-256 oder ohne Dateinamen** bekommt **keinen** Eintrag - ein
   Eintrag ohne Hash wuerde jede Datei dieses Namens erlauben. Solche Dateien stehen
-  unter **"Nicht eingetragen"** und bleiben nicht erlaubt. Fuer die **Resource Packs**
+  unter **"Nicht eingetragen"** und bleiben nicht erlaubt. Die einzige Ausnahme ist die
+  Konfigurationsoption des Launchers (`-Dlog4j2.configurationFile=...`, Name `log4j`):
+  sie hat keine Datei, ihr Eintrag nennt nur den Namen. Fuer die **Resource Packs**
   und die **Shader** ist die Liste eine Positivliste:
   eine leere Liste heisst, dass nichts von der Art erlaubt ist. Fuer die **Injectionen**
   ist sie eine Negativliste: eine leere Liste heisst, dass keine Injection erlaubt ist -
@@ -580,6 +582,7 @@ enthaelt. Der Client vergleicht die Namen nach drei Regeln:
 | nur die **Version** | `sodium-0.6.0.jar` und `sodium-0.7.0.jar` | ja |
 | nur die **Baustufe** | `sodium-WpLMZKBh.jar` und `sodium-Q5eO2uNw.jar` | ja |
 | nur die **Build-Nummer in der Mitte** | `nrc-client-26.4.6297484-working+fabric.26.3.jar` und `nrc-client-26.4.6351046-working+fabric.26.3.jar` | ja |
+| eine **Version oder mc-Angabe statt der Baustufe** | `sodium-WpLMZKBh.jar` und `sodium-mc26.3-0.9.4-fabric.jar` | ja |
 | ein **Wort** | `sodium-evil.jar` und `sodium-WpLMZKBh.jar` | **nein** |
 | die **Form** | `sodium.jar` und `sodium-WpLMZKBh.jar` | **nein** |
 
@@ -592,9 +595,12 @@ enthaelt. Der Client vergleicht die Namen nach drei Regeln:
   Ziffern sind frei. Die Mods des offiziellen Packs tragen sie dort, weil sie aus dem
   Maven-Repo des Launchers kommen.
 
-**Die Form muss auf beiden Seiten gleich sein.** `sodium.jar` ist **nicht**
+**Auf beiden Seiten muss eine Build-Angabe stehen.** `sodium.jar` ist **nicht**
 `sodium-WpLMZKBh.jar`: der nackte Name sagt nichts ueber den Inhalt. Sonst koennte ein
 Cheat-Client den einfachsten Namen nehmen (`sodium.jar`) und waere die erlaubte Datei.
+Ob die Angabe eine Version, eine Baustufe oder eine mc-Version mit Loader ist
+(`sodium-0.9.4.jar`, `sodium-mc26.3-0.9.4-fabric.jar`), entscheidet nicht - der Stamm
+davor muss gleich sein.
 
 **Eine Datei, die sich nur so nennt, ist eine andere Datei.** Sie gilt nicht als die
 erlaubte Datei: ein Cheat-Client, der sich `sodium` nennt und im Mods-Ordner des Spielers
@@ -717,7 +723,10 @@ Die Liste `resourcePacks` und die Liste `shaders` werden **nach dem Dateinamen**
 der Eintrag `name` muss der Name der Datei sein, zum Beispiel `Complementary.zip`. Der Titel
 des Packs ist egal.
 
-* **Shader**: geprueft wird **jede** Datei im Ordner `shaderpacks/` des Spielverzeichnisses.
+* **Shader**: geprueft wird **jede ZIP-Datei** im Ordner `shaderpacks/` des Spielverzeichnisses.
+  Eine Textdatei daneben (`<pack>.zip.txt`, die gespeicherten Shader-Einstellungen von
+  Iris) ist kein Shader und wird nicht geprueft - ihr Inhalt aendert sich mit jeder
+  Einstellung.
 * **Resource Packs**: geprueft wird **jede** ZIP-Datei im Ordner `resourcepacks/` des
   Spielverzeichnisses - **auch wenn sie gar nicht ausgewaehlt ist**. Ein Pack, das nur im
   Ordner liegt, kann jederzeit eingeschaltet werden und waere dann im Spiel, ohne dass der
