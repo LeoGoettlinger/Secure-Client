@@ -23,7 +23,7 @@ public class ServerGateTest {
 	 */
 	private static ScConfig.Data config(String version) {
 		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("Secure Client Additions",
-				"secureclientadditions", "", "", version, "", "", "", "modpack", false);
+				"secureclientadditions", "", "", version, "", "", "", false);
 
 		return new ScConfig.Data(
 				"localhost", 25565, "Secure Client",

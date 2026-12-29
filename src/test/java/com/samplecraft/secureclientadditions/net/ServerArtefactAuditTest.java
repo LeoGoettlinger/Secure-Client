@@ -115,7 +115,7 @@ public class ServerArtefactAuditTest {
 	public void einFehlenderOptionalerPackIstKeinVerstoss() {
 		// Ein optionaler Eintrag darf fehlen.
 		ScConfig.AllowedEntry optional = new ScConfig.AllowedEntry("gut.zip", "gut.zip", "",
-				"abc", "", "", "gut.zip", "", "modpack", false, true);
+				"abc", "", "", "gut.zip", "", false, true);
 
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(List.of(),
 				List.of(optional));
@@ -151,7 +151,7 @@ public class ServerArtefactAuditTest {
 	@Test
 	public void eineAbweichendeVersionIstEinVerstoss() {
 		ScConfig.AllowedEntry mitVersion = new ScConfig.AllowedEntry("gut.zip", "gut.zip", "", "abc",
-				"1.2.3", "", "gut.zip", "", "modpack", false);
+				"1.2.3", "", "gut.zip", "", false);
 
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
 				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "1.0.0", "abc", "gut.zip")),
@@ -168,7 +168,7 @@ public class ServerArtefactAuditTest {
 		// lesen. Der SHA-256 ist das, was zaehlt. Ohne Version im Report darf der
 		// Spieler nicht gesperrt werden.
 		ScConfig.AllowedEntry mitVersion = new ScConfig.AllowedEntry("gut.zip", "gut.zip", "", "abc",
-				"1.2.3", "", "gut.zip", "", "modpack", false);
+				"1.2.3", "", "gut.zip", "", false);
 
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
 				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "", "abc", "gut.zip")),
@@ -180,7 +180,7 @@ public class ServerArtefactAuditTest {
 	@Test
 	public void dieRichtigeVersionIstKeinVerstoss() {
 		ScConfig.AllowedEntry mitVersion = new ScConfig.AllowedEntry("gut.zip", "gut.zip", "", "abc",
-				"1.2.3", "", "gut.zip", "", "modpack", false);
+				"1.2.3", "", "gut.zip", "", false);
 
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
 				List.of(new ModReportPayload.ArtefactInfo("Resource Pack", "gut.zip", "1.2.3", "abc", "gut.zip")),

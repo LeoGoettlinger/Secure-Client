@@ -164,7 +164,7 @@ public class ReportRoundTripTest {
 		JsonObject report = ClientReport.parse(payload.json());
 
 		ScConfig.AllowedEntry erlaubt = new ScConfig.AllowedEntry("gut.zip", "gut.zip", "", "abc",
-				"", "", "gut.zip", "", "modpack", false);
+				"", "", "gut.zip", "", false);
 
 		ServerArtefactAudit.Result result = ServerArtefactAudit.resourcePacks(
 				ClientReport.resourcePacks(report), List.of(erlaubt));

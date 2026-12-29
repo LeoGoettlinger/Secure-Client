@@ -131,8 +131,7 @@ class ArtefactRulesTest {
 	void anEntryIsFoundForTheBuildOfAnotherMinecraftVersion() {
 		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("Sodium", "sodium", null,
 				null, null, null, "sodium-WpLMZKBh.jar",
-				"https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
-				"launcher");
+				"https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar");
 
 		// The build of 26.3 - the file name is the one of the allow list.
 		assertEquals(entry, ArtefactRules.findEntry(List.of(entry), "sodium", "Sodium",
@@ -155,7 +154,7 @@ class ArtefactRulesTest {
 	@Test
 	void anEntryIsFoundEvenIfThePackDoesNotDeliverItForThisVersion() {
 		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("Wavey Capes", "waveycapes", null,
-				null, null, null, "waveycapes-HzJI5xeL.jar", null, "launcher");
+				null, null, null, "waveycapes-HzJI5xeL.jar");
 
 		assertEquals(entry, ArtefactRules.findEntry(List.of(entry), "waveycapes", "Wavey Capes",
 				"waveycapes-HzJI5xeL.jar"));
@@ -170,7 +169,7 @@ class ArtefactRulesTest {
 	@Test
 	void anEntryIsFoundWhenOnlyTheSeparatorsDiffer() {
 		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("WaveyCapes", "waveycapes", null,
-				null, null, null, "wavey-capes-HzJI5xeL.jar", null, "launcher");
+				null, null, null, "wavey-capes-HzJI5xeL.jar");
 
 		// The mod announces an id with a dash.
 		assertEquals(entry, ArtefactRules.findEntry(List.of(entry), "wavey-capes", "Wavey Capes",
@@ -192,7 +191,7 @@ class ArtefactRulesTest {
 	@Test
 	void anEntryIsFoundWhenTheNameOfTheModCarriesASpace() {
 		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("Cloth Config API", "cloth-config",
-				null, null, null, null, "cloth-config-fg2uyxOW.jar", null, "launcher");
+				null, null, null, null, "cloth-config-fg2uyxOW.jar");
 
 		assertEquals(entry, ArtefactRules.findEntry(List.of(entry), "clothconfig", "Cloth Config API",
 				"cloth-config-fg2uyxOW.jar"));

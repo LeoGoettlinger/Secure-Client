@@ -198,6 +198,6 @@ class ModPackCompareTest {
 
 	/** An entry of the allow list. */
 	private static ScConfig.AllowedEntry entry(String name, String id, String version, String hash) {
-		return new ScConfig.AllowedEntry(name, id, null, hash, version, null, null, null, "launcher");
+		return new ScConfig.AllowedEntry(name, id, null, hash, version, null, null, null);
 	}
 }
