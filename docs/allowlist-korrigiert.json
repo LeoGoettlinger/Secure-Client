@@ -1,0 +1,942 @@
+{
+  "_comment": [
+    "Allowlist des Secure Client Additions.",
+    "Jeder Eintrag erlaubt eine Mod, ein Resource Pack, einen Shader oder eine Injection.",
+    "Pflichtfelder: 'id' (Fabric-Mod-ID) und/oder 'name' (Anzeigename).",
+    "Optional: 'version' (wird nur geprueft, wenn es gesetzt ist) und 'sha256' (ebenfalls nur, wenn es gesetzt).",
+    "",
+    "Geprueft wird jede Datei, die im Spiel liegt - egal, woher sie kommt und wer sie",
+    "hingelegt hat. Der Client aendert keine Datei: er laedt nichts herunter (ausser sich",
+    "selbst), benennt nichts um und loescht nichts. Was nicht zur Allowlist passt, meldet",
+    "er dem Spieler beim Start und blockiert den Beitritt zu einem Server, bis es passt",
+    "(Bildschirm mit 'Erneut pruefen'). Der Server entscheidet mit derselben Allowlist:",
+    "ein Report mit Verstoessen fuehrt zum Hinauswurf (siehe 'kickOnNotAllowedMod').",
+    "Nicht gelistete Mods sind Verstoesse - auch Mods im Mod-Cache des Launchers. Der",
+    "offizielle NoRisk-Launcher laedt die Mods des offiziellen Packs in seinen Mod-Cache -",
+    "und die Mods, die ein Spieler mit dem eingebauten Mod-Downloader installiert, in denselben",
+    "Cache und in dieselbe Listendatei. Der Pfad allein kann die beiden nicht unterscheiden:",
+    "DIE ALLOWLIST ENTSCHEIDET. Findet der Client eine Injection, die schon in der laufenden",
+    "JVM haengt, ist das ein Verstoss wie jeder andere - sie laesst sich nicht aus dem",
+    "Prozess nehmen; entfernen muss sie der Spieler ueber seine Startoptionen.",
+    "",
+    "Die SHA-256 Werte mit 'sha256sum <datei>' aus dem NoRisk Profil ermitteln und hier eintragen.",
+    "Ausnahme: 'secureclientadditions', 'fabric-api' und 'fabricloader' sind immer erlaubt.",
+    "Sonderregel fuer 'agents': ist die Liste leer, ist JEDE Injection (java agent) verboten.",
+    "Sonderregel fuer 'resourcePacks' und 'shaders': diese Listen sind Positivlisten. Ist die",
+    "  Allowlist gelesen und die Liste leer, ist in der Kategorie NICHTS erlaubt. Ist das",
+    "  Repository nicht erreichbar, wird nichts geprueft. Traege dort die erlaubten Dateien ein.",
+    "Sonderregel fuer 'mods': ist die Liste leer, wird nichts geprueft.",
+    "",
+    "Feld 'optional': true heisst, dass die Datei fehlen darf. Ist sie da, muss sie zum",
+    "Eintrag passen. Ohne 'optional' wird eine fehlende genannte Datei gemeldet.",
+    "",
+    "Ein Eintrag kennt keine Herkunft: woher eine Datei kommt, entscheidet nichts.",
+    "Ein 'owner'-Feld aus einer aelteren Allowlist wird beim Einlesen ignoriert.",
+    "",
+    "Feld 'kickOnNotAllowedMod': wenn true (Vorgabe), entfernt der Server einen Spieler, dessen",
+    "  Report Verstoesse enthaelt. Auf false setzen, wenn das offizielle Pack ein Mod bekommen",
+    "  hat, das diese Allowlist noch nicht kennt - dann wird nur gemeldet, bis die Allowlist",
+    "  neu erzeugt wurde.",
+    "blockedKeywords wirkt als Substring auf id und name einer Mod - nur eindeutige Clientnamen",
+    "  eintragen, sonst treffen kurze Woerter normale Mods."
+  ],
+  "mods": [
+    {
+      "id": "secureclientadditions",
+      "name": "Secure Client Additions",
+      "version": "1.2.0",
+      "versionFromJar": true,
+      "sha256": "61a1759556f2d3c20e1e21fb1c8757d18cc559ea20de2af068fa19454b3c3581",
+      "target": "secure-client-additions-1.2.0.jar",
+      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.2.0/secure-client-additions-1.2.0.jar",
+      "optional": true
+    },
+    {
+      "id": "nrc-abstraction",
+      "name": "nrc-abstraction",
+      "target": "nrc-abstraction-26.4.6363223-working+fabric.26.3.jar",
+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-abstraction/26.4.6363223-working+fabric.26.3/nrc-abstraction-26.4.6363223-working+fabric.26.3.jar"
+    },
+    {
+      "id": "nrc-animations",
+      "name": "nrc-animations",
+      "target": "nrc-animations-26.4.6351046-working+fabric.26.3.jar",
+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-animations/26.4.6351046-working+fabric.26.3/nrc-animations-26.4.6351046-working+fabric.26.3.jar"
+    },
+    {
+      "id": "nrc-client",
+      "name": "nrc-client",
+      "target": "nrc-client-26.4.6297484-working+fabric.26.3.jar",
+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-client/26.4.6297484-working+fabric.26.3/nrc-client-26.4.6297484-working+fabric.26.3.jar"
+    },
+    {
+      "id": "nrc-compat",
+      "name": "nrc-compat",
+      "target": "nrc-compat-26.4.6362834-working+fabric.26.3.jar",
+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-compat/26.4.6362834-working+fabric.26.3/nrc-compat-26.4.6362834-working+fabric.26.3.jar"
+    },
+    {
+      "id": "nrc-cosmetics",
+      "name": "nrc-cosmetics",
+      "target": "nrc-cosmetics-26.4.6349411-working+fabric.26.3.jar",
+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-cosmetics/26.4.6349411-working+fabric.26.3/nrc-cosmetics-26.4.6349411-working+fabric.26.3.jar"
+    },
+    {
+      "id": "nrc-friends",
+      "name": "nrc-friends",
+      "target": "nrc-friends-26.4.6297484-working+fabric.26.3.jar",
+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-friends/26.4.6297484-working+fabric.26.3/nrc-friends-26.4.6297484-working+fabric.26.3.jar"
+    },
+    {
+      "id": "nrc-mcreal",
+      "name": "nrc-mcreal",
+      "target": "nrc-mcreal-26.4.6297484-working+fabric.26.3.jar",
+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-mcreal/26.4.6297484-working+fabric.26.3/nrc-mcreal-26.4.6297484-working+fabric.26.3.jar"
+    },
+    {
+      "id": "nrc-minigames",
+      "name": "nrc-minigames",
+      "target": "nrc-minigames-26.4.6297484-working+fabric.26.3.jar",
+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-minigames/26.4.6297484-working+fabric.26.3/nrc-minigames-26.4.6297484-working+fabric.26.3.jar"
+    },
+    {
+      "id": "nrc-owolib",
+      "name": "nrc-owolib",
+      "target": "nrc-owolib-26.4.6335919-working+fabric.26.3.jar",
+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-owolib/26.4.6335919-working+fabric.26.3/nrc-owolib-26.4.6335919-working+fabric.26.3.jar"
+    },
+    {
+      "id": "nrc-voicechat",
+      "name": "nrc-voicechat",
+      "target": "nrc-voicechat-26.4.6297484-working+fabric.26.3.jar",
+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-voicechat/26.4.6297484-working+fabric.26.3/nrc-voicechat-26.4.6297484-working+fabric.26.3.jar"
+    },
+    {
+      "id": "nrc-mini",
+      "name": "nrc-mini",
+      "target": "nrc-mini-26.4.5916041-working+fabric.26.3.jar",
+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-mini/26.4.5916041-working+fabric.26.3/nrc-mini-26.4.5916041-working+fabric.26.3.jar",
+      "optional": true
+    },
+    {
+      "id": "nrc-standalone",
+      "name": "nrc-standalone",
+      "target": "nrc-standalone-26.4.5916041-working+fabric.26.3.jar",
+      "url": "https://maven.norisk.gg/repository/norisk-production/gg/norisk/nrc-standalone/26.4.5916041-working+fabric.26.3/nrc-standalone-26.4.5916041-working+fabric.26.3.jar",
+      "optional": true
+    },
+    {
+      "id": "sodium",
+      "name": "Sodium",
+      "target": "sodium-WpLMZKBh.jar",
+      "url": "https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar"
+    },
+    {
+      "id": "fabric-language-kotlin",
+      "name": "Fabric Language Kotlin",
+      "target": "fabric-language-kotlin-SKW1BTL3.jar",
+      "url": "https://api.modrinth.com/maven/maven/modrinth/fabric-language-kotlin/SKW1BTL3/fabric-language-kotlin-SKW1BTL3.jar"
+    },
+    {
+      "id": "fabric-api",
+      "name": "Fabric API",
+      "target": "fabric-api-LEklt8GT.jar",
+      "url": "https://api.modrinth.com/maven/maven/modrinth/fabric-api/LEklt8GT/fabric-api-LEklt8GT.jar"
+    },
+    {
+      "id": "immediatelyfast",
+      "name": "ImmediatelyFast",
+      "target": "immediatelyfast-3MP9UR23.jar",
+      "url": "https://api.modrinth.com/maven/maven/modrinth/immediatelyfast/3MP9UR23/immediatelyfast-3MP9UR23.jar"
+    },
+    {
+      "id": "ferrite-core",
+      "name": "FerriteCore",
+      "target": "ferrite-core-d5ddUdiB.jar",
+      "url": "https://api.modrinth.com/maven/maven/modrinth/ferrite-core/d5ddUdiB/ferrite-core-d5ddUdiB.jar"
+    },
+    {
+      "id": "lithium",
+      "name": "Lithium",
+      "target": "lithium-xS0Q8LSi.jar",
+      "url": "https://api.modrinth.com/maven/maven/modrinth/lithium/xS0Q8LSi/lithium-xS0Q8LSi.jar"
+    },
+    {
+      "id": "cloth-config",
+      "name": "Cloth Config API",
+      "target": "cloth-config-fg2uyxOW.jar",
+      "url": "https://api.modrinth.com/maven/maven/modrinth/cloth-config/fg2uyxOW/cloth-config-fg2uyxOW.jar"
+    },
+    {
+      "id": "simple-voice-chat",
+      "name": "Simple Voice Chat",
+      "target": "simple-voice-chat-OLnMVWXy.jar",
+      "url": "https://api.modrinth.com/maven/maven/modrinth/simple-voice-chat/OLnMVWXy/simple-voice-chat-OLnMVWXy.jar"
+    },
+    {
+      "id": "modmenu",
+      "name": "Mod Menu",
+      "target": "modmenu-kyy7dbrZ.jar",
+      "url": "https://api.modrinth.com/maven/maven/modrinth/modmenu/kyy7dbrZ/modmenu-kyy7dbrZ.jar"
+    },
+    {
+      "id": "3dskinlayers",
+      "name": "3D Skin Layers",
+      "target": "3dskinlayers-gjM2TO0L.jar",
+      "url": "https://api.modrinth.com/maven/maven/modrinth/3dskinlayers/gjM2TO0L/3dskinlayers-gjM2TO0L.jar"
+    },
+    {
+      "id": "shulkerboxtooltip",
+      "name": "Shulker Box Tooltip",
+      "target": "shulkerboxtooltip-Cj9VEeGt.jar",
+      "url": "https://api.modrinth.com/maven/maven/modrinth/shulkerboxtooltip/Cj9VEeGt/shulkerboxtooltip-Cj9VEeGt.jar"
+    },
+    {
+      "id": "waveycapes",
+      "name": "WaveyCapes",
+      "target": "wavey-capes-HzJI5xeL.jar",
+      "url": "https://api.modrinth.com/maven/maven/modrinth/wavey-capes/HzJI5xeL/wavey-capes-HzJI5xeL.jar"
+    },
+    {
+      "id": "appleskin",
+      "name": "AppleSkin",
+      "target": "appleskin-PHjDtQay.jar",
+      "url": "https://api.modrinth.com/maven/maven/modrinth/appleskin/PHjDtQay/appleskin-PHjDtQay.jar"
+    },
+    {
+      "id": "addonslib",
+      "name": "AddonsLib",
+      "version": "26.3-1.0",
+      "versionFromJar": true,
+      "sha256": "ef4ab5d18e379f5da178b04503a73b0afcb296bf3a3fcf7e24962e32dafaac27",
+      "target": "addonslib-fabric-26.3-1.0.jar"
+    },
+    {
+      "id": "architectury",
+      "name": "Architectury",
+      "version": "22.1.9",
+      "versionFromJar": true,
+      "sha256": "fc30b343557d4ea139a9a32e37c02d0fe57702cdae15f781dd5e5ff4a44ccfbe",
+      "target": "architectury-fabric-22.1.9.jar"
+    },
+    {
+      "id": "balm",
+      "name": "Balm",
+      "version": "26.3.0.4",
+      "versionFromJar": true,
+      "sha256": "31df3121df5e25cb7382d2c677aeb3ac49f13224400a28b3b324e3367a030aa4",
+      "target": "balm-fabric-26.3-26.3.0.4.jar"
+    },
+    {
+      "id": "biomesoplenty",
+      "name": "BiomesOPlenty",
+      "version": "26.3.0.0.22",
+      "versionFromJar": true,
+      "sha256": "6716cc5e083aca0f49183d8f8390dbee14edac83d0f529e29b0e4734098137e8",
+      "target": "BiomesOPlenty-fabric-26.3-26.3.0.0.22.jar"
+    },
+    {
+      "id": "camerapture",
+      "name": "Camerapture",
+      "version": "1.10.15",
+      "versionFromJar": true,
+      "sha256": "40692f681a601f7597fae48a6874bcf2109c0e49bffadf037cb1a5784496db24",
+      "target": "camerapture-1.10.15+mc26.3.jar"
+    },
+    {
+      "id": "cardinal-components",
+      "name": "Cardinal Components API",
+      "version": "8.1.0",
+      "versionFromJar": true,
+      "sha256": "090d95297a68e7c47a417f01f4739934db776a5f9b3f8915d9b65d74670f9eee",
+      "target": "cardinal-components-api-8.1.0.jar"
+    },
+    {
+      "id": "carryon",
+      "name": "Carry On",
+      "version": "2.12.2",
+      "versionFromJar": true,
+      "sha256": "a7cb979ba66e7e4542a93676899336d239782cb7ed0ea81e88b94548e6ce9d5d",
+      "target": "carryon-fabric-26.3-2.12.2.jar"
+    },
+    {
+      "id": "commonnetworking",
+      "name": "Common Network",
+      "version": "26.3-1.1.1",
+      "versionFromJar": true,
+      "sha256": "c2988db3f44e9f6ba94ce1b1485c0eb362ac59850bfa858151a7e8741906fc42",
+      "target": "common-networking-fabric-26.3-1.1.1.jar"
+    },
+    {
+      "id": "copperhopper",
+      "name": "Copper Hopper",
+      "version": "0.25.2+26.3",
+      "versionFromJar": true,
+      "sha256": "1c5f5e1b3a513e1b9f61ff241531a92ebb607f545fbce24be3dc405563e6acec",
+      "target": "copperhopper-fabric-0.25.2+26.3.jar"
+    },
+    {
+      "id": "create",
+      "name": "Create Fly",
+      "version": "6.0.9-3",
+      "versionFromJar": true,
+      "sha256": "b8888a817550950b1dc8815ffb94f5e6c35ea129f08a8ae3aecc55ff1053ed65",
+      "target": "create-fly-26.3-6.0.9-3.jar"
+    },
+    {
+      "id": "create_connected",
+      "name": "Create Fly: Connected",
+      "version": "1.3.4.1+fly-mc26.3",
+      "versionFromJar": true,
+      "sha256": "b8528ef6bc699c744063d32629984d1d8f7ca5ac93870236209428d1d5fda87a",
+      "target": "create_connected-1.3.4.1+fly-mc26.3.jar"
+    },
+    {
+      "id": "createdeco",
+      "name": "Create Fly: Deco",
+      "version": "2.1.3.5+fly-mc26.3",
+      "versionFromJar": true,
+      "sha256": "4a5921f48d069bfe201b373ef004e3bf1df3f1248e3fe392ab7557d6851afdc3",
+      "target": "CreateDeco-2.1.3.5+fly-mc26.3.jar"
+    },
+    {
+      "id": "createdieselgenerators",
+      "name": "Create Fly: Diesel Generators",
+      "version": "1.3.16.1+fly-mc26.3",
+      "versionFromJar": true,
+      "sha256": "f63675e9e0cb427535b6fa637e3851d88de471b3613fb357d848c2a446a10aa5",
+      "target": "CreateDieselGenerators-1.3.16.1+fly-mc26.3.jar"
+    },
+    {
+      "id": "farmerscreate",
+      "name": "Create Fly: Farmers Create",
+      "version": "2.0.0.2+fly-mc26.3",
+      "versionFromJar": true,
+      "sha256": "3784b09873392d13ccd6b85930859de3802f90c927f7fa78ac7f6ed3fc2e9acc",
+      "target": "FarmersCreate-2.0.0.2+fly-mc26.3.jar"
+    },
+    {
+      "id": "copycats",
+      "name": "Create: Copycats+ (CreateFly Port)",
+      "version": "3.0.7-createfly+mc.26.3-v1.25",
+      "versionFromJar": true,
+      "sha256": "75c96a745ce64d6444e26b4ce165e05854e8dbe264ef0f21c4c08ee00f0571a5",
+      "target": "Copycats-CreateFly-26.3-v1.25.jar"
+    },
+    {
+      "id": "extrarecipes",
+      "name": "Create: Extra Recipes",
+      "version": "0.1",
+      "versionFromJar": true,
+      "sha256": "24785de4a8789ca353a2b0a9af60ffe841ad6f0643b025535220f503e8edaf76",
+      "target": "extrarecipes-26.3.jar"
+    },
+    {
+      "id": "railways",
+      "name": "Create: Steam 'n' Rails",
+      "version": "SNR.FLY-STABLE-1.5.1+fabric-mc26.3",
+      "versionFromJar": true,
+      "sha256": "f1c5f5a2f8c5229d9ffe259cd9f238c7b18a57583ff533bbbe55a08ca32307cf",
+      "target": "SNR.FLY-STABLE-1.5.1.jar"
+    },
+    {
+      "id": "culturaldelights",
+      "name": "Cultural Delights",
+      "version": "0.19.8.5-refabricated",
+      "versionFromJar": true,
+      "sha256": "4e3f6c2d4f84d40cac3f975e1b0960cc9107ae6d0ca28962080f9e74279ce832",
+      "target": "culturaldelights-26.3-0.19.8.5-refabricated.jar"
+    },
+    {
+      "id": "delightlib",
+      "name": "Delight Lib",
+      "version": "26.12.22-26.2-fabric",
+      "versionFromJar": true,
+      "sha256": "5b1a1d44d69bd6ee17561a33649b0a5711142654bb4106d31fc4a93df4bf3dc9",
+      "target": "delightlib-26.12.22-26.2-fabric.jar"
+    },
+    {
+      "id": "mr_dungeons_andtaverns",
+      "name": "Dungeons and Taverns",
+      "version": "6.2.0",
+      "versionFromJar": true,
+      "sha256": "d499e378524e116c17f1d74315f3914b7373e30bf009fc6e71b97061d7b6bc7e",
+      "target": "dungeons-and-taverns-6.2.0.jar"
+    },
+    {
+      "id": "dynamic_fps",
+      "name": "Dynamic FPS",
+      "version": "3.11.11",
+      "versionFromJar": true,
+      "sha256": "fc1926f38bae5ef3342993670bec440344634023273635dd964ab292c1481a2a",
+      "target": "dynamic-fps-3.11.11+minecraft-26.3.0-fabric.jar"
+    },
+    {
+      "id": "mr_enchants_plus",
+      "name": "Enchants Plus",
+      "version": "2.1",
+      "versionFromJar": true,
+      "sha256": "1724ada56939fce92f83a5faca51aec53af0f38a165be6ec5502b3aeac332c88",
+      "target": "enchants-plus-2.1.jar"
+    },
+    {
+      "id": "farmersdelight",
+      "name": "Farmer's Delight",
+      "version": "26.3-3.6.32+refabricated",
+      "versionFromJar": true,
+      "sha256": "d79fdaecdd6cbcfc1e5bbaa1d8c2f05257d406585dfbba75f1b280ef71ee5361",
+      "target": "FarmersDelight-26.3-3.6.32+refabricated.jar"
+    },
+    {
+      "id": "forgeconfigapiport",
+      "name": "Forge Config API Port",
+      "version": "26.3.1",
+      "versionFromJar": true,
+      "sha256": "95cc2bd7a943f910a54baf2f65acde301dcfb3d8aeff2c989c04c416d5a4a1cd",
+      "target": "ForgeConfigAPIPort-v26.3.1-mc26.3.x-Fabric.jar"
+    },
+    {
+      "id": "freecam",
+      "name": "Freecam",
+      "version": "1.6.1",
+      "versionFromJar": true,
+      "sha256": "dcc9835379a5054367ee5779fb3af8403bc12420cd849ab6e5f97fcca63d9cde",
+      "target": "freecam-fabric-1.6.1+mc26.3.jar"
+    },
+    {
+      "id": "glitchcore",
+      "name": "GlitchCore",
+      "version": "26.3.0.0.5",
+      "versionFromJar": true,
+      "sha256": "960fe29b20e2ac54333fa91712eb7be25638765febf38dd36c9234845e45f1b9",
+      "target": "GlitchCore-fabric-26.3-26.3.0.0.5.jar"
+    },
+    {
+      "id": "mr_i_lovefrozenbiomes",
+      "name": "I love frozen biomes",
+      "version": "3.0+26.3",
+      "versionFromJar": true,
+      "sha256": "711fd3c5711f30f96e7ffc19af17f863b86e51ef456aa62089e5003a5207ea3a",
+      "target": "i-love-frozen-biomes-3.0+26.3.jar"
+    },
+    {
+      "id": "iris",
+      "name": "Iris",
+      "version": "1.12.3+mc26.3",
+      "versionFromJar": true,
+      "sha256": "b05f37e8820296bdfcedd79951bc2ed47703289a9c6752d41ec2b533423b15b9",
+      "target": "iris-fabric-1.12.3+mc26.3.jar"
+    },
+    {
+      "id": "jade",
+      "name": "Jade",
+      "version": "26.3.5+fabric",
+      "versionFromJar": true,
+      "sha256": "4899d6c60afa2af859b3a7e0824d0ef6b404f26458f831e3d877faa36be9af1c",
+      "target": "Jade-mc26.3-Fabric-26.3.5.jar"
+    },
+    {
+      "id": "mcwbiomesoplenty",
+      "name": "Macaw's Biomes O' Plenty",
+      "version": "26.3-1.6",
+      "versionFromJar": true,
+      "sha256": "6c1ddbd3ce2b3b1e46022eea89cf4cec94b7a79c6f59e7b6e831ffd596d48394",
+      "target": "mcwbiomesoplenty-fabric-26.3-1.6.jar"
+    },
+    {
+      "id": "mcwfurnitures",
+      "name": "Macaw's Furniture",
+      "version": "3.4.1",
+      "versionFromJar": true,
+      "sha256": "cf5cd30cb19976260803427b6ff47a8dfbf770bab2fd15863bdf29a3fc1a36af",
+      "target": "mcw-furniture-3.4.2-mc26.3fabric.jar"
+    },
+    {
+      "id": "mcwholidays",
+      "name": "Macaw's Holidays",
+      "version": "1.1.3",
+      "versionFromJar": true,
+      "sha256": "e472f5acf50d9ffae340f22cb41303d261344b68cf423a7d2fe43d75e06bc33d",
+      "target": "mcw-holidays-1.1.3-mc26.3fabric.jar"
+    },
+    {
+      "id": "mcwlights",
+      "name": "Macaw's Lights and Lamps",
+      "version": "1.1.5",
+      "versionFromJar": true,
+      "sha256": "88f0413c708a8c747c6acf95513b85d3ab597ce8bcfefce2f0fd7a8a07532766",
+      "target": "mcw-lights-1.1.5-mc26.3fabric.jar"
+    },
+    {
+      "id": "moredelight",
+      "name": "More Delight",
+      "version": "26.12.22-26.3-fabric",
+      "versionFromJar": true,
+      "sha256": "28db43e470877b1ec783903ab9104cb38431e8f81ae13ddcfb07ab524e7c54a1",
+      "target": "moredelight-26.12.22-26.3-fabric.jar"
+    },
+    {
+      "id": "mousetweaks",
+      "name": "Mouse Tweaks",
+      "version": "2.31",
+      "versionFromJar": true,
+      "sha256": "7fa35df568c870c45fd144dc9a54139459ded823615dda32bc09d9025831e655",
+      "target": "MouseTweaks-fabric-mc26.3-2.31.jar"
+    },
+    {
+      "id": "placeholder-api",
+      "name": "Placeholder API",
+      "version": "3.2.0+26.3",
+      "versionFromJar": true,
+      "sha256": "d9a5351b42a8d79cfc2e7f2a471472f9e4dff3b13874c8d420dbb93600b91a85",
+      "target": "placeholder-api-3.2.0+26.3.jar"
+    },
+    {
+      "id": "polymer-bundled",
+      "name": "Polymer",
+      "version": "0.18.8+26.3",
+      "versionFromJar": true,
+      "sha256": "45ee778591e626209af236f9582d7b46074c1b4c8c7c47192895312e72f5e7fc",
+      "target": "polymer-bundled-0.18.8+26.3.jar"
+    },
+    {
+      "id": "roughlyenoughitems",
+      "name": "Roughly Enough Items",
+      "version": "26.3.825",
+      "versionFromJar": true,
+      "sha256": "3730d59fa662a9ebe67f41dc9a7c0cf7216c3026579b2a91c35eb47ec88a0190",
+      "target": "RoughlyEnoughItems-26.3.825.jar"
+    },
+    {
+      "id": "rusticdelight",
+      "name": "Rustic Delight",
+      "version": "1.7.0",
+      "versionFromJar": true,
+      "sha256": "b01591bce147fd6af0f517055a88e08f104d8abb6b192a543f4c596096325e3f",
+      "target": "rusticdelight-fabric-26.3-1.7.0.jar"
+    },
+    {
+      "id": "scribble",
+      "name": "Scribble",
+      "version": "2.1.0",
+      "versionFromJar": true,
+      "sha256": "76dd0612ef7b8404c8160ff2193695027ac2389b11d03f1e68832fe075e96b1b",
+      "target": "scribble-2.1.0+mc26.3.jar"
+    },
+    {
+      "id": "shogi",
+      "name": "Shogi",
+      "version": "26.3.0.3",
+      "versionFromJar": true,
+      "sha256": "83647820a2a12de7098ec44b0382d8fb847c43f20c500c66b88aab230d2099c7",
+      "target": "shogi-fabric-26.3-26.3.0.3.jar"
+    },
+    {
+      "id": "silk-all",
+      "name": "Silk (All modules)",
+      "version": "1.12.1",
+      "versionFromJar": true,
+      "sha256": "a1b7e988ca19015315f1e8731685eb2c3f14b0843d049ab5954246c3f49da378",
+      "target": "silk-all-1.12.1.jar"
+    },
+    {
+      "id": "spanishdelight",
+      "name": "Spanish Delight Refabricated",
+      "version": "26.3-1.0.12",
+      "versionFromJar": true,
+      "sha256": "96a592f0ac9fc894b09041877114f6b65ee6d0d37a405d4d6913f30da24503c7",
+      "target": "spanishdelight-26.3-1.0.12.jar"
+    },
+    {
+      "id": "terrablender",
+      "name": "TerraBlender",
+      "version": "26.3.0.0.9",
+      "versionFromJar": true,
+      "sha256": "209840138dad43f7beb0c7ea199ed0fdb8bf4cf59d3ce4f479da434097d0307e",
+      "target": "TerraBlender-fabric-26.3-26.3.0.0.9.jar"
+    },
+    {
+      "id": "tool_trims",
+      "name": "Tool Trims",
+      "version": "3.0.8",
+      "versionFromJar": true,
+      "sha256": "2a74069404d0e0994dcadbd089678916354b49a83a90437a65aea30243d0513f",
+      "target": "tool-trims-v3.0.8-for-1.21.11+.jar"
+    },
+    {
+      "id": "toughasnails",
+      "name": "ToughAsNails",
+      "version": "21.11.0.17",
+      "versionFromJar": true,
+      "sha256": "ba4d130f3fc98a4bcae68949fde8873590010bec953914c8f5e7d3298478a4ed",
+      "target": "ToughAsNails-fabric-26.3-21.11.0.17.jar"
+    },
+    {
+      "id": "travelersbackpack",
+      "name": "Traveler's Backpack",
+      "version": "11.4.8",
+      "versionFromJar": true,
+      "sha256": "4b7a7c19e870e3750a916ed7d6a68c18bf60623fd9864a497dd817198e2805ec",
+      "target": "travelersbackpack-fabric-26.3-11.4.8.jar"
+    },
+    {
+      "id": "ubesdelight",
+      "name": "Ube's Delight",
+      "version": "0.4.15",
+      "versionFromJar": true,
+      "sha256": "82dd12a314b093ee53078926c2d292d4f5a55ac7f270a4d1549e9ca3ffb38e8e",
+      "target": "ubesdelight-fabric-26.3-0.4.15.jar"
+    },
+    {
+      "id": "universal-graves",
+      "name": "Universal Graves",
+      "version": "3.13.0+26.3",
+      "versionFromJar": true,
+      "sha256": "8df3f188e1511ebf69ffc720059b3508bedff1bd2e87f13057989c096b3ed33b",
+      "target": "graves-3.13.0+26.3.jar"
+    },
+    {
+      "id": "veinminer",
+      "name": "Veinminer",
+      "version": "2.14.1",
+      "versionFromJar": true,
+      "sha256": "9f27c343ce9e67e177e86b7d74a4c033813c2e2a1ffcde73f66948459bd207db",
+      "target": "veinminer-fabric-2.14.1.jar"
+    },
+    {
+      "id": "veinminer_enchantment",
+      "name": "Veinminer Enchantment",
+      "version": "2.14.1",
+      "versionFromJar": true,
+      "sha256": "6a99a7cbcc6eab96e8ec671e5d6d21235ebdcc6d69aaeef45d258d3318b79db6",
+      "target": "veinminer-enchant-2.14.1.jar"
+    },
+    {
+      "id": "waystones",
+      "name": "Waystones",
+      "version": "26.3.0.4",
+      "versionFromJar": true,
+      "sha256": "9febf8b545df32137f3ce7f7f5cfeb51594b50cf53ee37c2c0cb5012ca0fc030",
+      "target": "waystones-fabric-26.3-26.3.0.4.jar"
+    },
+    {
+      "id": "xaerominimap",
+      "name": "Xaero's Minimap",
+      "version": "26.6.3",
+      "versionFromJar": true,
+      "sha256": "9c64b1a54878c656b487971419b261bd56932abf1265cc2ccd0af9496b9688ef",
+      "target": "xaerominimap-fabric-26.3-26.6.3.jar"
+    },
+    {
+      "id": "xaeroworldmap",
+      "name": "Xaero's World Map",
+      "version": "1.47.3",
+      "versionFromJar": true,
+      "sha256": "e38c243c589061288ce5be94b6deb5dc17db1daea8c1a4ff5f1ffbf633841580",
+      "target": "xaeroworldmap-fabric-26.3-1.47.3.jar"
+    }
+  ],
+  "resourcePacks": [
+    {
+      "name": "[1.6] Enhanced Boss Bars.zip",
+      "sha256": "da1f0516a9c188da75a5acd94ff48f5c69eb718cdd445e34f664e5572043e8af",
+      "target": "[1.6] Enhanced Boss Bars.zip",
+      "file": "files/resourcepacks/[1.6] Enhanced Boss Bars.zip"
+    },
+    {
+      "name": "BastiPlushTotem.zip",
+      "sha256": "5ffa827d4690cb6cae1e12485b414f200cb8e2d247bf3f74a991902aed50611f",
+      "target": "BastiPlushTotem.zip",
+      "file": "files/resourcepacks/BastiPlushTotem.zip"
+    },
+    {
+      "name": "Better-Leaves-9.6.zip",
+      "sha256": "cbeeccd774f910ed270dbe9651d789a8f785d055499f846e466d86f9cae91e90",
+      "target": "Better-Leaves-9.6.zip",
+      "file": "files/resourcepacks/Better-Leaves-9.6.zip"
+    },
+    {
+      "name": "Christmas Hotbar.zip",
+      "sha256": "cd31d0f9887804ef6cd86f72bb2c4eac320eb35f7f4b850ddbc87340814dc1fe",
+      "target": "Christmas Hotbar.zip",
+      "file": "files/resourcepacks/Christmas Hotbar.zip"
+    },
+    {
+      "name": "CozyUI+_v1.11_no-fonts.zip",
+      "sha256": "502059e2ab4e9e8ca594e3de0cd69bb54f658b57f10d3dd93640e06f3b2a31b9",
+      "target": "CozyUI+_v1.11_no-fonts.zip",
+      "file": "files/resourcepacks/CozyUI+_v1.11_no-fonts.zip"
+    },
+    {
+      "name": "Default-Dark-Mode-26.3-2026.12.0.zip",
+      "sha256": "8e22243363b5a095a2ace23218946f2779aec4adb7fe40b31dc0defb6f9c45a6",
+      "target": "Default-Dark-Mode-26.3-2026.12.0.zip",
+      "file": "files/resourcepacks/Default-Dark-Mode-26.3-2026.12.0.zip"
+    },
+    {
+      "name": "Enchantment Outlines.zip",
+      "sha256": "b4fee2b03713eb2529b0f9180072cb7d7edc307ca136fb27355eeee03a8b9cb0",
+      "target": "Enchantment Outlines.zip",
+      "file": "files/resourcepacks/Enchantment Outlines.zip"
+    },
+    {
+      "name": "FA+All_Extensions-v1.10.3.zip",
+      "sha256": "4e55d91383dfefac6913496fb7cdb3a218b7f44b6ebe35266d422a4af2d5eadf",
+      "target": "FA+All_Extensions-v1.10.3.zip",
+      "file": "files/resourcepacks/FA+All_Extensions-v1.10.3.zip"
+    },
+    {
+      "name": "FA+Details-v2.4.2.zip",
+      "sha256": "c09a1338ea508dfc67724737c9edf7747ceeb2ff54789f5a3883cf5c411172e9",
+      "target": "FA+Details-v2.4.2.zip",
+      "file": "files/resourcepacks/FA+Details-v2.4.2.zip"
+    },
+    {
+      "name": "FA+Player-v1.1.zip",
+      "sha256": "9ee3ae5b2fe5cd980e4041429dc66d88243f5f2420e2814e5361c746ad937f33",
+      "target": "FA+Player-v1.1.zip",
+      "file": "files/resourcepacks/FA+Player-v1.1.zip"
+    },
+    {
+      "name": "FreshAnimations_v1.11.2_26.1+.zip",
+      "sha256": "8df24af99d185e49612b16f8f7a5bfc637997728a8e9746d3349b1a44f901e05",
+      "target": "FreshAnimations_v1.11.2_26.1+.zip",
+      "file": "files/resourcepacks/FreshAnimations_v1.11.2_26.1+.zip"
+    },
+    {
+      "name": "FrostGlass-Christmas-1.21.1-bis-26.3-Light-v5.0.zip",
+      "sha256": "53d4199524d464b7f86047865430a58e88e987340d2f342279833b8eb92148c7",
+      "target": "FrostGlass-Christmas-1.21.1-bis-26.3-Light-v5.0.zip",
+      "file": "files/resourcepacks/FrostGlass-Christmas-1.21.1-bis-26.3-Light-v5.0.zip"
+    },
+    {
+      "name": "Low Shield.zip",
+      "sha256": "0525e63c4809950ecf62999c5c93363078deccbc4c216ac7a4a0e44a9948d6ff",
+      "target": "Low Shield.zip",
+      "file": "files/resourcepacks/Low Shield.zip"
+    },
+    {
+      "name": "LowOnFire v26.2§8.zip",
+      "sha256": "25fc89fedc6d47fe2480a60910c65c8fd8b50121aaab919933e47cc6ba730a67",
+      "target": "LowOnFire v26.2§8.zip",
+      "file": "files/resourcepacks/LowOnFire v26.2§8.zip"
+    },
+    {
+      "name": "MoonlightTheme-SVC-1.0.0.zip",
+      "sha256": "7962414db8f7f0b27ac56da9929535405ddc1dd6c74b08e5381052de756e1bd2",
+      "target": "MoonlightTheme-SVC-1.0.0.zip",
+      "file": "files/resourcepacks/MoonlightTheme-SVC-1.0.0.zip"
+    },
+    {
+      "name": "NewGlowingOres-§6[Border]§r.zip",
+      "sha256": "623ef37ea6821f3d02e68631fcca20ac18fe95647af580a279604a9314203f0b",
+      "target": "NewGlowingOres-§6[Border]§r.zip",
+      "file": "files/resourcepacks/NewGlowingOres-§6[Border]§r.zip"
+    },
+    {
+      "name": "Plasmo Simple Voice Chat§8.zip",
+      "sha256": "846438b768a1a1012ef82418412bc3db18a8216791751cb2b78e42346e315734",
+      "target": "Plasmo Simple Voice Chat§8.zip",
+      "file": "files/resourcepacks/Plasmo Simple Voice Chat§8.zip"
+    },
+    {
+      "name": "qrafty's-capitalized-font-4.1.zip",
+      "sha256": "345935e846779f5f364c088583e515d5e1b1da44e8b59e82b0e9ab808f329ec8",
+      "target": "qrafty's-capitalized-font-4.1.zip",
+      "file": "files/resourcepacks/qrafty's-capitalized-font-4.1.zip"
+    },
+    {
+      "name": "Re-covered.zip",
+      "sha256": "72743fe3b51dcfbea087ae6a791cb20f3e23231f4fd215ac255308ff7939e1e0",
+      "target": "Re-covered.zip",
+      "file": "files/resourcepacks/Re-covered.zip"
+    },
+    {
+      "name": "ZickZack ORI red v2.5.zip",
+      "sha256": "63cdfde5d5d0752407f9662e1eee47560833ad70f24dc7f7302468fa3f315208",
+      "target": "ZickZack ORI red v2.5.zip",
+      "file": "files/resourcepacks/ZickZack ORI red v2.5.zip"
+    },
+    {
+      "name": "ZickZack_ORI_v1.8.zip",
+      "sha256": "e7ed4427b3cfe3d736c67c0657a65a935ddc0480512bd15ec8a8ee68b269ec42",
+      "target": "ZickZack_ORI_v1.8.zip",
+      "file": "files/resourcepacks/ZickZack_ORI_v1.8.zip"
+    },
+    {
+      "name": "ZickZackGoldenRuby - 1.6.zip",
+      "sha256": "44a899d84ce20fd77e76d74ca320e6ab37d45145542bd0914c35872cdd2789ea",
+      "target": "ZickZackGoldenRuby - 1.6.zip",
+      "file": "files/resourcepacks/ZickZackGoldenRuby - 1.6.zip"
+    },
+    {
+      "name": "ZickZackV4 - 1.7.zip",
+      "sha256": "3a06968eb63ee225c6bfe5c00e1769f7a835163af5e72e39f178e4d88d966927",
+      "target": "ZickZackV4 - 1.7.zip",
+      "file": "files/resourcepacks/ZickZackV4 - 1.7.zip"
+    },
+    {
+      "name": "ZickZackV4BlackEdition - 1.5.zip",
+      "sha256": "2166712abe7df40a941408befc0831e18d314a208700bc1c9d91c1b123c636c3",
+      "target": "ZickZackV4BlackEdition - 1.5.zip",
+      "file": "files/resourcepacks/ZickZackV4BlackEdition - 1.5.zip"
+    },
+    {
+      "name": "ZickZackV5 - 1.6.zip",
+      "sha256": "6c9a32951f3a58737d35a65a62dd31a2d44803c75411651204a9f532019e90a3",
+      "target": "ZickZackV5 - 1.6.zip",
+      "file": "files/resourcepacks/ZickZackV5 - 1.6.zip"
+    },
+    {
+      "name": "§6§lCyberPvP §6§lHalloween §0§lEdition.zip",
+      "sha256": "a094c10a65fa8e28cf2c4494910375542da735ad4166895de771ab9d9d4a1b8b",
+      "target": "§6§lCyberPvP §6§lHalloween §0§lEdition.zip",
+      "file": "files/resourcepacks/§6§lCyberPvP §6§lHalloween §0§lEdition.zip"
+    }
+  ],
+  "shaders": [
+    {
+      "name": "4lDerivative_26.5.zip",
+      "sha256": "9e6f7f632a804fc2464dec7c9afe29275d720fc6d9791415dc3dca96c9a9cd8e",
+      "target": "4lDerivative_26.5.zip",
+      "file": "files/shaders/4lDerivative_26.5.zip"
+    },
+    {
+      "name": "Allium v2.0.6.zip",
+      "sha256": "bcb04386aab834db2722886697399f619f8e95b5e7ec9fc78f55cd2b2b4d6de3",
+      "target": "Allium v2.0.6.zip",
+      "file": "files/shaders/Allium v2.0.6.zip"
+    },
+    {
+      "name": "AmethystShaders_2.4.zip",
+      "sha256": "64eb37909b58a2266964a09ca3e65d07b197b27d25641449f6d80ebc537fbca0",
+      "target": "AmethystShaders_2.4.zip",
+      "file": "files/shaders/AmethystShaders_2.4.zip"
+    },
+    {
+      "name": "Bliss_v2.1.2_(Chocapic13_Shaders_edit).zip",
+      "sha256": "f41db92acc585fe9ffe0cc124d6ecaea27cef9ded91129ebc2a8e60226947b2c",
+      "target": "Bliss_v2.1.2_(Chocapic13_Shaders_edit).zip",
+      "file": "files/shaders/Bliss_v2.1.2_(Chocapic13_Shaders_edit).zip"
+    },
+    {
+      "name": "Bloop-1.8.0-Alpha-3.zip",
+      "sha256": "6ebba326a6dbccaaa03221de45d41b9b2ab6f442e6ac78d85847324c64b33ae8",
+      "target": "Bloop-1.8.0-Alpha-3.zip",
+      "file": "files/shaders/Bloop-1.8.0-Alpha-3.zip"
+    },
+    {
+      "name": "BSL_v10.1.9.zip",
+      "sha256": "0bea021966f5762306285c41234e1edb6e096ec0423a4ec5b99307df77a31d16",
+      "target": "BSL_v10.1.9.zip",
+      "file": "files/shaders/BSL_v10.1.9.zip"
+    },
+    {
+      "name": "ComplementaryReimagined_r5.10.1.zip",
+      "sha256": "f40440916515ce17ce51f86a974b3fcbf40b29a776138ab2d31d3a2a6cc5a928",
+      "target": "ComplementaryReimagined_r5.10.1.zip",
+      "file": "files/shaders/ComplementaryReimagined_r5.10.1.zip"
+    },
+    {
+      "name": "ComplementaryReimagined_r5.6.1.zip.txt",
+      "sha256": "7366674ce1eed51861529dafd86d179b3de7d68288b02cd17a9075e32e1c95c5",
+      "target": "ComplementaryReimagined_r5.6.1.zip.txt",
+      "file": "files/shaders/ComplementaryReimagined_r5.6.1.zip.txt"
+    },
+    {
+      "name": "CTR-VCR_v1.4.5.zip",
+      "sha256": "9238d06b2ef365d9c0801e5f8bc8b642dabfc133912da90d7e6f7efc4a89e95a",
+      "target": "CTR-VCR_v1.4.5.zip",
+      "file": "files/shaders/CTR-VCR_v1.4.5.zip"
+    },
+    {
+      "name": "Cursed Fog - V1.0.10.zip",
+      "sha256": "fcb923ece4bdb04e5327c72904c8f656b73a9381bf58436230a69db08a5f3001",
+      "target": "Cursed Fog - V1.0.10.zip",
+      "file": "files/shaders/Cursed Fog - V1.0.10.zip"
+    },
+    {
+      "name": "Mellow v3.5.1.zip",
+      "sha256": "6bc01807b1b7792d9bbbebea33dae7d8ee7154d505e8209ae288246b8d9dcc81",
+      "target": "Mellow v3.5.1.zip",
+      "file": "files/shaders/Mellow v3.5.1.zip"
+    },
+    {
+      "name": "miniature-shader-2.19.zip",
+      "sha256": "5f224e907657f3ffd95d37e37c27e555deef64fa56da1e13374f2c295241d7f0",
+      "target": "miniature-shader-2.19.zip",
+      "file": "files/shaders/miniature-shader-2.19.zip"
+    },
+    {
+      "name": "Noble v1.9.9.zip",
+      "sha256": "1bf8e45454dd72817507f37d6ea2a03b140e6e8a493d96db498797e431d0aae1",
+      "target": "Noble v1.9.9.zip",
+      "file": "files/shaders/Noble v1.9.9.zip"
+    },
+    {
+      "name": "Pegasus (v 0.8.1).zip",
+      "sha256": "9aa72333fe5e326a7d6e09045403d09d6a428b54ff2195ad3f4c42d0783d4536",
+      "target": "Pegasus (v 0.8.1).zip",
+      "file": "files/shaders/Pegasus (v 0.8.1).zip"
+    },
+    {
+      "name": "photon_v1.4.zip",
+      "sha256": "da0929b38f5fd99befaaa8cd141cbf60e1fad05b92d916d0eeeee7c79f86c0fd",
+      "target": "photon_v1.4.zip",
+      "file": "files/shaders/photon_v1.4.zip"
+    },
+    {
+      "name": "PixelCraftShaders_r1.2.zip",
+      "sha256": "4b9237d53778bf32f117ceb298d424598c13767340c35cd31107337912e8fe7c",
+      "target": "PixelCraftShaders_r1.2.zip",
+      "file": "files/shaders/PixelCraftShaders_r1.2.zip"
+    },
+    {
+      "name": "RenderPearl v2.8.0-beta.4.zip",
+      "sha256": "c494b5eb4706be4e4b8936ddadd88e5071ba7f205c59a9ac36a2c818a4fd7ddc",
+      "target": "RenderPearl v2.8.0-beta.4.zip",
+      "file": "files/shaders/RenderPearl v2.8.0-beta.4.zip"
+    },
+    {
+      "name": "rethinking-voxels_r0.1-beta9.zip",
+      "sha256": "a8cd9d4338c7d3d1fffecc4525348a31ea3d219ef31382c51d5ddc3b4b0114e1",
+      "target": "rethinking-voxels_r0.1-beta9.zip",
+      "file": "files/shaders/rethinking-voxels_r0.1-beta9.zip"
+    },
+    {
+      "name": "Reverie v1.0.zip",
+      "sha256": "ab27358f6bd61e419dad6b6ba783e1c1b240a65b0a3ed0babf7f0761b93b1809",
+      "target": "Reverie v1.0.zip",
+      "file": "files/shaders/Reverie v1.0.zip"
+    },
+    {
+      "name": "Solas Shader V3.9.zip",
+      "sha256": "e207c3c7e2ca572457e03b998dbfa383fb1251324ad78ea7b7faee90b533d748",
+      "target": "Solas Shader V3.9.zip",
+      "file": "files/shaders/Solas Shader V3.9.zip"
+    },
+    {
+      "name": "Spooklementary_v2.0.4.zip",
+      "sha256": "34ae1317940876f42272e3fd8f9ec2be97b2cdfe2eb8aeaf7bf971304d1a168d",
+      "target": "Spooklementary_v2.0.4.zip",
+      "file": "files/shaders/Spooklementary_v2.0.4.zip"
+    }
+  ],
+  "agents": [],
+  "blockedKeywords": [
+    "wurst",
+    "liquidbounce",
+    "meteorclient",
+    "inertia",
+    "bleach",
+    "freya",
+    "flarial",
+    "arisada",
+    "toxicity",
+    "doomsday",
+    "autoclicker",
+    "kill aura"
+  ],
+  "restoreMissingFiles": true,
+  "kickOnNotAllowedMod": true
+}
