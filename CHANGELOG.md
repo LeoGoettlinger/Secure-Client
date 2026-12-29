@@ -6,6 +6,8 @@ Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
 ## Unreleased
 
+## v1.2.2
+
 ### Behoben
 
 * **Ein Namens-Eintrag fuer Agenten erlaubt nur die Option, keine Datei.** Der Eintrag
