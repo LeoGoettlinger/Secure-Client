@@ -4,6 +4,116 @@ Die Aenderungen an der Mod. Der Stand des ModPack-Repos steht in
 [SC-ModPack](https://github.com/LeoGoettlinger/SC-ModPack); die vollstaendige
 Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
+## Unreleased
+
+## v1.2.3
+
+### Behoben
+
+* **Der Dateivergleich erkennt Versionen mit `+`-Anhang.** Die Datei von Fabric Language
+  Kotlin heisst bei den Spielern `...-1.14.4+kotlin.2.5.0.jar` - der Anhang hinter dem
+  Plus enthaelt Buchstaben und wurde nicht als Version erkannt. Der Client liess die Mod
+  als Teil der Installation ohnehin durch, der Server meldete sie aber bei jedem Report
+  (etwa alle 30 Sekunden) als "nicht die erlaubte Datei der Allowlist". Die strenge
+  Server-Regel bleibt: sie prueft weiterhin jede gemeldete Datei gegen ihren Eintrag -
+  sie erkennt jetzt nur die Datei.
+
+## v1.2.2
+
+### Behoben
+
+* **Ein Namens-Eintrag fuer Agenten erlaubt nur die Option, keine Datei.** Der Eintrag
+  `log4j` (nur Name, ohne SHA-256) liess bisher auch eine Agent-Datei gleichen Stammes
+  durch (`log4j.jar` zu `log4j`). Er gilt jetzt nur fuer die Angabe ohne Datei; eine
+  Agent-Datei muss mit vollem Namen eingetragen sein. Dazu ist in `Prompt.md` der Satz
+  korrigiert, Agenten ausserhalb des Spielverzeichnisses wuerden nicht gemeldet - sie
+  werden gemeldet, wie bisher auch (der Runtime-Test prueft genau das).
+
+## v1.2.1
+
+### Geaendert
+
+* **`owner` ist ganz aus dem Format entfernt.** Ein Eintrag kennt keine Herkunft
+  mehr: ob eine Datei aus dem Mod-Cache des Launchers kommt, der Spieler sie
+  hingelegt hat oder sie aus dem ModPack stammt, steht nicht in der Allowlist und
+  entscheidet nichts. Die Generatoren schreiben kein `owner` mehr; ein altes Feld
+  in einer bestehenden Allowlist wird beim Einlesen ignoriert und beim Schreiben
+  gestrichen. Damit entfallen auch der Besitzer-Nachweis ueber die `.noriskpack`:
+  der Entwurf und das Skript nageln **jede** Mod der Instanz mit SHA-256 und
+  Version fest - die Mods des offiziellen Packs bekommen ihre Adresse aus dem
+  Pack, wie bisher.
+
+### Behoben
+
+* **Die Konfigurationsoption `log4j` ist erlaubbar.** Der offizielle Launcher startet
+  das Spiel mit `-Dlog4j2.configurationFile=...` - eine Option ohne Datei. Ihr
+  `agents`-Eintrag nennt nur den Namen (`log4j`); der Entwurf erzeugt ihn jetzt
+  selbst, statt die Option als "nicht eingetragen" zu melden.
+* **Shader sind nur ZIP-Dateien.** Die Einstellungsdateien von Iris
+  (`<pack>.zip.txt`) im `shaderpacks`-Ordner werden nicht mehr als Shader geprueft -
+  ihr Inhalt aendert sich mit jeder Einstellung, ein Hash wuerde nie stabil bleiben.
+* **Der Dateivergleich kennt gemischte Build-Angaben.** `sodium-mc26.3-0.9.4-fabric.jar`
+  und `sodium-WpLMZKBh.jar` (Version oder mc-Version statt Build-ID) sind dieselbe
+  Datei; ein Name ohne jede Build-Angabe bleibt eine andere Datei. Damit passen auch
+  die Modrinth-Dateinamen aus dem Mods-Ordner zu den Eintraegen des offiziellen Packs.
+
+## v1.2.0
+
+Das Besitzer-Modell ist gefallen. Der Client **prueft nur noch** - er laedt keine
+Datei herunter (ausser sich selbst beim Selbst-Update), benennt nichts um, sperrt
+nichts und schreibt keine erzwungenen Config-Dateien mehr.
+
+### Geaendert
+
+* **Jede Datei wird gleich geprueft.** Ob eine Mod, ein Resource Pack, ein Shader
+  oder eine Injection erlaubt ist, entscheidet allein die Allowlist - nach Name,
+  `version` und `sha256`. Wo eine Datei liegt (auch im Mod-Cache des Launchers) und
+  wer sie hingelegt hat, ist nur noch eine Information fuer die Ausgabe.
+* **`owner` ist reine Herkunftsdokumentation.** Das Feld bleibt im Format
+  (`modpack`, `launcher`, `player`), die Pruefung liest es nicht mehr. Dadurch
+  entfallen die Aktionen pro Besitzer (Nachladen, Sperren, Wiederherstellen) - und
+  mit ihnen `ScResetter`, die Dateisperre, das Config-Schreiben und der Reset.
+* **Verstoesse meldet der Client dem Spieler.** Beim Start erscheint ein
+  schliessbarer Warnbildschirm mit jedem Problem und der Loesung. Beitreten geht erst,
+  wenn alles passt; der Beitritts-Bildschirm hat den Knopf **"Erneut pruefen"**,
+  der nach einer Aenderung des Spielers von selbst nachprueft.
+* **Der Server setzt die Allowlist durch.** Sein Audit entscheidet jetzt ueber jede
+  gemeldete Datei - auch ueber Dateien im Cache des Launchers, die die Allowlist
+  nicht nennt - und entfernt den Spieler (`kickOnNotAllowedMod`). Das Report-
+  Protokoll ist auf Version 3: Status `checks-ok`/`checks-violated`, kein Besitzer
+  mehr im Report.
+* **Neues Feld `optional`.** Ein Eintrag mit `"optional": true` darf fehlen; ist die
+  Datei da, muss sie zum Eintrag passen. Damit koennen die Alternativen eines Packs
+  (`nrc-mini`, `nrc-standalone`) in einer Allowlist stehen, ohne sie jedem Spieler
+  vorzuschreiben.
+* **Der Entwurf im Admin-Menue** pinnt jede noch nicht gelistete Mod aus der Instanz
+  fest - als fertigen Eintrag mit Hinweis, was der Administrator zu pruefen hat.
+  Ob eine Mod zum offiziellen Pack gehoert, entscheidet der Pack selbst (Datei,
+  ID oder Name), nicht mehr der Ordner, aus dem die Datei kommt.
+* **`restoreMissingFiles` und `forcedConfigFiles` werden noch gelesen, aber nicht
+  mehr angewendet** - der Client stellt keine Datei wieder her und schreibt keine
+  Config-Datei mehr.
+
+## v1.1.10
+
+Der Generator im Spiel loest jetzt selbst die Adressen der Mods des offiziellen
+Packs auf - statt sie festgenagelt und als nicht fertig in den Entwurf zu legen.
+
+### Neu
+
+* **Die Mods des offiziellen Packs bekommen ihre Adresse automatisch.** Der
+  in-game Generator laedt das offizielle Pack (`norisk-prod`) fuer die Spielversion
+  und den Loader aus dem Konfigurations-Repository von NoRisk und loest jede Mod
+  auf - wie das Skript `scripts/generate_allowlist.py`: Elternpacks zuerst,
+  spaetere ueberschreiben fruehere, `excludeMods` zuletzt, und die Adresse aus der
+  Quelle der Mod (direkte URL, Maven-Repository oder Modrinth). Eine Mod aus dem
+  Cache des Launchers, die das Pack nennt, bekommt im Entwurf ihren fertigen
+  Eintrag: `owner: "launcher"`, die Adresse und den Dateinamen des Packs - ohne
+  SHA-256 und ohne Version, genau wie der Eintrag des Skripts. Gefunden wird sie
+  ueber den Dateinamen, dann ueber die ID des Packs, dann ueber den Anzeigenamen.
+  Ohne Netz oder ohne Pack bleibt es beim festgenagelten Eintrag aus der Instanz,
+  markiert als nicht fertig - der Entwurf kommt immer heraus.
+
 ## v1.1.9
 
 Dieses Release macht die Identitaet einer Datei genau, zeichnet das Admin-Menue

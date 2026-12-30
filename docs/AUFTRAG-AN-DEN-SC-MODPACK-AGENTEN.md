@@ -21,21 +21,24 @@ Name mit einem Build. Und die Build-Nummer in der Mitte des Namens
 Datei eine andere wird — sonst würde der Client nach jedem Update des offiziellen
 Packs alle Spieler melden.
 
-**3. Der Besitz gehört zu der Datei, die der Eintrag nennt.** Eine Datei, die sich nur
-wie eine erlaubte Mod nennt, erbt den Schutz des Launchers **nicht** — sie wird
-gesperrt und gemeldet wie jeder andere Spieler-Fund. Der Client richtet sich nach
-demselben, und der Server auch.
+**3. Ein Eintrag erlaubt genau die Datei, die er nennt.** Eine Datei, die sich nur
+wie eine erlaubte Mod nennt, ist eine andere Datei — sie wird als Verstoss gemeldet
+wie jeder andere Fund, auch im Mod-Cache des Launchers. Einen Besitz-Schutz gibt es
+nicht mehr: `owner` dokumentiert nur die Herkunft und wird von der Prüfung nicht
+gelesen. Client und Server richten sich nach derselben Allowlist.
 
-**4. Der Besitz folgt der Allowlist, und die Allowlist folgt dem Beleg.** Ein Lauf
+**4. Die Herkunft folgt dem Beleg.** Ein Lauf
 gegen eine Instanz **ohne** `--noriskpack` trägt die Mods des Mods-Ordners als
 `owner: "player"` ein — der Pfad kann die eigenen Mods des Administrators und die
-Mods des Spielers nicht unterscheiden. Mit `--noriskpack` ist der Besitz bewiesen.
-Der Entwurf im Admin-Menü (Seite „Modpack“) sagt dasselbe und **rät nicht**.
+Mods des Spielers nicht unterscheiden. Mit `--noriskpack` ist die Herkunft der
+eigenen Mods bewiesen (`owner: "launcher"`). Der Entwurf im Admin-Menü (Seite
+„Modpack“) sagt dasselbe und **rät nicht**.
 
 **5. Eine Datei des Launchers und eine Datei des Spielers gehören nicht ins
 ModPack-Repository.** Sie stehen mit ihrer Adresse in der Allowlist, und ihre JAR
-gehört in die `.noriskpack` des Administrators. Der Generator kopiert nur noch die
-Dateien, die dem ModPack gehören.
+gehört in die `.noriskpack` des Administrators. Der Generator kopiert nur die
+Dateien des ModPacks (Resource Packs und Shader aus einer Instanz) — der Client
+lädt ohnehin keine Datei nach.
 
 **6. Prüfe das nach jedem Lauf.** Ein Lauf gegen eine Instanz darf die 25 offiziellen
 Mods nicht verlieren — `nrc-mini`, `nrc-standalone` und die Mod selbst bleiben

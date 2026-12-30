@@ -10,24 +10,16 @@ Dieses Skript vergleicht diese Datei mit der Allowlist des ModPack-Repos. Es
 beantwortet die Frage, die sich bei jedem neuen ModPack stellt:
 
 * **Welche Mods laufen bei diesem Spieler ueberhaupt?**
-* **Welche davon gehoeren dem Spieler** (und damit dem ModPack) und welche dem
-  Launcher?
 * **Welche davon stehen in der Allowlist** — und welche nicht?
+* **Woher kommt jede Datei** (Mod-Cache, verwalteter Ordner, Mods-Ordner)?
 
-Das ist wichtig, weil der Client und der Server **nur die Mods des Spielers**
-pruefen. Eine Mod des Launchers wird nie gesperrt und nie gemeldet. Eine Mod des
-Spielers wird gesperrt, wenn sie nicht auf der Allowlist steht — und der Spieler
-wird vom Server hinausgeworfen. Genau deshalb muss die Allowlist **jede** Mod
-enthalten, die im Mods-Ordner der Instanz liegt.
-
-**Wichtig:** Der offizielle Launcher laedt die Mods des offiziellen Packs in seinen
-Mod-Cache — und die Mods, die der Spieler mit dem eingebauten Mod-Downloader
-(Modrinth/CurseForge) installiert, in **denselben** Cache und in dieselbe
-Listendatei. Der Pfad allein kann die beiden nicht unterscheiden: **die Allowlist
-entscheidet**. Ein Eintrag mit ``owner: "launcher"`` macht eine Mod zu einer
-offiziellen Mod des Launchers; alles andere ist eine Mod des Spielers. Deshalb
-meldet dieses Skript eine Mod im Mod-Cache, die nicht in der Allowlist steht, als
-Fehler.
+Jede geladene Mod wird gegen die Allowlist geprueft - egal, wo ihre Datei
+liegt. Der Ordner entscheidet nichts: eine Mod im Mod-Cache, die nicht in der
+Allowlist steht, ist eine Verletzung wie eine im Mods-Ordner. Der Client
+aendert keine Datei - er sperrt nichts und benennt nichts um; er meldet dem
+Spieler, was nicht passt, und der Server wirft den Spieler hinaus. Die
+Allowlist allein entscheidet, ob eine Mod erlaubt ist; ein Eintrag kennt
+keine Herkunft.
 
 Aufruf:
 
@@ -264,9 +256,9 @@ def ist_build_teil(teil: str) -> bool:
     auch.
 
     Die Regel ist bewusst streng. Eine nicht erkannte Baustufe bedeutet, dass
-    der Client eine Datei des Launchers meldet, die er nicht kennt - eine
-    Beschwerde, kein Verlust. Andersherum wuerde eine Datei durch die Pruefung
-    der Allowlist rutschen und weder gesperrt noch gemeldet.
+    der Client eine Datei meldet, die er nicht kennt - eine Beschwerde, kein
+    Verlust. Andersherum wuerde eine Datei durch die Pruefung der Allowlist
+    rutschen und weder als Verletzung gemeldet werden.
     """
 
     if not teil or len(teil) != 8:
@@ -430,110 +422,18 @@ def erlaubt_die_datei(eintrag: dict | None, dateiname: str) -> bool:
     return gleiche_datei(Path(target).name, dateiname)
 
 
-def effektiver_besitzer(pfad: Path, instanz: Path, dateien_des_launchers: list[Path],
-                         loader_ordner: Path | None, eintrag: dict | None,
-                         dateiname: str = "") -> str:
-    """Wer die Datei besitzt - nach derselben Regel wie der Client.
-
-    **Die Allowlist entscheidet.** Steht die Datei dort, gilt der Besitzer des
-    Eintrags - der Client richtet sich auch danach. Nur wenn die Allowlist die
-    Datei nicht nennt, entscheidet der Pfad.
-
-    Der Besitz des Eintrags gehoert aber zu der Datei, die er nennt: eine Datei,
-    die sich nur wie die erlaubte Mod nennt, erbt ihn nicht. Sonst wuerde ein
-    Cheat, der sich "sodium" nennt, den Schutz des Launchers erben - und der
-    Schutz des Launchers bedeutet, dass eine Datei nie gesperrt und nie gemeldet
-    wird.
-
-    Eine Datei aus dem Mod-Cache des Launchers, die die Allowlist nicht nennt,
-    gehoert dem Spieler: der offizielle Launcher laedt die Mods des offiziellen
-    Packs in denselben Cache und die Mods, die der Spieler mit seinem
-    Mod-Downloader installiert, auch. Nur die Allowlist kann die beiden
-    unterscheiden.
-    """
-
-    if eintrag is not None and erlaubt_die_datei(eintrag, dateiname):
-        besitzer_eintrag = str(eintrag.get("owner") or "").strip().lower()
-
-        if besitzer_eintrag == "launcher":
-            return "launcher"
-
-        if besitzer_eintrag == "player":
-            return "player"
-
-        return "modpack"
-
-    wer = besitzer(pfad, instanz, dateien_des_launchers, loader_ordner)
-
-    if wer == "launcher":
-        return "player"
-
-    return wer
-
-
-def besitzer(pfad: Path, instanz: Path, dateien_des_launchers: list[Path],
-             loader_ordner: Path | None = None) -> str:
-    """Wer besitzt die Datei - nach denselben Regeln wie der Client.
-
-    * Der Launcher selbst (sein Mod-Cache) besitzt die Dateien, die er dem Loader
-      gibt und die **ausserhalb** des Spielverzeichnisses liegen.
-    * Ein eigener Ordner des Loaders **unterhalb** des Mods-Ordners gehoert dem
-      Launcher - das macht der offizielle Launcher mit ``mods/nrc-<Version>-fabric``.
-    * Alles im Spielverzeichnis — auch der Mods-Ordner — gehoert dem Spieler.
-    * Alles andere gehoert der Installation (Java, Bibliotheken, Agenten).
-    """
-    aufgeloest = pfad.expanduser()
-
-    try:
-        aufgeloest = aufgeloest.resolve()
-    except OSError:
-        pass
-
-    try:
-        spielverzeichnis = instanz.expanduser().resolve()
-    except OSError:
-        spielverzeichnis = instanz.expanduser()
-
-    for datei in dateien_des_launchers:
-        try:
-            if datei.expanduser().resolve() == aufgeloest:
-                # Eine Datei des Launchers ausserhalb des Spielverzeichnisses.
-                if not aufgeloest.is_relative_to(spielverzeichnis):
-                    return "launcher"
-        except OSError:
-            continue
-
-    mods_ordner = spielverzeichnis / "mods"
-
-    if loader_ordner is not None:
-        try:
-            eigener_ordner = loader_ordner.expanduser().resolve()
-        except OSError:
-            eigener_ordner = loader_ordner.expanduser()
-
-        # Nur wenn der Ordner des Loaders ein Unterordner des Mods-Ordners ist,
-        # gehoert er dem Launcher - sonst sind seine Dateien Dateien des
-        # Spielers. Genau so entscheidet der Client.
-        if eigener_ordner != mods_ordner and eigener_ordner.is_relative_to(mods_ordner):
-            if aufgeloest.is_relative_to(eigener_ordner):
-                return "launcher"
-
-    if aufgeloest.is_relative_to(spielverzeichnis):
-        return "player"
-
-    return "installation"
-
-
 def quelle(pfad: Path, instanz: Path, dateien_des_launchers: list[Path],
            loader_ordner: Path | None = None) -> str:
     """Woher die Datei kommt - fuer die Ausgabe.
 
-    * ``Mod-Installer`` - der flache Mods-Ordner der Instanz. Hier landet alles,
-      was der Spieler hinzufuegt. Diese Dateien werden gesperrt, wenn sie nicht
-      auf der Allowlist stehen.
+    Nur eine Information: die Herkunft entscheidet nichts. Geprueft wird jede
+    geladene Mod gegen die Allowlist, egal wo ihre Datei liegt.
+
+    * ``Mod-Installer`` - der flache Mods-Ordner der Instanz.
     * ``verwalteter Ordner`` - der eigene Ordner des Loaders unterhalb des
       Mods-Ordners.
     * ``Mod-Cache`` - der Cache des Launchers, ausserhalb der Instanz.
+    * ``Spielverzeichnis`` - sonstwo im Spielverzeichnis.
     """
     aufgeloest = pfad.expanduser()
 
@@ -578,15 +478,14 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
     if meta is not None:
         dateien = lies_meta_datei(meta)
 
-    # Die Dateien, die der Launcher dem Loader gibt, und die im Ordner der
-    # Instanz liegen, sind die Mods des Spielers. Sie sind es, die der Client
-    # sperrt und der Server prueft.
+    # Jede Datei, die der Launcher dem Loader gibt oder die im Mods-Ordner
+    # der Instanz liegt, wird geprueft - egal, woher sie kommt.
     mods_ordner = instanz.expanduser() / "mods"
 
     if mods_ordner.is_dir():
         # Der flache Ordner: hier landet alles, was der Spieler (und der
-        # Mod-Installer des Launchers) hinzufuegt. Der Client sperrt diese
-        # Dateien, wenn sie nicht auf der Allowlist stehen.
+        # Mod-Installer des Launchers) hinzufuegt. Auch diese Dateien werden
+        # gegen die Allowlist geprueft.
         dateien.extend(sorted(mods_ordner.glob("*.jar")))
 
         # Der verwaltete Ordner des Launchers (`mods/nrc-<Version>-fabric`):
@@ -614,28 +513,25 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
 
     dateien = eindeutig
 
-    launcher_dateien = [pfad for pfad in dateien
-                        if besitzer(pfad, instanz, dateien, loader_ordner) == "launcher"]
-
     eintraege: list[dict] = []
     befunde: list[dict] = []
 
     for pfad in dateien:
         if not pfad.is_file():
-            # Der Client sperrt eine Mod, die nicht auf der Allowlist steht, indem
-            # er sie umbenennt: `<name>.jar.disabled`. Ist eine solche Datei da,
-            # hat der Client die Mod bereits neutralisiert - sie wird beim
-            # naechsten Start nicht mehr geladen.
+            # Die Datei selbst fehlt, aber eine umbenannte Kopie liegt noch da:
+            # ein frueherer Client hat nicht erlaubte Mods in
+            # `<name>.jar.disabled` umbenannt. Sie wird nicht mehr geladen.
             gesperrt = pfad.with_name(pfad.name + ".disabled")
 
             if gesperrt.is_file():
                 befunde.append({
                     "art": "gesperrt",
                     "datei": str(pfad),
-                    "text": f"Diese Mod wurde vom Client gesperrt (umbenannt in "
-                            f"`{gesperrt.name}`). Sie wird beim naechsten Start nicht "
-                            f"mehr geladen. Das ist das gewuenschte Verhalten fuer eine "
-                            f"Mod, die nicht auf der Allowlist steht.",
+                    "text": f"Von dieser Mod liegt nur noch die umbenannte Datei "
+                            f"`{gesperrt.name}` vor - ein frueherer Client hat nicht "
+                            f"erlaubte Mods so umbenannt. Sie wird nicht mehr "
+                            f"geladen. Der Client benennt heute nichts mehr um: "
+                            f"was nicht erlaubt ist, meldet er nur.",
                 })
                 eintraege.append({
                     "datei": str(pfad),
@@ -643,8 +539,7 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
                     "name": pfad.stem,
                     "version": "",
                     "sha256": "",
-                    "besitzer": besitzer(pfad, instanz, dateien, loader_ordner),
-                    "quelle": quelle(pfad, instanz, dateien, loader_ordner),
+                                        "quelle": quelle(pfad, instanz, dateien, loader_ordner),
                     "erlaubt": False,
                     "geprueft": False,
                     "gesperrt": True,
@@ -671,8 +566,7 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
                 "name": pfad.stem,
                 "version": "",
                 "sha256": sha256_of(pfad),
-                "besitzer": besitzer(pfad, instanz, dateien, loader_ordner),
-                "quelle": quelle(pfad, instanz, dateien, loader_ordner),
+                                "quelle": quelle(pfad, instanz, dateien, loader_ordner),
                 "erlaubt": False,
                 "geprueft": False,
             })
@@ -684,10 +578,6 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
         hash_ = sha256_of(pfad)
 
         eintrag = finde_eintrag(allowlist, mod_id, name, pfad.name)
-
-        # Der Besitz folgt der Allowlist, wenn sie die Datei nennt - genau so
-        # entscheidet der Client. Nur sonst entscheidet der Pfad.
-        wer = effektiver_besitzer(pfad, instanz, dateien, loader_ordner, eintrag, pfad.name)
 
         # Die Allowlist kann eine Datei benennen und nicht nur eine Mod. Dann ist
         # genau diese Datei erlaubt - eine andere Datei derselben Mod nicht.
@@ -735,37 +625,19 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
                     "mod": mod_id,
                     "text": f"Die Allowlist erlaubt diese Mod, aber nicht diese Datei. "
                             f"Erlaubt ist '{eintrag.get('target')}'. Eine Datei, die sich "
-                            f"nur so nennt, ist eine andere Datei - der Client wuerde sie "
-                            f"behandeln wie eine Mod des Spielers.",
-                })
-            elif quelle(pfad, instanz, dateien, loader_ordner) == "Mod-Cache":
-                # Der offizielle Launcher laedt die Mods des offiziellen Packs in
-                # seinen Mod-Cache - und die Mods, die der Spieler mit dem
-                # eingebauten Mod-Downloader installiert, in denselben Cache. Der
-                # Pfad allein kann die beiden nicht unterscheiden: die Allowlist
-                # entscheidet. Steht die Mod dort nicht, ist sie eine Mod des
-                # Spielers - der Client meldet sie und der Server wuerde den
-                # Spieler hinauswerfen.
-                befunde.append({
-                    "art": "fehlt_in_allowlist",
-                    "datei": str(pfad),
-                    "mod": mod_id,
-                    "text": "Diese Mod liegt im Mod-Cache des Launchers, steht aber "
-                            "nicht in der Allowlist. Der Launcher laedt die Mods des "
-                            "offiziellen Packs in denselben Cache - die Allowlist "
-                            "entscheidet also, ob es eine offizielle Mod ist. Steht "
-                            "sie nicht drin, hat der Spieler sie installiert: der "
-                            "Client meldet sie und der Server wuerde den Spieler "
-                            "hinauswerfen.",
+                            f"nur so nennt, ist eine andere Datei - der Client meldet "
+                            f"sie wie jede andere Verletzung.",
                 })
             else:
                 befunde.append({
                     "art": "fehlt_in_allowlist",
                     "datei": str(pfad),
                     "mod": mod_id,
-                    "text": "Diese Mod gehoert dem Spieler (liegt im Spielverzeichnis) "
-                            "steht aber nicht in der Allowlist. Der Client wuerde sie "
-                            "sperren und der Server wuerde den Spieler hinauswerfen.",
+                    "text": "Diese Mod steht nicht in der Allowlist "
+                            f"(gefunden: {quelle(pfad, instanz, dateien, loader_ordner)}). "
+                            "Der Client meldet sie dem Spieler als Verletzung, und der "
+                            "Server wuerde den Spieler hinauswerfen, bis die Allowlist "
+                            "sie nennt oder die Datei entfernt ist.",
                 })
 
         eintraege.append({
@@ -774,7 +646,6 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
             "name": name,
             "version": version,
             "sha256": hash_,
-            "besitzer": wer,
             "quelle": quelle(pfad, instanz, dateien, loader_ordner),
             "erlaubt": erlaubt,
             "geprueft": geprueft,
@@ -794,13 +665,13 @@ def pruefe(instanz: Path, meta: Path | None, allowlist_pfad: Path,
         "mods": eintraege,
         "befunde": befunde,
         "in_der_allowlist_nicht_gefunden": fehlend,
-        "anzahl_mods_des_launchers": len(launcher_dateien),
     }
 
 
-# Die Befunde, die ein Fehler sind. Ein Hinweis ("launcher") ist keiner: eine
-# Mod des Launchers wird nie gesperrt.
-FEHLER_ARTEN = ("fehlt_in_allowlist", "hash", "version", "fehlt")
+# Die Befunde, die ein Fehler sind. Eine frueher umbenannte Datei ("gesperrt")
+# ist keiner: sie wird nicht mehr geladen.
+FEHLER_ARTEN = ("fehlt_in_allowlist", "nicht_die_erlaubte_datei", "hash", "version",
+                "fehlt")
 
 
 def fehler_vorhanden(ergebnis: dict) -> bool:
@@ -820,8 +691,8 @@ def drucke(ergebnis: dict) -> None:
               "gefunden und der Mods-Ordner ist leer.")
         return
 
-    print(f"{'Mod-ID':26} {'Besitzer':11} {'Quelle':19} {'Version':20} erlaubt")
-    print("-" * 108)
+    print(f"{'Mod-ID':26} {'Quelle':19} {'Version':20} erlaubt")
+    print("-" * 96)
 
     for eintrag in ergebnis["mods"]:
         zustand = "ja" if eintrag["erlaubt"] else "NEIN"
@@ -829,14 +700,14 @@ def drucke(ergebnis: dict) -> None:
         if eintrag.get("gesperrt"):
             zustand = "GESPERRT"
 
-        print(f"{eintrag['id'][:26]:26} {eintrag['besitzer']:11} "
+        print(f"{eintrag['id'][:26]:26} "
               f"{eintrag.get('quelle', '')[:19]:19} {eintrag['version'][:20]:20} "
               f"{zustand}")
 
     fehler = [befund for befund in ergebnis["befunde"]
               if befund["art"] in FEHLER_ARTEN]
     hinweise = [befund for befund in ergebnis["befunde"]
-                if befund["art"] in ("launcher", "gesperrt")]
+                if befund["art"] in ("gesperrt",)]
 
     if ergebnis["befunde"]:
         print()

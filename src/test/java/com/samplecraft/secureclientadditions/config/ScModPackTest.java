@@ -120,7 +120,7 @@ class ScModPackTest {
 		assertTrue(config.resourcePackCheckEnabled());
 		assertTrue(config.shaderCheckEnabled());
 		assertTrue(config.injectionCheckEnabled());
-		assertTrue(config.forceConfigFilesEnabled());
+		assertFalse(config.forceConfigFilesEnabled());
 		assertTrue(config.noriskFunctionsEnabled());
 		assertTrue(config.requireModOnServer());
 		assertEquals(15, config.kickTimeoutSeconds());

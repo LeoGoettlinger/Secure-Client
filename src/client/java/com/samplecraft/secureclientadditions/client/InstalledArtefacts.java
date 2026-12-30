@@ -1,19 +1,20 @@
 package com.samplecraft.secureclientadditions.client;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
-import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
-import com.samplecraft.secureclientadditions.ArtefactOwnership;
 import com.samplecraft.secureclientadditions.ArtefactRules;
+import com.samplecraft.secureclientadditions.HashCache;
 import com.samplecraft.secureclientadditions.JvmInjection;
 import com.samplecraft.secureclientadditions.ModInfo;
 import com.samplecraft.secureclientadditions.ModsFolder;
@@ -34,6 +35,46 @@ import net.fabricmc.loader.api.metadata.ModOrigin;
 public final class InstalledArtefacts {
 	/** Whether the folder with the mods was already written into the log. */
 	private static boolean reported;
+
+	/**
+	 * The cache of the hashes.
+	 *
+	 * <p>Without it every jar of the pack has to be read again for every report and for
+	 * every opening of the admin menu - with fifty mods that takes seconds. The cache
+	 * remembers the hash of a file together with its size, its time and a fingerprint
+	 * of its content, so that a file that was not changed does not have to be read
+	 * again - and a file that was replaced does not get the old hash.</p>
+	 */
+	private static HashCache cache;
+
+	/** The cache of the hashes, read when it is needed. */
+	private static synchronized HashCache cache() {
+		if (cache == null) {
+			cache = HashCache.read(cacheFile());
+		}
+
+		return cache;
+	}
+
+	/** The file of the cache of the hashes. */
+	public static Path cacheFile() {
+		return gameDirectory().resolve("secure-client-additions").resolve("cache")
+				.resolve(HashCache.FILE_NAME);
+	}
+
+	/**
+	 * Writes the cache of the hashes.
+	 *
+	 * <p>It is written when the game ends, so that the next start does not have to read
+	 * all the jar files again.</p>
+	 */
+	public static void saveCache() {
+		HashCache current = cache;
+
+		if (current != null) {
+			current.write();
+		}
+	}
 
 	/** A single installed file (mod jar, resource pack, shader pack, agent, ...). */
 	public record Artefact(
@@ -84,26 +125,128 @@ public final class InstalledArtefacts {
 	public static List<Artefact> mods() {
 		List<Artefact> artefacts = new ArrayList<>();
 
-		for (ModContainer container : FabricLoader.getInstance().getAllMods()) {
-			if (isNested(container)) {
-				continue;
+		for (ModContainer container : modContainers()) {
+			// Eine kaputte Datei darf die ganze Liste nicht zerstoeren: die anderen
+			// Mods muessen weiterhin geprueft werden. Sonst wuerde ein einziges
+			// unlesbares Jar die Pruefung beenden - und der Spieler behielte einen
+			// Client, den niemand mehr sieht.
+			try {
+				if (isNested(container)) {
+					continue;
+				}
+
+				ModMetadata metadata = container.getMetadata();
+				Path file = modFile(container);
+				Artefact artefact = new Artefact(
+						Kind.MOD,
+						metadata.getName(),
+						metadata.getId(),
+						metadata.getVersion().getFriendlyString(),
+						file == null ? "" : hash(file),
+						file
+				);
+
+				artefacts.add(artefact);
+			} catch (Throwable t) {
+				SecureClientAdditions.LOGGER.warn("A mod could not be read: {}", t.toString(), t);
 			}
-
-			ModMetadata metadata = container.getMetadata();
-			Path file = modFile(container);
-			Artefact artefact = new Artefact(
-					Kind.MOD,
-					metadata.getName(),
-					metadata.getId(),
-					metadata.getVersion().getFriendlyString(),
-					file == null ? "" : hash(file),
-					file
-			);
-
-			artefacts.add(artefact);
 		}
 
 		return artefacts;
+	}
+
+	/**
+	 * Every jar of the instance that the loader was handed - loaded or not.
+	 *
+	 * <p>The loaded mods are not the whole instance: a jar can lie in the mods folder
+	 * without being loaded (built for another version of the game or of the loader,
+	 * switched off, a duplicate). The draft of the allow list is made from the whole
+	 * instance, so it reads these jars as well - with the {@code fabric.mod.json} of
+	 * each jar, the same way {@code scripts/generate_allowlist.py} reads the mods
+	 * folder of an installed instance. The sources and dev jars are left out: they
+	 * are not mods that run.</p>
+	 *
+	 * <p>The folders are the ones of {@link #candidateJars()} - the folder of the
+	 * loader and the files of {@code fabric.addMods} - plus the mods folder of the
+	 * game, which the launcher also loads from. A jar that the loader loaded stands
+	 * in this list as well; who calls this merges the two by the path.</p>
+	 *
+	 * @return the jars of the instance, without the nested mods of a loaded jar
+	 */
+	public static List<Artefact> instanceMods() {
+		Map<Path, Artefact> byPath = new LinkedHashMap<>();
+
+		List<Path> jars = new ArrayList<>(candidateJars());
+		jars.addAll(jarsIn(gameDirectory().resolve("mods")));
+
+		for (Path jar : jars) {
+			try {
+				if (jar == null || !Files.isRegularFile(jar)) {
+					continue;
+				}
+
+				String fileName = jar.getFileName() == null ? "" : jar.getFileName().toString();
+				String lower = fileName.toLowerCase(Locale.ROOT);
+
+				if (lower.endsWith("-sources.jar") || lower.endsWith("-dev.jar")) {
+					continue;
+				}
+
+				Path path = jar.toAbsolutePath().normalize();
+
+				if (byPath.containsKey(path)) {
+					continue;
+				}
+
+				Optional<String> metadata = readModMetadata(path);
+				String id = metadata.map(ModInfo::idOf).orElse(null);
+				String name = metadata.map(ModInfo::nameOf).orElse(null);
+
+				if (name == null || name.isBlank()) {
+					name = id != null && !id.isBlank() ? id : fileName;
+				}
+
+				String version = metadata.map(ModInfo::versionOf).orElse("");
+
+				byPath.put(path, new Artefact(Kind.MOD, name, id == null ? "" : id,
+						version == null ? "" : version, hash(path), path));
+			} catch (Throwable t) {
+				SecureClientAdditions.LOGGER.warn("A jar of the instance could not be read: {}",
+						t.toString());
+			}
+		}
+
+		return new ArrayList<>(byPath.values());
+	}
+
+	/**
+	 * Every jar in the given folder, sorted by the name of the file.
+	 *
+	 * @param directory the folder
+	 * @return the jars of the folder
+	 */
+	static List<Path> jarsIn(Path directory) {
+		List<Path> jars = new ArrayList<>();
+
+		if (directory == null || !Files.isDirectory(directory)) {
+			return jars;
+		}
+
+		try (var stream = Files.list(directory)) {
+			for (Path file : stream.toList()) {
+				if (isJar(file)) {
+					jars.add(file.toAbsolutePath().normalize());
+				}
+			}
+		} catch (IOException e) {
+			SecureClientAdditions.LOGGER.warn("Could not read the folder {}: {}", directory,
+					e.toString());
+		}
+
+		jars.sort(java.util.Comparator.comparing(
+				file -> file.getFileName().toString().toLowerCase(Locale.ROOT)));
+
+		return jars;
 	}
 
 	/**
@@ -142,7 +285,7 @@ public final class InstalledArtefacts {
 	 * checked like every other one.</p>
 	 */
 	public static List<Artefact> resourcePacks() {
-		return resourcePacksIn(FabricLoader.getInstance().getGameDir().resolve("resourcepacks"));
+		return resourcePacksIn(gameDirectory().resolve("resourcepacks"));
 	}
 
 	/**
@@ -183,7 +326,7 @@ public final class InstalledArtefacts {
 
 	/** Returns every shader pack that is installed. */
 	public static List<Artefact> shaders() {
-		return shadersIn(FabricLoader.getInstance().getGameDir().resolve("shaderpacks"));
+		return shadersIn(gameDirectory().resolve("shaderpacks"));
 	}
 
 	/**
@@ -206,6 +349,15 @@ public final class InstalledArtefacts {
 				}
 
 				String name = file.getFileName().toString();
+
+				// Only a zip archive is a shader pack. Iris writes a settings file
+				// (<pack>.zip.txt) next to every pack whose settings were changed -
+				// it is not a pack and must not be checked like one: its content
+				// (and with it every hash) changes with every setting.
+				if (!name.toLowerCase(Locale.ROOT).endsWith(".zip")) {
+					continue;
+				}
+
 				artefacts.add(new Artefact(Kind.SHADER, name, name, "", hash(file), file));
 			}
 		} catch (IOException e) {
@@ -270,35 +422,42 @@ public final class InstalledArtefacts {
 	}
 
 	/** The directory of the game. */
-	/**
-	 * The paths that say who owns an installed file.
-	 *
-	 * <p>The files of the launcher are read from the list file that the launcher hands to
-	 * the loader with {@code fabric.addMods}. Everything else is read from the path of the
-	 * file: the cache of the mod belongs to the mod, the folder of the loader belongs to the
-	 * launcher, the game directory belongs to the player and everything else belongs to the
-	 * installation.</p>
-	 *
-	 * @return the ownership of the installed files
-	 */
-	public static ArtefactOwnership ownership() {
-		Path game = gameDirectory();
-		Path cache = game.resolve("secure-client-additions").resolve("cache").resolve("mod_cache");
-
-		// The official launcher hands the mods of a pack to the Fabric loader with
-		// "fabric.addMods" and to the Forge and NeoForge loader with "nrc.addMods". Both are
-		// read: on Fabric only the first one is set, and on Forge only the second one.
-		List<Path> launcherFiles = ArtefactOwnership.launcherFiles(
-				System.getProperty("fabric.addMods"), System.getProperty("nrc.addMods"), game);
-
-		return new ArtefactOwnership(game, modsDirectory(), game.resolve("mods"), cache, launcherFiles);
-	}
-
 	static Path gameDirectory() {
 		try {
 			return FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
 		} catch (Exception e) {
 			return Path.of(".").toAbsolutePath().normalize();
+		}
+	}
+
+	/**
+	 * The mods that the loader knows.
+	 *
+	 * <p>The loader is not always ready - before the game starts it throws. Then
+	 * there are no mods, and the check finds nothing. That is better than a crash
+	 * in the middle of the menu.</p>
+	 *
+	 * @return the mods of the loader
+	 */
+	private static List<ModContainer> modContainers() {
+		try {
+			return new ArrayList<>(FabricLoader.getInstance().getAllMods());
+		} catch (Exception e) {
+			return List.of();
+		}
+	}
+
+	/**
+	 * The mod with the given id.
+	 *
+	 * @param id the id of the mod
+	 * @return the mod, or nothing when the loader does not know it
+	 */
+	private static Optional<ModContainer> modContainer(String id) {
+		try {
+			return FabricLoader.getInstance().getModContainer(id);
+		} catch (Exception e) {
+			return Optional.empty();
 		}
 	}
 
@@ -310,7 +469,7 @@ public final class InstalledArtefacts {
 	 */
 	public static Path modJar(String id) {
 		try {
-			Optional<ModContainer> container = FabricLoader.getInstance().getModContainer(id);
+			Optional<ModContainer> container = modContainer(id);
 
 			if (container.isEmpty()) {
 				return null;
@@ -381,7 +540,7 @@ public final class InstalledArtefacts {
 	public static Path modsDirectory() {
 		Path folder = ModsFolder.resolve(System.getProperty(ModsFolder.PROPERTY),
 				System.getProperty(ModsFolder.PROPERTY_FORGE),
-				FabricLoader.getInstance().getGameDir());
+				gameDirectory());
 
 		if (!reported && folder != null) {
 			reported = true;
@@ -503,32 +662,6 @@ public final class InstalledArtefacts {
 	}
 
 	/**
-	 * Whether the player could have put that file there.
-	 *
-	 * <p>That is the folder the loader takes its mods from and the mods folder of the game.
-	 * Both are needed: the official NoRisk launcher gives the loader a folder of its own with
-	 * {@code fabric.modsFolder}, but it puts the mods of a mod pack into the mods folder of
-	 * the game. A file in one of them belongs to the player - even if it calls itself
-	 * "minecraft".</p>
-	 *
-	 * @param file the file in question
-	 * @return whether the player could have put the file there
-	 */
-	public static boolean isPlayerModFile(Path file) {
-		if (file == null) {
-			return false;
-		}
-
-		try {
-			Path game = FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
-
-			return ArtefactRules.isPlayerModFile(file, modsDirectory(), game.resolve("mods"));
-		} catch (Exception e) {
-			return false;
-		}
-	}
-
-	/**
 	 * Whether the loader takes its mods from that file.
 	 *
 	 * <p>That is the case for the files in the mods folder and for the files that the
@@ -565,26 +698,44 @@ public final class InstalledArtefacts {
 				&& file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar");
 	}
 
-	/** Calculates the SHA-256 hash of a file. */
+	/**
+	 * Calculates the SHA-256 hash of a file.
+	 *
+	 * <p>The cache is asked first. It only answers when the file still has the size and the
+	 * time it had when the hash was calculated - a file that was changed is read again.</p>
+	 *
+	 * @param file the file
+	 * @return the hash, or an empty string
+	 */
 	public static String hash(Path file) {
 		if (file == null || !Files.isRegularFile(file)) {
 			return "";
 		}
 
 		try {
-			MessageDigest digest = MessageDigest.getInstance("SHA-256");
+			BasicFileAttributes attributes = Files.readAttributes(file, BasicFileAttributes.class);
+			HashCache current = cache();
 
-			try (InputStream stream = Files.newInputStream(file)) {
-				byte[] buffer = new byte[16384];
-				int read;
+			// Der Fingerabdruck kommt vor dem Hash: der Cache merkt sich damit
+			// einen Hash und einen Fingerabdruck, die zur selben Fassung der Datei
+			// gehoeren. Wird die Datei zwischen den beiden Schritten gewechselt,
+			// passt der Fingerabdruck nicht mehr - der Cache antwortet dann nicht
+			// und der Hash wird neu berechnet.
+			String fingerprint = HashCache.fingerprint(file);
+			String cached = current.cached(file, attributes, fingerprint);
 
-				while ((read = stream.read(buffer)) > 0) {
-					digest.update(buffer, 0, read);
-				}
+			if (!cached.isBlank()) {
+				return cached;
 			}
 
-			return HexFormat.of().formatHex(digest.digest());
-		} catch (IOException | NoSuchAlgorithmException e) {
+			String hash = HashCache.hash(file);
+
+			if (!hash.isBlank()) {
+				current.remember(file, attributes, hash, fingerprint);
+			}
+
+			return hash;
+		} catch (IOException e) {
 			SecureClientAdditions.LOGGER.warn("Could not hash {}: {}", file, e.toString());
 			return "";
 		}

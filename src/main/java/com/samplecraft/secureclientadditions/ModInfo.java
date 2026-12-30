@@ -56,6 +56,43 @@ public final class ModInfo {
 	 * @return the id of the mod or {@code null} if it has none
 	 */
 	public static String idOf(String metadata) {
+		return fieldOf(metadata, "id");
+	}
+
+	/**
+	 * Reads the display name of a mod from the content of its {@code fabric.mod.json}.
+	 *
+	 * <p>The name is needed for the jars of the instance that the loader did not load:
+	 * the draft of the allow list names them already, with the name they announce
+	 * themselves. A name that is a translation key ({@code modmenu.nameTranslation...})
+	 * is written down as it stands - the allow list compares names loosely, and the
+	 * id of the mod is the field that counts.</p>
+	 *
+	 * @param metadata the content of the file
+	 * @return the name of the mod or {@code null} if it has none
+	 */
+	public static String nameOf(String metadata) {
+		return fieldOf(metadata, "name");
+	}
+
+	/**
+	 * Reads the version of a mod from the content of its {@code fabric.mod.json}.
+	 *
+	 * @param metadata the content of the file
+	 * @return the version of the mod or {@code null} if it has none
+	 */
+	public static String versionOf(String metadata) {
+		return fieldOf(metadata, "version");
+	}
+
+	/**
+	 * Reads one string field of the {@code fabric.mod.json}.
+	 *
+	 * @param metadata the content of the file
+	 * @param field the name of the field
+	 * @return the content of the field, or {@code null} when the file has none
+	 */
+	private static String fieldOf(String metadata, String field) {
 		if (metadata == null) {
 			return null;
 		}
@@ -65,11 +102,11 @@ public final class ModInfo {
 					.parseString(metadata)
 					.getAsJsonObject();
 
-			if (!object.has("id")) {
+			if (!object.has(field) || !object.get(field).isJsonPrimitive()) {
 				return null;
 			}
 
-			return object.get("id").getAsString();
+			return object.get(field).getAsString();
 		} catch (Exception e) {
 			return null;
 		}

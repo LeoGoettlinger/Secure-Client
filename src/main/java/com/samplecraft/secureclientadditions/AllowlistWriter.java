@@ -32,35 +32,33 @@ import com.samplecraft.secureclientadditions.config.SelfUpdate;
  *       the game. A hash from one build would be a complaint at every player - and a
  *       version from the jar of the launcher is a build number that the client would
  *       compare with a different one. The address of such a mod has to come from the
- *       official pack.</li>
- *   <li><strong>An own mod of the administrator is pinned.</strong> It comes out of the
- *       {@code .noriskpack} and the launcher delivers it, so the client must not install
- *       it a second time. The entry gets the hash and the version of the jar - and it
- *       must not name a file in the repository of the mod pack. <strong>The owner is
- *       not guessed.</strong> The path cannot tell the own mods of the administrator
- *       from the mods of the players - and an owner of the launcher is a protection that
- *       never blocks and never reports. The entry therefore names the player as the
- *       owner and the hint says what the administrator has to check. The generator
- *       {@code scripts/generate_allowlist.py --noriskpack} has the
- *       {@code .noriskpack} and can write the owner that is proven.</li>
- *   <li><strong>A mod that the launcher only fetched is not written down at all.</strong>
- *       The official launcher keeps the mods of the official pack in its mod cache - and
- *       it keeps the mods that the player installs with the built-in mod downloader in the
- *       very same cache. A mod of the second kind is not a mod of the mod pack. Writing
- *       it into the allow list would allow it for every player - and the allow list is
- *       the permission list of the mod pack.</li>
+ *       official pack. That is the rule for the entries that the allow list already
+ *       names - they keep their entry. A mod that the allow list does not name yet
+ *       gets a new entry: a mod of the official pack the finished entry with its
+ *       address (see {@link OfficialPack}), every other mod pinned with the hash and
+ *       the version of this instance. The draft must not silently drop a mod that is
+ *       running in his game.</li>
+ *   <li><strong>Every other mod of the instance is pinned.</strong> Where its file
+ *       lies and who put it there does not matter - an entry allows exactly the file
+ *       it names, nothing more. The entry gets the hash and the version of the jar -
+ *       and it must not name a file in the repository of the mod pack: a mod file is
+ *       never installed from the repository, the client only compares.</li>
+ *   <li><strong>Every mod of the instance is written down - loaded or not.</strong>
+ *       The draft is made in the instance of the administrator, and it is meant to turn
+ *       that instance into the allow list. A jar that lies in the mods folders of the
+ *       instance but is not loaded right now (another Minecraft version, another loader,
+ *       a mod that was switched off) belongs to the instance just the same. It gets its
+ *       entry, and the hint says that it is not loaded - the administrator decides
+ *       whether it may be used. What cannot be pinned at all - no file, no hash, no id -
+ *       is not written down and is named in the skipped list instead. An entry without
+ *       a hash would allow every file of that name; a skipped mod at least stays
+ *       visible.</li>
  * </ul>
  *
  * <p>The class is pure: it builds the entries and the text of the file, and can therefore
  * be tested without a running game.</p>
  */
 public final class AllowlistWriter {
-	/** The owner of a file that the launcher of the player delivers. */
-	private static final String OWNER_LAUNCHER = "launcher";
-
-	/** The owner of a file that the player himself put there. */
-	private static final String OWNER_PLAYER = "player";
-
 	/**
 	 * One entry of an allow list.
 	 *
@@ -71,53 +69,56 @@ public final class AllowlistWriter {
 	 * @param target the name of the file in the game directory
 	 * @param file the path of the file in the mod pack repository
 	 * @param url the address the mod is downloaded from
-	 * @param owner who is in charge of the file
 	 * @param modId the fabric id, when it is different from the id of the pack
 	 * @param versionFromJar whether the version was read from the jar of the mod
 	 * @param complete whether the entry can be used as it is
+	 * @param loaded whether the mod is loaded in the game right now - a jar of the
+	 *     instance that the loader did not load gets its entry as well, and the hint
+	 *     says so, because the administrator has to decide whether it may be used
+	 * @param optional whether the file may be missing
 	 */
 	public record Entry(String id, String name, String version, String sha256, String target,
-			String file, String url, String owner, String modId, boolean versionFromJar, boolean complete) {
+			String file, String url, String modId, boolean versionFromJar,
+			boolean complete, boolean loaded, boolean optional) {
+		/** An entry that is required - the form the builders use without the optionality. */
+		public Entry(String id, String name, String version, String sha256, String target,
+				String file, String url, String modId, boolean versionFromJar,
+				boolean complete, boolean loaded) {
+			this(id, name, version, sha256, target, file, url, modId, versionFromJar,
+					complete, loaded, false);
+		}
+
 		/** What the administrator has to do with this entry. */
 		public String hint() {
-			if (OWNER_LAUNCHER.equals(owner)) {
-				if (url != null && !url.isBlank()) {
-					// Die Adresse ist bekannt - die Mod kommt aus dem offiziellen Pack.
-					return "";
-				}
+			String hint = hintOfEntry();
 
-				if (sha256 != null && !sha256.isBlank()) {
-					// Die eigene Mod des Administrators. Sie kommt aus der .noriskpack
-					// und wird vom Launcher geliefert - ihre JAR gehoert nicht in das
-					// Repository des ModPacks, der Client installiert sie nicht.
-					return "Diese Mod liefert der Launcher aus der .noriskpack des "
-							+ "Administrators. Sie ist mit SHA-256 und Version festgenagelt. "
-							+ "Ihre JAR gehoert nicht ins ModPack-Repository - der Client "
-							+ "installiert sie nicht, sonst laeuft die Mod zweimal im Spiel.";
-				}
-
-				return "Diese Mod kommt aus dem offiziellen Pack. Ihre Adresse fehlt - bitte aus "
-						+ "dem offiziellen Pack uebernehmen und in der Prompt.md eintragen.";
+			if (loaded) {
+				return hint;
 			}
 
+			// Die JAR liegt in der Instanz, laeuft aber nicht im Spiel. Der
+			// Eintrag erlaubt sie trotzdem - also muss der Administrator sie
+			// sehen und entscheiden, ob das so sein soll.
+			String warning = "Diese Datei wird im Spiel gerade nicht geladen - sie liegt in der "
+					+ "Instanz und steht deshalb im Entwurf, damit die Allowlist die "
+					+ "ganze Instanz nennt. Bitte pruefen, ob sie erlaubt sein soll.";
+
+			return hint.isEmpty() ? warning : warning + " " + hint;
+		}
+
+		/** The hint that belongs to the entry. */
+		private String hintOfEntry() {
 			if (file != null && !file.isBlank()) {
 				return "Diese Datei gehoert dem ModPack: " + file + " - sie muss im Repository "
 						+ "des ModPacks liegen.";
 			}
 
-		if (OWNER_PLAYER.equals(owner) && sha256 != null && !sha256.isBlank()) {
-			// Die Mod liegt im Mods-Ordner der Instanz. Der Pfad kann nicht
-			// unterscheiden, ob das die eigene Mod des Administrators aus der
-			// .noriskpack ist oder eine Mod des Spielers. Der Generator mit
-			// --noriskpack kann das - der Entwurf hier kann es nicht.
-			return "Diese Mod liegt im Mods-Ordner der Instanz. Ist es deine eigene Mod "
-					+ "aus der .noriskpack, setze den Besitzer auf 'launcher' - dann "
-					+ "liefert der Launcher sie und der Client fasst sie nicht an. Der "
-					+ "Pfad kann das nicht unterscheiden; der Generator "
-					+ "(scripts/generate_allowlist.py --noriskpack) kann es. Die JAR "
-					+ "gehoert nicht ins ModPack-Repository - der Client installiert "
-					+ "sie nicht, sonst laeuft die Mod zweimal im Spiel.";
-		}
+			if ((sha256 == null || sha256.isBlank()) && (url == null || url.isBlank())) {
+				// Ohne Hash und ohne Adresse erlaubt der Eintrag jede Datei
+				// dieses Namens - das muss der Administrator sehen.
+				return "Dieser Eintrag hat weder SHA-256 noch Adresse - er erlaubt jede "
+						+ "Datei dieses Namens. Bitte pruefen, ob das so sein soll.";
+			}
 
 			return "";
 		}
@@ -139,29 +140,46 @@ public final class AllowlistWriter {
 	/**
 	 * Builds the entries for the new allow list.
 	 *
-	 * <p>Der Entwurf ist die Allowlist, wie sie ist, plus die Mods, die gerade laufen
-	 * und die Allowlist noch nicht nennt. Die Reihenfolge der Allowlist bleibt
-	 * erhalten, damit der Unterschied beim Einfuegen klein bleibt.</p>
+	 * <p>Der Entwurf ist die Allowlist, wie sie ist, plus die Mods der Instanz, die
+	 * die Allowlist noch nicht nennt - die geladenen und die, deren JAR in der
+	 * Instanz liegt. Die Reihenfolge der Allowlist bleibt erhalten, damit der
+	 * Unterschied beim Einfuegen klein bleibt; die neuen Eintraege kommen sortiert
+	 * dahinter, damit der Entwurf bei jedem Lauf gleich aussieht.</p>
 	 *
 	 * <p>Die Eintraege, die **nicht geladen** sind, bleiben auch stehen. Sie zu
 	 * streichen waere ein Fehler: `nrc-mini` und `nrc-standalone` sind Alternativen zum
 	 * Produktionspack und werden bei `norisk-prod` nie geladen. Wer den Entwurf einfuegt,
 	 * wuerde sie sonst aus der Allowlist verlieren - und damit die Nightly-Packs.</p>
 	 *
-	 * @param mods the mods that are loaded
+	 * @param mods the mods of the instance, loaded or not
 	 * @param allowList the entries of the allow list of the mod pack
 	 * @return the entries of the new allow list
 	 */
 	public static List<Entry> entries(List<ModPackCompare.LoadedMod> mods,
 			List<ScConfig.AllowedEntry> allowList) {
+		return entries(mods, allowList, List.of());
+	}
+
+	/**
+	 * Builds the entries for the new allow list, with the resolved official pack.
+	 *
+	 * @param mods the mods of the instance, loaded or not
+	 * @param allowList the entries of the allow list of the mod pack
+	 * @param officialPack the resolved mods of the official pack for this game
+	 * @return the entries of the new allow list
+	 */
+	public static List<Entry> entries(List<ModPackCompare.LoadedMod> mods,
+			List<ScConfig.AllowedEntry> allowList, List<OfficialPack.Entry> officialPack) {
 		List<Entry> entries = new ArrayList<>();
 
 		for (ScConfig.AllowedEntry known : allowList == null
 				? List.<ScConfig.AllowedEntry>of() : allowList) {
-			entries.add(fromAllowList(known));
+			if (known != null) {
+				entries.add(fromAllowList(known));
+			}
 		}
 
-		entries.addAll(newEntries(mods, allowList));
+		entries.addAll(newEntries(mods, allowList, officialPack));
 
 		return List.copyOf(entries);
 	}
@@ -169,53 +187,117 @@ public final class AllowlistWriter {
 	/**
 	 * The entries that the draft adds for the mods that the allow list does not name yet.
 	 *
-	 * @param mods the mods that are loaded
+	 * @param mods the mods of the instance, loaded or not
 	 * @param allowList the entries of the allow list of the mod pack
 	 * @return the new entries
 	 */
 	public static List<Entry> newEntries(List<ModPackCompare.LoadedMod> mods,
 			List<ScConfig.AllowedEntry> allowList) {
+		return newEntries(mods, allowList, List.of());
+	}
+
+	/**
+	 * The entries that the draft adds, with the resolved official pack.
+	 *
+	 * <p>The new entries are sorted by name and written down only once: the loader can
+	 * hand out the same mod twice (loaded from a jar that also lies in the mods folder
+	 * of the instance), and a draft that changes its order from run to run cannot be
+	 * reviewed - the administrator would see a different file every time.</p>
+	 *
+	 * @param mods the mods of the instance, loaded or not
+	 * @param allowList the entries of the allow list of the mod pack
+	 * @param officialPack the resolved mods of the official pack for this game
+	 * @return the new entries
+	 */
+	public static List<Entry> newEntries(List<ModPackCompare.LoadedMod> mods,
+			List<ScConfig.AllowedEntry> allowList, List<OfficialPack.Entry> officialPack) {
 		List<Entry> entries = new ArrayList<>();
 
 		for (ModPackCompare.LoadedMod mod : mods == null
 				? List.<ModPackCompare.LoadedMod>of() : mods) {
+			if (mod == null) {
+				continue;
+			}
+
 			if (ArtefactRules.findEntry(allowList, mod.id(), mod.name(), mod.fileName()) != null) {
 				// Die Mod steht schon in der Allowlist - ihr Eintrag bleibt unveraendert.
 				continue;
 			}
 
-			Entry entry = fromLoadedMod(mod);
+			Entry entry = fromLoadedMod(mod, officialPack);
 
 			if (entry != null) {
 				entries.add(entry);
 			}
 		}
 
-		return List.copyOf(entries);
+		entries.sort(java.util.Comparator
+				.comparing((Entry entry) -> entry.name() == null ? "" : entry.name()
+						.toLowerCase(java.util.Locale.ROOT))
+				.thenComparing(entry -> entry.id() == null ? "" : entry.id()
+						.toLowerCase(java.util.Locale.ROOT))
+				.thenComparing(entry -> entry.target() == null ? "" : entry.target()
+						.toLowerCase(java.util.Locale.ROOT)));
+
+		List<Entry> once = new ArrayList<>();
+		java.util.Set<String> seen = new java.util.HashSet<>();
+
+		for (Entry entry : entries) {
+			String key = (entry.id() == null ? "" : entry.id().toLowerCase(java.util.Locale.ROOT))
+					+ "\n" + (entry.target() == null ? "" : entry.target()
+						.toLowerCase(java.util.Locale.ROOT));
+
+			if (seen.add(key)) {
+				once.add(entry);
+			}
+		}
+
+		return List.copyOf(once);
 	}
 
 	/**
-	 * The loaded mods that the draft does not write into the allow list.
+	 * The mods of the instance that the draft does not write into the allow list.
 	 *
-	 * <p>Those are the mods that the launcher only fetched: the official launcher keeps
-	 * them in its mod cache, together with the mods of the official pack. They are not
-	 * mods of the mod pack, and writing them down would allow them for every player.</p>
+	 * <p>Those are the mods that cannot be pinned: the mod itself, a mod without a
+	 * file or without a hash, a mod without an id, and the mods of the installation
+	 * (the game, the loader, the java runtime). Everything else gets an entry - a jar
+	 * that is not loaded as an entry with the hint that it does not run. The skipped
+	 * list is what is <em>not</em> in the draft, so that the administrator sees the
+	 * whole instance and nothing silently disappears.</p>
 	 *
-	 * @param mods the mods that are loaded
+	 * @param mods the mods of the instance, loaded or not
 	 * @param allowList the entries of the allow list of the mod pack
 	 * @return the mods that were not written down
 	 */
 	public static List<Skipped> skipped(List<ModPackCompare.LoadedMod> mods,
 			List<ScConfig.AllowedEntry> allowList) {
+		return skipped(mods, allowList, List.of());
+	}
+
+	/**
+	 * The mods of the instance that the draft does not write into the allow list, with
+	 * the resolved official pack.
+	 *
+	 * @param mods the mods of the instance, loaded or not
+	 * @param allowList the entries of the allow list of the mod pack
+	 * @param officialPack the resolved mods of the official pack for this game
+	 * @return the mods that were not written down
+	 */
+	public static List<Skipped> skipped(List<ModPackCompare.LoadedMod> mods,
+			List<ScConfig.AllowedEntry> allowList, List<OfficialPack.Entry> officialPack) {
 		List<Skipped> skipped = new ArrayList<>();
 
 		for (ModPackCompare.LoadedMod mod : mods == null
 				? List.<ModPackCompare.LoadedMod>of() : mods) {
+			if (mod == null) {
+				continue;
+			}
+
 			if (ArtefactRules.findEntry(allowList, mod.id(), mod.name(), mod.fileName()) != null) {
 				continue;
 			}
 
-			if (fromLoadedMod(mod) != null) {
+			if (fromLoadedMod(mod, officialPack) != null) {
 				continue;
 			}
 
@@ -236,7 +318,6 @@ public final class AllowlistWriter {
 		String id = known.id() == null || known.id().isBlank() ? known.name() : known.id();
 		String sha256 = known.sha256() == null ? "" : known.sha256();
 		String url = known.url() == null ? "" : known.url();
-		String owner = known.owner() == null || known.owner().isBlank() ? OWNER_LAUNCHER : known.owner();
 
 		Entry entry = new Entry(
 				id,
@@ -246,13 +327,17 @@ public final class AllowlistWriter {
 				known.target() == null ? "" : known.target(),
 				known.file() == null ? "" : known.file(),
 				url,
-				owner,
 				known.modId() == null ? "" : known.modId(),
 				// The marker is taken as it is written in the allow list. The checker only
 				// accepts a version that was read from the jar - but the administrator
 				// decides what his file says, not the draft.
 				known.versionFromJar(),
-				true);
+				true,
+				// Ein Eintrag, der schon steht, ist nicht "die nicht geladene JAR
+				// aus der Instanz" - der Hinweis auf das Nicht-Geladensein gehoert
+				// nur zu den neuen Eintraegen.
+				true,
+				known.optional());
 
 		return withCompleteness(entry);
 	}
@@ -260,60 +345,144 @@ public final class AllowlistWriter {
 	/**
 	 * Builds a new entry for a mod that the allow list does not name yet.
 	 *
-	 * <p>The mod lies in the mods folder of the instance. There are two kinds of files
-	 * there: the own mods of the administrator - they come out of the
-	 * {@code .noriskpack} and the launcher delivers them - and the mods that a player
-	 * put there by hand. <strong>The path cannot tell the two apart.</strong> Only the
-	 * {@code .noriskpack} says which is which.</p>
+	 * <p><strong>Every mod of the instance gets an entry</strong> - the loaded ones
+	 * and the jars that lie in the instance without being loaded. Where the file lies
+	 * and who put it there does not matter:</p>
 	 *
-	 * <p>This class does not have the {@code .noriskpack}. It therefore does not name
-	 * the launcher as the owner: that would be a guess, and a guess in this direction is
-	 * the dangerous one. A file that the launcher owns is never touched - it is not
-	 * blocked, not replaced and not restored - and a guess would hand that protection to
-	 * every file that lies in the mods folder of the instance, including the ones of the
-	 * players. The entry therefore names the player as the owner, which is what the path
-	 * says, and the hint says what the administrator has to check.</p>
+	 * <ul>
+	 *   <li>A mod that the resolved official pack names is an official mod: its entry
+	 *       carries the address and the file name of the pack, no hash and no version -
+	 *       the entry the script writes for it, finished. The match runs over the file
+	 *       name first (the launcher delivers exactly that file), then over the id of
+	 *       the pack, then over the display name.</li>
+	 *   <li>Every other mod is pinned with the hash and the version of this instance.
+	 *       It is running in the game of the administrator - leaving it out would
+	 *       make the draft incomplete.</li>
+	 *   <li>A file of the installation (the game, the loader, the java runtime) and a
+	 *       file of the cache of this mod get no entry - they are not mods of the
+	 *       instance. They are always allowed without being named.</li>
+	 * </ul>
 	 *
-	 * <p>The generator {@code scripts/generate_allowlist.py} has the
-	 * {@code .noriskpack} and can therefore write the owner that is proven - see its
-	 * option {@code --noriskpack}.</p>
+	 * <p><strong>An entry needs a file, a hash and an id.</strong> Without the hash the
+	 * entry would allow every file of that name; without the target it could not name
+	 * the file it allows. Such a mod gets no entry and stands in the skipped list with
+	 * the reason - visible, instead of silently allowed.</p>
 	 *
 	 * <p><strong>The entry must not name a file in the mod pack repository.</strong> The
-	 * client does not install a file of the launcher - it would end up twice in the game,
-	 * and the game refuses to start with two copies of the same mod. The jar belongs into
-	 * the {@code .noriskpack} of the administrator, not into the repository.</p>
+	 * client does not install a file of the launcher - it would end up twice in the
+	 * game, and the game refuses to start with two copies of the same mod.</p>
 	 *
-	 * <p>A mod that the launcher only fetched is not a mod of the mod pack and gets no
-	 * entry at all: the allow list is the permission list of the mod pack, and an entry
-	 * for such a mod would allow it for every player.</p>
-	 *
-	 * @param mod the mod that is loaded
+	 * @param mod the mod of the instance
+	 * @param officialPack the resolved mods of the official pack for this game
 	 * @return the new entry, or {@code null} if the mod does not belong into the allow list
+	 *     or cannot be pinned
 	 */
-	private static Entry fromLoadedMod(ModPackCompare.LoadedMod mod) {
-		if (mod.pathOwner() != ArtefactOwner.PLAYER) {
-			return null;
-		}
-
+	private static Entry fromLoadedMod(ModPackCompare.LoadedMod mod,
+			List<OfficialPack.Entry> officialPack) {
 		if (SelfUpdate.namesThisMod(mod.id(), mod.name())) {
 			// Die Mod selbst schreibt keinen Eintrag fuer sich: sie aktualisiert
 			// sich aus dem Eintrag, den der Administrator selbst pflegt.
 			return null;
 		}
 
-		String id = mod.id() == null || mod.id().isBlank() ? mod.name() : mod.id();
+		// Die ID ist die Fabric-ID der JAR. Ein Name aus dem Loader ist eine
+		// Anzeigebezeichnung - eine JAR ohne fabric.mod.json hat gar keine ID,
+		// und der Dateiname ist keine: ein Eintrag mit dem Dateinamen als ID
+		// wuerde eine Bibliothek erlauben, die keine Mod ist.
+		String id = mod.id() == null ? "" : mod.id();
 		String target = mod.fileName() == null ? "" : mod.fileName();
+
+		if (id.isBlank() || target.isBlank()) {
+			return null;
+		}
+
+		if (ArtefactRules.isPartOfTheInstallation(id)) {
+			// Das Spiel selbst, der Loader und die Java-Laufzeit stehen nie in
+			// der Allowlist - sie sind keine Mod der Instanz.
+			return null;
+		}
+
+		OfficialPack.Entry official = findOfficial(officialPack, mod);
+
+		if (official != null) {
+			// Die Mod gehoert zum offiziellen Pack: die Adresse kennt das Pack, der
+			// Hash dieser einen Baustufe wuerde bei jedem anderen Spieler eine
+			// Meldung erzeugen. Der Eintrag ist fertig - er braucht keine Datei und
+			// keinen Hash, der Launcher liefert die Mod selbst. Wo die Datei der
+			// Instanz liegt, entscheidet nichts mehr: das Pack nennt die Mod, also
+			// bekommt sie den Eintrag des Packs.
+			String name = mod.name() == null || mod.name().isBlank() ? official.name()
+					: mod.name();
+			String modId = official.id() == null || official.id().isBlank()
+					|| official.id().equalsIgnoreCase(id) ? "" : id;
+
+			return new Entry(official.id(), name, "", "", official.target(), "", official.url(),
+					modId, false, true, mod.loaded());
+		}
+
+		if (mod.sha256() == null || mod.sha256().isBlank()) {
+			// Ohne Dateiname und Hash ist der Eintrag kein Beweis, sondern eine
+			// Erlaubnis fuer jeden gleichnamigen File. Die Mod bleibt in der
+			// Liste der nicht eingetragenen - sichtbar statt still erlaubt.
+			return null;
+		}
+
+		// Das offizielle Pack kennt die Mod nicht: sie wird mit dem Hash dieser
+		// Instanz festgenagelt. Woher die Datei kommt, entscheidet nichts -
+		// der Eintrag erlaubt genau diese Datei, fuer jeden Spieler.
 		String version = mod.version() == null ? "" : mod.version();
 
-		return withCompleteness(new Entry(id, mod.name(), version,
-				mod.sha256() == null ? "" : mod.sha256(),
-				target, "", "", OWNER_PLAYER, "", !version.isBlank(), true));
+		return new Entry(id, mod.name(), version, mod.sha256(), target, "", "", "",
+				!version.isBlank(), true, mod.loaded());
 	}
 
 	/**
-	 * Why a loaded mod does not get an entry in the allow list.
+	 * The entry of the resolved official pack that belongs to this mod.
 	 *
-	 * @param mod the mod that is loaded
+	 * <p>The file name decides first: the launcher delivers the file of the pack
+	 * exactly as the pack names it, for this Minecraft version and this loader. Then
+	 * the id of the pack against the fabric id of the mod, then the display name -
+	 * the pack and the mod do not always call a mod by the same name.</p>
+	 *
+	 * @param officialPack the resolved mods of the official pack
+	 * @param mod the mod of the instance
+	 * @return the entry of the pack, or {@code null} when the pack does not name the mod
+	 */
+	private static OfficialPack.Entry findOfficial(List<OfficialPack.Entry> officialPack,
+			ModPackCompare.LoadedMod mod) {
+		if (officialPack == null || officialPack.isEmpty()) {
+			return null;
+		}
+
+		for (OfficialPack.Entry entry : officialPack) {
+			if (entry.target() != null && mod.fileName() != null
+					&& entry.target().equalsIgnoreCase(mod.fileName())) {
+				return entry;
+			}
+		}
+
+		for (OfficialPack.Entry entry : officialPack) {
+			if (entry.id() != null && mod.id() != null && entry.id().equalsIgnoreCase(mod.id())) {
+				return entry;
+			}
+		}
+
+		String wanted = ScConfig.normalize(mod.name() == null ? "" : mod.name());
+
+		if (!wanted.isEmpty()) {
+			for (OfficialPack.Entry entry : officialPack) {
+				if (wanted.equals(ScConfig.normalize(entry.name() == null ? "" : entry.name()))) {
+					return entry;
+				}
+			}
+		}
+
+		return null;
+	}
+	/**
+	 * Why a mod of the instance does not get an entry in the allow list.
+	 *
+	 * @param mod the mod of the instance
 	 * @return the reason
 	 */
 	private static String reasonOf(ModPackCompare.LoadedMod mod) {
@@ -321,20 +490,30 @@ public final class AllowlistWriter {
 			return "Das ist die Mod selbst - sie aktualisiert sich aus ihrem eigenen Eintrag.";
 		}
 
-		if (mod.fromLauncher()) {
-			return "Sie kommt aus dem Cache des Launchers und ist keine Mod des ModPacks - "
-					+ "der Launcher hat sie nur geholt. Sie wird nicht eingetragen.";
+		if (mod.id() == null || mod.id().isBlank()) {
+			return "Sie hat keine Mod-ID - in ihrer JAR steht kein fabric.mod.json oder "
+					+ "dort keine ID. Sie wird nicht eingetragen.";
 		}
 
-		return "Sie liegt nicht im Mods-Ordner der Instanz und ist keine Mod des ModPacks. "
-				+ "Sie wird nicht eingetragen.";
+		if (mod.fileName() == null || mod.fileName().isBlank()
+				|| mod.sha256() == null || mod.sha256().isBlank()) {
+			return "Ihre Datei konnte nicht gelesen werden - ohne Dateiname und SHA-256 "
+					+ "kann sie nicht eingetragen werden. Sie wird nicht eingetragen.";
+		}
+
+		if (ArtefactRules.isPartOfTheInstallation(mod.id())) {
+			return "Sie gehoert zur Installation (Spiel, Loader oder Java-Laufzeit) und muss "
+					+ "nicht in der Allowlist stehen. Sie wird nicht eingetragen.";
+		}
+
+		return "Sie konnte nicht eingetragen werden. Sie wird nicht eingetragen.";
 	}
 
 	/**
 	 * Says whether the entry can be used as it is.
 	 *
-	 * <p>A mod of the launcher that is neither pinned nor has an address is not finished:
-	 * the address of a mod of the official pack comes from the official pack.</p>
+	 * <p>An entry that has neither a hash nor an address nor a file is not finished:
+	 * it would allow every file of that name.</p>
 	 *
 	 * @param entry the entry
 	 * @return the entry with the right value of {@code complete}
@@ -342,15 +521,15 @@ public final class AllowlistWriter {
 	private static Entry withCompleteness(Entry entry) {
 		boolean complete = true;
 
-		if (OWNER_LAUNCHER.equals(entry.owner())
-				&& (entry.sha256() == null || entry.sha256().isBlank())
-				&& (entry.url() == null || entry.url().isBlank())) {
+		if ((entry.sha256() == null || entry.sha256().isBlank())
+				&& (entry.url() == null || entry.url().isBlank())
+				&& (entry.file() == null || entry.file().isBlank())) {
 			complete = false;
 		}
 
 		return new Entry(entry.id(), entry.name(), entry.version(), entry.sha256(), entry.target(),
-				entry.file(), entry.url(), entry.owner(), entry.modId(), entry.versionFromJar(),
-				complete);
+				entry.file(), entry.url(), entry.modId(), entry.versionFromJar(),
+				complete && entry.complete(), entry.loaded(), entry.optional());
 	}
 
 	/**
@@ -383,14 +562,12 @@ public final class AllowlistWriter {
 		put(object, "sha256", entry.sha256());
 		put(object, "target", entry.target());
 		put(object, "url", entry.url());
-		put(object, "owner", entry.owner());
 		put(object, "modId", entry.modId());
 
-		// Der Client laedt eine Datei des Launchers und eine Datei des Spielers nicht.
-		// Ein Eintrag, der trotzdem eine Datei im ModPack nennt, waere ein Fehler des
-		// Administrators - der Entwurf schreibt sie nicht mit.
-		if (!OWNER_LAUNCHER.equals(entry.owner()) && !OWNER_PLAYER.equals(entry.owner())) {
-			put(object, "file", entry.file());
+		put(object, "file", entry.file());
+
+		if (entry.optional()) {
+			object.addProperty("optional", true);
 		}
 
 		if (entry.versionFromJar() && entry.version() != null && !entry.version().isBlank()) {

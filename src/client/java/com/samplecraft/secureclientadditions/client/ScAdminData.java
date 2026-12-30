@@ -3,13 +3,15 @@ package com.samplecraft.secureclientadditions.client;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
+import com.samplecraft.secureclientadditions.AllowlistArtefacts;
 import com.samplecraft.secureclientadditions.AllowlistWriter;
-import com.samplecraft.secureclientadditions.ArtefactAction;
-import com.samplecraft.secureclientadditions.ArtefactOwner;
-import com.samplecraft.secureclientadditions.ArtefactOwnership;
-import com.samplecraft.secureclientadditions.FileBlocking;
+import com.samplecraft.secureclientadditions.OfficialPack;
 import com.samplecraft.secureclientadditions.ModPackCompare;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.AdminSettings;
@@ -29,18 +31,20 @@ public final class ScAdminData {
 	}
 
 	private final List<InstalledArtefacts.Artefact> mods;
-	private final ArtefactOwnership ownership;
+	private final List<InstalledArtefacts.Artefact> instanceMods;
 	private final List<InstalledArtefacts.Artefact> resourcePacks;
 	private final List<InstalledArtefacts.Artefact> shaders;
 	private final List<InstalledArtefacts.Artefact> injections;
 	private final ScConfig.Data config;
 	private final AdminSettings settings;
 
-	private ScAdminData(List<InstalledArtefacts.Artefact> mods, ArtefactOwnership ownership,
+	private ScAdminData(List<InstalledArtefacts.Artefact> mods,
+			List<InstalledArtefacts.Artefact> instanceMods,
 			List<InstalledArtefacts.Artefact> resourcePacks, List<InstalledArtefacts.Artefact> shaders,
-			List<InstalledArtefacts.Artefact> injections, ScConfig.Data config, AdminSettings settings) {
+			List<InstalledArtefacts.Artefact> injections,
+			ScConfig.Data config, AdminSettings settings) {
 		this.mods = mods;
-		this.ownership = ownership;
+		this.instanceMods = instanceMods;
 		this.resourcePacks = resourcePacks;
 		this.shaders = shaders;
 		this.injections = injections;
@@ -49,17 +53,30 @@ public final class ScAdminData {
 	}
 
 	/**
+	 * The empty data of the menu.
+	 *
+	 * <p>This is what the screen shows while the artefacts are read in the background.
+	 * The numbers are zero and the lists are empty - nothing is invented.</p>
+	 *
+	 * @return the empty data
+	 */
+	public static ScAdminData empty() {
+		return new ScAdminData(List.of(), List.of(), List.of(),
+				List.of(), List.of(), ScConfigService.get().config(),
+				AdminSettings.get());
+	}
+
+	/**
 	 * Reads the current state of the client.
 	 *
 	 * @return the data of the menu
 	 */
 	public static ScAdminData collect() {
-		ArtefactOwnership ownership = InstalledArtefacts.ownership();
-
-		return new ScAdminData(safe(InstalledArtefacts::mods), ownership,
-				safe(InstalledArtefacts::resourcePacks), safe(InstalledArtefacts::shaders),
-				safe(InstalledArtefacts::injections), ScConfigService.get().config(),
-				AdminSettings.get());
+		return new ScAdminData(safe(InstalledArtefacts::mods),
+			safe(InstalledArtefacts::instanceMods),
+			safe(InstalledArtefacts::resourcePacks), safe(InstalledArtefacts::shaders),
+			safe(InstalledArtefacts::injections),
+			ScConfigService.get().config(), AdminSettings.get());
 	}
 
 	/** Reads a list of artefacts without ending the game in an error. */
@@ -88,17 +105,11 @@ public final class ScAdminData {
 		lines.add("Ausgenommen von den Pruefungen: "
 				+ (this.config.isAllowedUsername(username()) ? "ja" : "nein"));
 		lines.add("Pruefungen auch fuer mich: " + (this.settings.checksForMe() ? "ja" : "nein"));
-		lines.add("Nur melden, nichts sperren: " + (this.settings.dryRun() ? "ja" : "nein"));
 		lines.add("");
-		lines.add("Mods: " + this.mods.size()
-				+ "  (Launcher " + count(ArtefactOwner.LAUNCHER)
-				+ ", Spieler " + count(ArtefactOwner.PLAYER)
-				+ ", ModPack " + count(ArtefactOwner.SECURE_CLIENT)
-				+ ", Installation " + count(ArtefactOwner.INSTALLATION) + ")");
+		lines.add("Mods: " + this.mods.size());
 		lines.add("Resource Packs: " + this.resourcePacks.size());
 		lines.add("Shader: " + this.shaders.size());
 		lines.add("Injektionen: " + this.injections.size());
-		lines.add("Gesperrte Dateien: " + blockedFiles().size());
 
 		return lines;
 	}
@@ -118,7 +129,7 @@ public final class ScAdminData {
 
 		for (InstalledArtefacts.Artefact mod : this.mods) {
 			lines.add("- " + mod.name() + " (" + mod.id() + ") " + mod.version()
-					+ "  [" + ownerOf(mod) + ", Allowlist: " + allowlistOwner(mod) + "]");
+					+ "  [" + allowlistOwner(mod) + "]");
 		}
 
 		return lines;
@@ -127,10 +138,10 @@ public final class ScAdminData {
 	/**
 	 * What the allow list says about a mod.
 	 *
-	 * <p>That is not the same as the place the file lies in: the official launcher puts the
-	 * mods of the official pack into its mod cache - and the mods that the player installs
-	 * with the built-in mod downloader into the very same cache. Only the allow list knows
-	 * which of the two a mod is.</p>
+	 * <p>The word is "erlaubt" for every mod that fits the allow list - where it lies and
+	 * who installed it does not matter any more. What is reported is only whether the mod
+	 * fits, and in which version. (In the report the mod pack of the game prints its own
+	 * word everywhere, so no English word of the old model sneaks in.)</p>
 	 *
 	 * @param artefact the mod in question
 	 * @return what the allow list says about the mod
@@ -142,15 +153,7 @@ public final class ScAdminData {
 			return "nicht erlaubt";
 		}
 
-		if (entry.isLauncherOwned()) {
-			return "Launcher";
-		}
-
-		if (entry.isPlayerOwned()) {
-			return "Spieler";
-		}
-
-		return "ModPack";
+		return "erlaubt" + (entry.optional() ? ", optional" : "");
 	}
 
 	/** The links of the page "Links". */
@@ -171,45 +174,6 @@ public final class ScAdminData {
 		return links;
 	}
 
-	/** The files that were blocked, with the path they would get back. */
-	public List<Path> blockedFiles() {
-		List<Path> files = new ArrayList<>();
-		Path folder = InstalledArtefacts.gameDirectory().resolve("mods");
-
-		if (!Files.isDirectory(folder)) {
-			return files;
-		}
-
-		try (var stream = Files.list(folder)) {
-			for (Path file : stream.toList()) {
-				if (FileBlocking.isBlocked(file)) {
-					files.add(file);
-				}
-			}
-		} catch (Exception e) {
-			SecureClientAdditions.LOGGER.warn("The blocked files could not be read: {}", e.toString());
-		}
-
-		return files;
-	}
-
-	/** The owner of a mod. */
-	public ArtefactOwner ownerOf(InstalledArtefacts.Artefact artefact) {
-		return this.ownership.ownerOf(artefact.file());
-	}
-
-	/** How many mods belong to the given owner. */
-	public int count(ArtefactOwner owner) {
-		int count = 0;
-
-		for (InstalledArtefacts.Artefact artefact : this.mods) {
-			if (ownerOf(artefact) == owner) {
-				count++;
-			}
-		}
-
-		return count;
-	}
 
 	/** The mods that are loaded. */
 	public List<InstalledArtefacts.Artefact> mods() {
@@ -219,38 +183,92 @@ public final class ScAdminData {
 	/**
 	 * The mods that are loaded, in the form the comparison needs.
 	 *
-	 * <p>Whether a mod is an official mod of the launcher is decided by the allow list and
-	 * not by the path of the file. The official launcher puts the mods of the official pack
-	 * into its own mod cache - and it puts the mods that the player installs with the
-	 * built-in mod downloader into the very same cache. Only the allow list knows which of
-	 * the two a mod is: an official mod is named there with the owner {@code launcher}.</p>
+	 * <p>Whether a mod is an official mod of the launcher is decided by the official pack
+	 * itself, not by the path of the file and not by an owner: the launcher puts the mods
+	 * of the official pack into its own mod cache - and it puts the mods that the player
+	 * installs with the built-in mod downloader into the very same cache. The comparison
+	 * below asks only whether a mod is allowed; whether it is an official mod is a
+	 * question for the draft writer, which resolves the pack.</p>
 	 *
-	 * <p>The owner of the path says something else: it says who delivers the file. A file
-	 * of the mod cache of the launcher comes from the launcher, a file in the mods folder
-	 * of the instance is the own mod of the administrator - the launcher delivers it out of
-	 * the {@code .noriskpack}. That is the difference that decides whether a mod gets an
-	 * entry in the allow list at all.</p>
+	 * <p>The list also carries the jars of the instance that the loader did not load
+	 * ({@code loaded() == false}): the comparison judges only the running mods, the
+	 * draft writes the whole instance down.</p>
+	 *
+	 * <p>An entry carries no origin: the check compares every file against its entry,
+	 * and the draft pins every mod of the instance that the allow list does not name
+	 * yet.</p>
 	 *
 	 * @return the loaded mods
 	 */
 	public List<ModPackCompare.LoadedMod> loadedMods() {
 		List<ModPackCompare.LoadedMod> mods = new ArrayList<>();
+		Map<String, Boolean> seen = new LinkedHashMap<>();
 
 		for (InstalledArtefacts.Artefact artefact : this.mods) {
-			ScConfig.AllowedEntry entry = ArtefactChecker.findEntry(this.config.allowedMods(), artefact);
+			seen.put(keyOf(artefact), Boolean.TRUE);
 
-			mods.add(new ModPackCompare.LoadedMod(
-					artefact.id(),
-					artefact.name(),
-					artefact.version(),
-					artefact.sha256(),
-					artefact.fileName(),
-					entry != null && entry.isLauncherOwned(),
-					InstalledArtefacts.isPlayerModFile(artefact.file()),
-					this.ownership.ownerOf(artefact.file())));
+			mods.add(loadedMod(artefact, true));
+		}
+
+		// Die JARs der Instanz, die der Loader nicht geladen hat: sie gehoeren zur
+		// Instanz und damit in den Entwurf - die Pruefung oben ("Geladene Mods")
+		// sieht nur die laufenden. Gemischt wird ueber den Pfad der Datei, damit
+		// eine geladene Mod nicht zweimal steht.
+		for (InstalledArtefacts.Artefact artefact : this.instanceMods) {
+			if (seen.containsKey(keyOf(artefact))) {
+				continue;
+			}
+
+			seen.put(keyOf(artefact), Boolean.TRUE);
+
+			mods.add(loadedMod(artefact, false));
 		}
 
 		return mods;
+	}
+
+	/** The key that tells the loaded mod and its jar in the instance apart. */
+	private static String keyOf(InstalledArtefacts.Artefact artefact) {
+		if (artefact.file() != null) {
+			return artefact.file().toAbsolutePath().normalize().toString()
+					.toLowerCase(Locale.ROOT);
+		}
+
+		String id = artefact.id() == null ? "" : artefact.id().toLowerCase(Locale.ROOT);
+		String name = artefact.name() == null ? "" : artefact.name().toLowerCase(Locale.ROOT);
+
+		return "ohne-datei:" + id + ":" + name;
+	}
+
+	/** One artefact of the instance as a loaded mod - or as a jar that is not loaded. */
+	private ModPackCompare.LoadedMod loadedMod(InstalledArtefacts.Artefact artefact, boolean loaded) {
+		return new ModPackCompare.LoadedMod(
+				artefact.id(),
+				artefact.name(),
+				artefact.version(),
+				artefact.sha256(),
+				artefact.fileName(),
+				loaded);
+	}
+
+	/**
+	 * The resolved mods of the official pack for this game - loaded once, then kept.
+	 *
+	 * <p>The draft of the allow list is written against the pack that the launcher
+	 * delivers: a mod of the official pack gets the address of the pack instead of
+	 * the hash of this one instance. Without a network the list is empty, and the
+	 * mods of the pack stay pinned entries - the draft must come out either way.</p>
+	 *
+	 * @return the resolved mods of the official pack
+	 */
+	public List<OfficialPack.Entry> officialPack() {
+		try {
+			return OfficialPack.fetch(clientVersion(), OfficialPack.DEFAULT_LOADER);
+		} catch (Throwable t) {
+			SecureClientAdditions.LOGGER.warn("The official pack could not be resolved: {}",
+					t.toString());
+			return List.of();
+		}
 	}
 
 	/**
@@ -270,16 +288,71 @@ public final class ScAdminData {
 	 */
 	public String allowlistDraft() {
 		return AllowlistWriter.toJson(
-				AllowlistWriter.entries(loadedMods(), this.config.allowedMods()));
+				AllowlistWriter.entries(loadedMods(), this.config.allowedMods(),
+						officialPack()));
+	}
+
+	/**
+	 * The entries of the resource packs for the allow list.
+	 *
+	 * @return the entries
+	 */
+	public List<AllowlistArtefacts.Entry> allowlistDraftResourcePacks() {
+		return AllowlistArtefacts.resourcePacks(resourcePackFiles(), this.config.allowedResourcePacks());
+	}
+
+	/**
+	 * The entries of the shaders for the allow list.
+	 *
+	 * @return the entries
+	 */
+	public List<AllowlistArtefacts.Entry> allowlistDraftShaders() {
+		return AllowlistArtefacts.shaders(shaderFiles(), this.config.allowedShaders());
+	}
+
+	/**
+	 * The entries of the injections for the allow list.
+	 *
+	 * @return the entries
+	 */
+	public List<AllowlistArtefacts.Entry> allowlistDraftAgents() {
+		return AllowlistArtefacts.agents(agentFiles(), this.config.allowedAgents());
+	}
+
+	/** The resource packs of the player, as files for the allow list. */
+	private List<AllowlistArtefacts.File> resourcePackFiles() {
+		return files(this.resourcePacks);
+	}
+
+	/** The shaders of the player, as files for the allow list. */
+	private List<AllowlistArtefacts.File> shaderFiles() {
+		return files(this.shaders);
+	}
+
+	/** The injections of the player, as files for the allow list. */
+	private List<AllowlistArtefacts.File> agentFiles() {
+		return files(this.injections);
+	}
+
+	/** The artefacts of the player, as files for the allow list. */
+	private static List<AllowlistArtefacts.File> files(List<InstalledArtefacts.Artefact> artefacts) {
+		List<AllowlistArtefacts.File> files = new ArrayList<>();
+
+		for (InstalledArtefacts.Artefact artefact : artefacts == null
+				? List.<InstalledArtefacts.Artefact>of() : artefacts) {
+			files.add(new AllowlistArtefacts.File(artefact.name(), artefact.sha256(),
+					artefact.fileName()));
+		}
+
+		return files;
 	}
 
 	/**
 	 * The hints for the entries that the draft adds.
 	 *
-	 * <p>They say what the administrator still has to do: the address of a mod of the
-	 * official pack comes from the official pack, and the jar of an own mod of the
-	 * administrator belongs into the {@code .noriskpack} and not into the repository of
-	 * the mod pack.</p>
+	 * <p>They say what the administrator still has to do: an entry without hash and
+	 * without address allows every file of that name, and a jar that is not loaded
+	 * stands in the draft so that he can decide whether it may be used.</p>
 	 *
 	 * @return the hints
 	 */
@@ -287,7 +360,7 @@ public final class ScAdminData {
 		List<String> hints = new ArrayList<>();
 
 		for (AllowlistWriter.Entry entry : AllowlistWriter.newEntries(loadedMods(),
-				this.config.allowedMods())) {
+				this.config.allowedMods(), officialPack())) {
 			String hint = entry.hint();
 
 			if (hint.isEmpty()) {
@@ -301,16 +374,73 @@ public final class ScAdminData {
 	}
 
 	/**
-	 * The loaded mods that the draft does not write into the allow list.
+	 * The mods of the instance that the draft does not write into the allow list.
 	 *
-	 * <p>They come from the mod cache of the launcher and are not mods of the mod pack:
-	 * the launcher only fetched them. They stay outside of the allow list, so that they
-	 * remain a report and not a permission.</p>
+	 * <p>Those are the mods that cannot be pinned: the mod itself, a mod without a
+	 * file or without a hash, a mod without an id, and the mods of the installation.
+	 * Everything else stands in the draft, including the jars that are not loaded
+	 * with the hint that they do not run.</p>
 	 *
 	 * @return the mods that were not written down
 	 */
 	public List<AllowlistWriter.Skipped> allowlistDraftSkipped() {
-		return AllowlistWriter.skipped(loadedMods(), this.config.allowedMods());
+		return AllowlistWriter.skipped(loadedMods(), this.config.allowedMods(),
+				officialPack());
+	}
+
+	/**
+	 * The resource packs, shaders and injections that are present in the instance but
+	 * are not written into the draft - the ones that cannot be pinned.
+	 *
+	 * @return the artefacts that were not written down, with the kind in the name
+	 */
+	public List<AllowlistArtefacts.Skipped> allowlistDraftSkippedArtefacts() {
+		List<AllowlistArtefacts.Skipped> skipped = new ArrayList<>();
+
+		addSkipped(skipped, "Resource Pack", resourcePackFiles(), this.config.allowedResourcePacks());
+		addSkipped(skipped, "Shader", shaderFiles(), this.config.allowedShaders());
+		addSkipped(skipped, "Injection", agentFiles(), this.config.allowedAgents());
+
+		return skipped;
+	}
+
+	/** Adds the files of one list that stay out of the draft. */
+	private static void addSkipped(List<AllowlistArtefacts.Skipped> skipped, String kind,
+			List<AllowlistArtefacts.File> files, List<ScConfig.AllowedEntry> allowList) {
+		for (AllowlistArtefacts.Skipped file : AllowlistArtefacts.skipped(files, allowList)) {
+			skipped.add(new AllowlistArtefacts.Skipped(kind + ": " + file.name(), file.reason()));
+		}
+	}
+
+	/**
+	 * The allow list of the mod pack, as it was read.
+	 *
+	 * <p>The draft is built from this text: the four lists are replaced, everything
+	 * else stays as it is. Without the text the draft would only carry the four lists
+	 * - and a paste into the repository would throw away the settings of the mod
+	 * pack.</p>
+	 *
+	 * @return the text of the file, or an empty text when it was not read
+	 */
+	public String allowlistText() {
+		String text = ScConfigService.get().allowlistText();
+
+		return text == null ? "" : text;
+	}
+
+	/**
+	 * Whether the allow list of the mod pack was really read.
+	 *
+	 * <p>This is important for the draft: the draft is built from the allow list that
+	 * the client has. If the client could not read the allow list - the repository was
+	 * not reachable, or the file is broken - then the draft would only have the files
+	 * of the player. Pasting that into the repository would throw away every entry of
+	 * the mod pack.</p>
+	 *
+	 * @return whether the allow list was read
+	 */
+	public boolean allowlistLoaded() {
+		return this.config != null && this.config.allowlistLoaded();
 	}
 
 	/**
@@ -319,7 +449,8 @@ public final class ScAdminData {
 	 * @return the number of new entries
 	 */
 	public int allowlistDraftNewCount() {
-		return AllowlistWriter.newEntries(loadedMods(), this.config.allowedMods()).size();
+		return AllowlistWriter.newEntries(loadedMods(), this.config.allowedMods(),
+				officialPack()).size();
 	}
 
 	/**
@@ -384,8 +515,4 @@ public final class ScAdminData {
 		return path == null ? "-" : path.toString();
 	}
 
-	/** The action that was taken with a file - used by the report. */
-	public static String actionOf(ArtefactAction action) {
-		return action == null ? "" : action.name();
-	}
 }

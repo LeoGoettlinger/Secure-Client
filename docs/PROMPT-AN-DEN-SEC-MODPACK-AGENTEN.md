@@ -14,21 +14,28 @@ Der Client prueft **jede geladene Mod**, unabhaengig davon, wo sie liegt. Er mel
 dem Server, was er gefunden hat, und der Server entfernt den Spieler, wenn eine Mod
 nicht auf der Allowlist steht.
 
-| Wo die Mod liegt | Wer besitzt sie | Was der Client tut |
-|---|---|---|
-| `<Instanz>/mods` | der Spieler | `.jar` wird zu `.jar.disabled` umbenannt (**nicht** geloescht) |
-| `<Launcher-Daten>/mod_cache`, unbekannt | der Spieler | nur gemeldet - der Launcher laedt die Datei sonst wieder herunter |
-| `<Launcher-Daten>/mod_cache`, offizielles Pack | der Launcher | nichts |
-| `.noriskpack` des Administrators | der Launcher | nichts |
+| Wo die Mod liegt | Was der Client tut |
+|---|---|
+| `<Instanz>/mods` | gegen die Allowlist geprueft; Verstoss wird gemeldet, die Datei bleibt liegen |
+| `<Launcher-Daten>/mod_cache` | gegen die Allowlist geprueft; Verstoss wird gemeldet, die Datei bleibt liegen |
+| `.noriskpack` des Administrators | gegen die Allowlist geprueft |
 
-**Der Besitzer steht in der Allowlist.** Jeder Eintrag nennt `owner`:
+Der Client aendert **keine** Datei: er laedt nichts herunter (ausser sich selbst),
+benennt nichts um und loescht nichts. Was nicht passt, meldet er dem Spieler - beim
+Start in einem schliessbaren Warnbildschirm, beim Beitritt in einem Bildschirm mit
+**"Erneut pruefen"**. Der Ordner, aus dem eine Datei kommt, ist nur eine Information.
 
-* `modpack` - das ModPack besitzt die Datei. Der Client laedt sie, aktualisiert sie
-  und ersetzt sie, wenn sie fehlt. Das ist der Default.
-* `launcher` - der offizielle NoRisk-Launcher besitzt die Datei. Der Client laedt sie
-  **nicht**: der Launcher liefert sie aus seinem `mod_cache`. Zwei Kopien derselben
-  Mod lassen das Spiel nicht starten.
+**Der Besitzer steht in der Allowlist - als Herkunftsangabe.** Jeder Eintrag kann
+`owner` nennen:
+
+* `modpack` - die Datei gehoert zum ModPack. Das ist der Default.
+* `launcher` - der offizielle NoRisk-Launcher liefert die Datei aus seinem
+  `mod_cache`.
 * `player` - der Spieler hat die Datei selbst gelegt.
+
+Die Pruefung liest das Feld **nicht**. Ob eine Datei erlaubt ist, entscheidet allein
+der Eintrag, der zu ihr passt. Ein Eintrag mit `optional: true` darf zusaetzlich
+fehlen; ist die Datei da, muss sie passen.
 
 Fuer die Mods des **offiziellen Packs** steht `owner: "launcher"` und ihre echte
 Adresse vom Launcher-Maven. Fuer eine Mod, die der Administrator ueber die
@@ -65,21 +72,22 @@ aussieht, und die Strenge ist gewollt.
 `sodium-WpLMZKBh.jar`. Sonst koennte ein Cheat-Client den einfachsten Namen nehmen
 und waere die erlaubte Datei.
 
-**Der Besitz gehoert zu der Datei, die der Eintrag nennt.** Ein Eintrag mit
-`owner: "launcher"` schuetzt nur seine Datei - eine Datei, die sich nur so nennt,
-erbt den Schutz nicht. Der Schutz des Launchers bedeutet, dass eine Datei **nie
-gesperrt und nie gemeldet** wird; er darf nicht an einen Namen vergeben werden.
+**Ein Eintrag erlaubt genau die Datei, die er nennt.** Eine Datei, die sich nur so
+nennt, ist eine andere Datei: sie gilt nicht als die erlaubte - sie wird gemeldet wie
+jeder andere Verstoss. Einen "Schutz" gibt es nicht: was der Eintrag nicht trifft,
+ist nicht erlaubt, auch nicht im Mod-Cache des Launchers.
 
-**Der Besitz folgt der Allowlist, wenn sie die Datei nennt, und sonst dem Pfad.** Eine
-Datei aus dem Mod-Cache des Launchers, die die Allowlist nicht nennt, gehoert dem
-Spieler: der offizielle Launcher laedt die Mods des offiziellen Packs und die Mods,
-die der Spieler mit seinem eingebauten Mod-Downloader installiert hat, in denselben
-Cache.
+**Die Allowlist entscheidet, nicht der Pfad.** Eine Datei aus dem Mod-Cache des
+Launchers, die die Allowlist nicht nennt, ist ein Verstoss: der offizielle Launcher
+laedt die Mods des offiziellen Packs und die Mods, die der Spieler mit seinem
+eingebauten Mod-Downloader installiert hat, in denselben Cache - der Pfad kann die
+beiden nicht unterscheiden, und die Pruefung versucht es nicht.
 
-**Was das fuer dich heisst:** Der `target` eines Eintrags ist die Datei, die der
-Client installieren oder pruefen soll. Er muss der Datei entsprechen, die der
-Launcher wirklich liefert - und er muss **weggelassen** werden, wenn die Allowlist
-die ganze Mod erlauben soll.
+**Was das fuer dich heisst:** Der `target` eines Eintrags ist die Datei, die geprueft
+wird. Er muss der Datei entsprechen, die der Launcher wirklich liefert - und er muss
+**weggelassen** werden, wenn die Allowlist die ganze Mod erlauben soll. Der Client
+installiert gar nichts; `url` und `file` dokumentieren nur, woher die erlaubte Datei
+kommt.
 
 ---
 
@@ -102,7 +110,7 @@ Der Client hat das Release **v1.1.9**, und die Allowlist in
 ```
 
 **Pruefe den SHA-256 trotzdem nach** - er darf nicht von dem hier eingetragenen Wert
-abweichen, sonst verwirft der Client die Datei:
+abweichen, sonst aktualisiert sich die Mod nicht:
 
 * aus dem Text des Releases
   <https://github.com/LeoGoettlinger/Secure-Client/releases/tag/v1.1.9>
@@ -169,17 +177,19 @@ Skripte:
   Administrator ueber die `.noriskpack` verteilt, werden **nicht** als Spieler-Mod
   eingetragen. **Ohne** diese Option nimmt der Generator eine fremde Spieler-Mod als
   Mod des Administrators auf und gibt sie frei. Mit der Option tragen die Mods, die
-  das Archiv **nennt**, den Besitzer `"launcher"`; alle anderen tragen `"player"`.
-  Der Generator **rät nie** - ohne den Beleg ist der Besitz des Spielers die sichere
-  Antwort, und der Hinweis im Entwurf sagt dem Administrator, was er zu pruefen hat.
+  das Archiv **nennt**, den Besitzer `"launcher"`; alle anderen tragen `"player"` -
+  als Herkunftsangabe, denn die Pruefung liest das Feld nicht. Der Generator **rät
+  nie** - ohne den Beleg steht `"player"` da, und der Hinweis im Entwurf sagt dem
+  Administrator, was er zu pruefen hat.
 * `scripts/check_launcher.py` normalisiert die Namen der Mods, bevor er sie
   vergleicht, und er vergleicht **die Datei**, nicht nur die Mod: ein Eintrag, der
   eine andere Datei nennt, gibt die gefundene Datei **nicht** frei, und der Befund
   lautet `nicht_die_erlaubte_datei`.
-* **Nur die Dateien des ModPacks werden kopiert.** Eine Datei des Launchers oder des
-  Spielers gehoert nicht ins ModPack-Repository - sie wuerde dort liegen, ohne dass
-  der Client sie je benutzt, und das Spiel startet mit zwei Kopien derselben Mod
-  nicht.
+* **Nur die Dateien des ModPacks werden kopiert.** Resource Packs und Shader aus
+  einer Instanz werden unter `files/` abgelegt, weil es sie nirgends anders gibt.
+  Eine Datei des Launchers oder des Spielers gehoert nicht ins Repository: der
+  Eintrag pinnt Hash und Version aus der Instanz, und der Client laedt ohnehin
+  keine Datei nach.
 
 Die **Allowlist fuer 26.3 enthaelt 23 Mods** des Produktionspacks
 `packs/norisk-prod.json` aus <https://github.com/NoRiskClient/nrc-configs>. Jeder
@@ -197,14 +207,15 @@ Alternativen zum Produktionspack, sie werden bei `norisk-prod` nie geladen.
 
 ## 5. Was du **nicht** aendern darfst
 
-* **Nichts loeschen.** Der Client loescht keine Dateien des Spielers - er benennt sie
-  in `.disabled` um. Wenn du hier oder dort ein Skript findest, das `rm` benutzt,
-  ist das ein Fehler.
+* **Nichts loeschen - und nichts umbenennen.** Der Client aendert keine Datei des
+  Spielers: er loescht nichts und benennt nichts um; er meldet Verstoesse nur. Wenn
+  du hier oder dort ein Skript findest, das `rm` benutzt, ist das ein Fehler.
 * **Die Mods des offiziellen Packs nicht als eigene Dateien ins Repo legen.** Sie
   gehoeren dem Launcher. Sie stehen mit ihrer Adresse in der Allowlist.
-* **Die `owner`-Angaben nicht vereinheitlichen.** `launcher` und `modpack` haben
-  verschiedene Bedeutung, und `player` bedeutet, dass der Spieler die Datei selbst
-  gelegt hat.
+* **Die `owner`-Angaben nicht ohne Grund aendern.** Sie dokumentieren die Herkunft
+  (`launcher` = der Launcher liefert die Datei, `player` = der Spieler hat sie selbst
+  gelegt, `modpack` = das ModPack). Die Pruefung liest das Feld nicht - eine falsche
+  Angabe schuetzt nichts, fuehrt aber jeden Leser der Liste in die Irre.
 * **Keine neuen Mods in die Allowlist eintragen**, die nicht im Produktionspack
   stehen. `check_prompt.py` meldet jede Mod, die entweder nicht dokumentiert oder
   keine eigene Mod des Administrators ist.
@@ -221,5 +232,5 @@ Alternativen zum Produktionspack, sie werden bei `norisk-prod` nie geladen.
 * `Prompt.md` und `README.md` nennen **dieselben** Werte im Beispiel
 * die Allowlist noch **26 Eintraege** hat: die Mod selbst, die 23 Mods des
   Packs `norisk-prod` und die beiden Nightly-Mods `nrc-mini` / `nrc-standalone`
-* kein Eintrag **zweierlei** behauptet: eine Datei des Launchers oder des
-  Spielers nennt **kein** `file` im ModPack
+* jede Datei, die ein Eintrag in `file` nennt, liegt wirklich im ModPack
+  (`check_prompt.py` prueft das)

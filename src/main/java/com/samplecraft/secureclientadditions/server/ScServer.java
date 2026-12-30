@@ -1,5 +1,6 @@
 package com.samplecraft.secureclientadditions.server;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -8,7 +9,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import com.google.gson.JsonObject;
 
-import com.samplecraft.secureclientadditions.ArtefactOwner;
 import com.samplecraft.secureclientadditions.ArtefactRules;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.NoRiskModules;
@@ -24,6 +24,8 @@ import com.samplecraft.secureclientadditions.net.CloseGamePayload;
 import com.samplecraft.secureclientadditions.net.HelloPayload;
 import com.samplecraft.secureclientadditions.net.InfoPayload;
 import com.samplecraft.secureclientadditions.net.ModReportPayload;
+import com.samplecraft.secureclientadditions.net.ServerArtefactAudit;
+import com.samplecraft.secureclientadditions.net.ServerGate;
 import com.samplecraft.secureclientadditions.net.ModReportProof;
 import com.samplecraft.secureclientadditions.net.NoRiskPayload;
 import com.samplecraft.secureclientadditions.net.ServerReportAudit;
@@ -278,6 +280,37 @@ public final class ScServer {
 
 			if (!config.requireModOnServer() || state.modInstalled()) {
 				applyModuleRestrictions(server, state);
+
+				// Die Mod ist da, aber sie hat nicht geantwortet - oder sie hat
+				// geantwortet, aber der Report wurde nicht angenommen. Ein Client,
+				// der nicht geprueft werden kann, darf nicht mitspielen.
+				//
+				// Das Gate entscheidet das: es kennt einen Report nur dann an,
+				// wenn er wirklich angenommen wurde. Ein Report, dessen Beweis
+				// nicht passt, und eine Wiederholung zaehlen nicht.
+				ServerGate.Result report = ServerGate.missingReport(state.reportStatus(),
+						state.reportAt(), now, state.joinTime(), (int) (timeout / 1000L));
+
+				if (report.isAllowed()) {
+					// Ein alter Report gilt nicht mehr: der Client muss auf jede
+					// Frage des Servers antworten. Tut er das nicht mehr, kann
+					// seine Installation nicht mehr geprueft werden.
+					report = ServerGate.staleReport(state.reportStatus(), state.reportAt(),
+							now, (int) (REPORT_INTERVAL_MS * 3 / 1000L) + config.kickTimeoutSeconds());
+				}
+
+				if (config.requireModOnServer() && !report.isAllowed()) {
+					ServerPlayer player = findPlayer(server, state.uuid());
+
+					if (player != null) {
+						SecureClientAdditions.LOGGER.info("Removing {} - {}", state.name(),
+								report.message());
+						player.connection.disconnect(Component.literal(report.message()));
+					}
+
+					PLAYERS.remove(state.uuid());
+				}
+
 				continue;
 			}
 
@@ -405,20 +438,56 @@ public final class ScServer {
 
 		if (report == null) {
 			SecureClientAdditions.LOGGER.warn("The report of {} could not be read", state.name);
+			state.reportStatus = "unreadable";
+			state.reportAt = 0L;
+			deny(player, state, "Der Report war nicht lesbar.");
+			return;
+		}
+
+		// Der Report muss vollstaendig sein und die Version des Protokolls sprechen,
+		// das der Server kennt. Ein alter Client meldet die Packs, die Shader und
+		// die Injectionen nicht - der Server koennte die Installation dann nicht
+		// vollstaendig pruefen.
+		ServerGate.Result shape = ServerGate.reportOf(report);
+
+		if (!shape.isAllowed()) {
+			SecureClientAdditions.LOGGER.warn("The report of {} was not accepted - {}", state.name,
+					shape.message());
+			state.reportStatus = shape.decision() == ServerGate.Decision.WRONG_PROTOCOL
+					? "wrong-protocol"
+					: "incomplete";
+			state.reportAt = 0L;
+			deny(player, state, shape.message());
 			return;
 		}
 
 		String nonce = string(report, "nonce");
 		String proof = string(report, "proof");
 		String status = string(report, "status");
+		String protocol = string(report, "protocol");
+		String modVersion = string(report, "modVersion");
 		List<ModReportPayload.ModInfo> mods = mods(report);
+		List<ModReportPayload.ArtefactInfo> packs = ClientReport.resourcePacks(report);
+		List<ModReportPayload.ArtefactInfo> shaders = ClientReport.shaders(report);
+		List<ModReportPayload.ArtefactInfo> agents = ClientReport.agents(report);
 
-		if (!ModReportProof.matches(nonce, mods, proof)) {
+		// Der Beweis umfasst die Version des Protokolls, den Status der Pruefung
+		// und die Version der Mod: mit allen dreien entscheidet der Server. Ein
+		// Feld, das nicht im Beweis steht, koennte auf dem Weg geaendert werden.
+		if (!ModReportProof.matches(nonce, proof, protocol, status, modVersion, mods, packs,
+				shaders, agents)) {
 			// The proof does not fit - the report was made up or belongs to another
 			// connection. It is not used.
+			//
+			// A report that was accepted before does not help now: the client has to
+			// prove again that it is there, and a client that cannot prove it may not
+			// play. The old state is thrown away, so that it cannot be used later on.
 			SecureClientAdditions.LOGGER.warn("The report of {} was not accepted - the proof does not fit",
 					state.name);
 			state.reportStatus = "proof-unfit";
+			state.reportAt = 0L;
+			deny(player, state,
+					"Secure Client: Der Report war nicht richtig und das Spiel wurde nicht freigegeben.");
 			return;
 		}
 
@@ -430,6 +499,9 @@ public final class ScServer {
 			SecureClientAdditions.LOGGER.warn("The report of {} was not accepted - the number is {}",
 					state.name, ledger.isSpent(nonce) ? "already spent" : "not the expected one");
 			state.reportStatus = "replay";
+			state.reportAt = 0L;
+			deny(player, state,
+					"Secure Client: Der Report war eine Wiederholung und das Spiel wurde nicht freigegeben.");
 			return;
 		}
 
@@ -437,7 +509,6 @@ public final class ScServer {
 		state.reportAt = System.currentTimeMillis();
 		state.modInstalled = true;
 
-		String modVersion = string(report, "modVersion");
 		String clientVersion = string(report, "clientVersion");
 
 		if (!modVersion.isBlank()) {
@@ -455,25 +526,78 @@ public final class ScServer {
 		// of the player over the time.
 		ScConfig.Data config = ScConfigService.get().config();
 		ServerReportAudit.Result audit = AUDIT.check(player.getUUID().toString(), mods,
-				config.allowedMods(), config.blockedKeywords(), config.allowlistLoaded());
+				config.allowedMods(), config.blockedKeywords(), config.allowlistLoaded(),
+				ArtefactRules.checksMods(config));
 
 		state.reportDetail = audit.detail();
 
-		if (audit.verdict() == ServerReportAudit.Verdict.REJECTED) {
-			SecureClientAdditions.LOGGER.warn("The report of {} was rejected - {}", state.name, audit.detail());
-			state.reportStatus = "rejected";
-		} else if (audit.verdict() == ServerReportAudit.Verdict.VIOLATION) {
+		if (audit.verdict() == ServerReportAudit.Verdict.VIOLATION) {
 			SecureClientAdditions.LOGGER.warn("The report of {} names something that is not allowed - {}",
 					state.name, audit.detail());
 			state.reportStatus = "violation";
+
+			if (config.kickOnNotAllowedMod() && !config.isAllowedUsername(state.name)
+					&& !isAdministrator(config, player)) {
+				// Der Spieler bleibt nicht auf dem Server - er behebt das Problem
+				// in seinem Spiel und verbindet sich danach erneut. Die Meldung
+				// nennt, was nicht passt.
+				player.connection.disconnect(Component.literal(
+					"Secure Client: " + audit.detail()
+					+ ". Bitte behebe das Problem und verbinde dich erneut."));
+
+				PLAYERS.remove(player.getUUID());
+			}
 		}
 
-		checkReportedMods(player, state, mods, findings(report));
+		checkReportedArtefacts(player, state, report);
+		checkGate(player, state, status, modVersion);
 
 		// The number is spent: the client has to prove again that it is there now.
 		// The next challenge comes after the interval - not at once, or the client and
 		// the server would only ask and answer each other.
 		state.nextChallenge(System.currentTimeMillis() + REPORT_INTERVAL_MS);
+	}
+
+	/**
+	 * Removes a player from the server.
+	 *
+	 * <p>The server never touches a file of the player. It only says that the game of
+	 * the player is not released for this server - the player has to fix the game and
+	 * to connect again.</p>
+	 *
+	 * @param player the player that shall leave
+	 * @param state the state of the player
+	 * @param message what the player is told
+	 */
+	private static void deny(ServerPlayer player, PlayerState state, String message) {
+		if (player == null) {
+			return;
+		}
+
+		ScConfig.Data config = ScConfigService.get().config();
+
+		if (!config.requireModOnServer()) {
+			// Der Server prueft die Clients nicht - dann ist auch ein kaputter
+			// Report kein Grund, einen Spieler zu entfernen.
+			return;
+		}
+
+		if (state != null && (config.isAllowedUsername(state.name)
+				|| isAdministrator(config, player))) {
+			// Die Administratoren werden nicht geprueft - das gilt fuer jede
+			// Pruefung, auch fuer diese.
+			return;
+		}
+
+		player.connection.disconnect(Component.literal(message));
+
+		if (state != null) {
+			// Der alte Zustand darf nicht weiterleben - ein Report, der nicht
+			// angenommen wurde, ist kein Report.
+			state.reportAt = 0L;
+		}
+
+		PLAYERS.remove(player.getUUID());
 	}
 
 	/**
@@ -527,17 +651,19 @@ public final class ScServer {
 	}
 
 	/**
-	 * Compares the reported mods with the allow list of the mod pack.
+	 * The gate: decides whether the player may stay on the server.
 	 *
-	 * <p>Only the mods of the player are compared: the files of the launcher are the
-	 * business of the launcher and may be updated at any time.</p>
+	 * <p>This is the fallback for everything the audit of the report does not decide: a
+	 * client in the wrong version, or a client that does not answer at all. The server
+	 * never touches a file of the player - it removes the player from the server.</p>
 	 *
 	 * @param player the player that sent the report
 	 * @param state the state of the player
-	 * @param mods the mods that are loaded
+	 * @param status the status of the report
+	 * @param modVersion the version of the mod that the player runs
 	 */
-	private static void checkReportedMods(ServerPlayer player, PlayerState state,
-			List<ModReportPayload.ModInfo> mods, List<ModReportPayload.Finding> findings) {
+	private static void checkGate(ServerPlayer player, PlayerState state, String status,
+			String modVersion) {
 		ScConfig.Data config = ScConfigService.get().config();
 
 		if (!config.allowlistLoaded()) {
@@ -551,50 +677,82 @@ public final class ScServer {
 			return;
 		}
 
-		for (ModReportPayload.ModInfo mod : mods) {
-			ScConfig.AllowedEntry entry = ArtefactRules.findEntry(config.allowedMods(), mod.id(),
-					mod.name(), mod.file());
+		ServerGate.Result result = ServerGate.statusOf(status);
 
-			// Der Besitz wird vom Server berechnet, nicht aus der Angabe des Clients
-			// uebernommen: die Angabe kann von einem gefaelschten Client stammen.
-			ArtefactOwner owner = ServerReportAudit.effectiveOwner(entry, mod);
+		if (result.isAllowed()) {
+			result = ServerGate.versionOf(config, modVersion);
+		}
 
-			if (owner != ArtefactOwner.PLAYER) {
-				continue;
-			}
-
-			boolean allowed = entry != null && ArtefactRules.allowsArtefact(entry, mod.file());
-			boolean blocked = ArtefactRules.isBlocked(config.blockedKeywords(), mod.id(), mod.name());
-
-			if (allowed && !blocked) {
-				continue;
-			}
-
-			SecureClientAdditions.LOGGER.warn("{} has the not allowed mod {} in the game", state.name,
-					mod.name() == null || mod.name().isBlank() ? mod.id() : mod.name());
-
-			if (config.kickOnNotAllowedMod()) {
-				// Der Client hat die Datei nur umbenannt, wenn sie ihm gehoert. Eine
-				// Datei, die der Launcher verwaltet, hat er nur gemeldet - dort ist
-				// nichts gesperrt worden. Die Meldung muss die Wahrheit sagen,
-				// sonst verbindet sich der Spieler wieder und bekommt dieselbe
-				// Meldung noch einmal, ohne dass sich etwas geaendert hat.
-				boolean renamed = wasBlocked(findings, mod.id(), mod.name());
-
-				String hint = renamed
-						? "Sie wurde gesperrt und das Spiel startet neu - bitte verbinde dich danach erneut."
-						: "Sie konnte nicht gesperrt werden, weil der Launcher die Datei verwaltet. "
-								+ "Bitte entferne sie ueber den Mod-Installer des Launchers.";
-
-				player.connection.disconnect(Component.literal(
-						"Secure Client: Die Mod \"" + (mod.name() == null ? mod.id() : mod.name())
-								+ "\" ist auf diesem Server nicht erlaubt. " + hint));
-
-				PLAYERS.remove(player.getUUID());
-			}
-
+		if (result.isAllowed()) {
 			return;
 		}
+
+		SecureClientAdditions.LOGGER.warn("{} is removed from the server - {}",
+				state.name, result.message());
+
+		player.connection.disconnect(Component.literal(result.message()));
+
+		PLAYERS.remove(player.getUUID());
+	}
+
+	/**
+	 * Compares the reported resource packs, shaders and injections with the allow list.
+	 *
+	 * <p>The client checks these files itself and reports what does not fit. The server
+	 * checks them a second time, so that a client that skips its own check cannot play
+	 * with a file that the administrator does not allow.</p>
+	 *
+	 * <p>The server never touches a file of the player. It reads the report and compares
+	 * it with the allow list - the decision is: the player may play or he may not.</p>
+	 *
+	 * @param player the player that sent the report
+	 * @param state the state of the player
+	 * @param report the report of the client
+	 */
+	private static void checkReportedArtefacts(ServerPlayer player, PlayerState state,
+			JsonObject report) {
+		ScConfig.Data config = ScConfigService.get().config();
+
+		// Ohne Allowlist wird nichts geprueft - mit einer Ausnahme: die
+		// Injectionen. Der Client prueft sie auch dann, wenn er die Allowlist
+		// nicht lesen konnte, weil eine Injection laeuft, bevor man sie stoppen
+		// kann. Der Server muss dasselbe tun.
+
+		if (config.isAllowedUsername(state.name) || isAdministrator(config, player)) {
+			// The administrators are not checked.
+			return;
+		}
+
+		// Der Server prueft genau das, was der Client prueft - mit denselben
+		// Schaltern. Ein Administrator, der die Pruefung der Resource Packs
+		// abgeschaltet hat, erwartet nicht, dass der Server trotzdem einen Spieler
+		// wegen eines Pack wegschickt.
+		List<ServerArtefactAudit.Violation> violations = ServerArtefactAudit.all(config,
+				ClientReport.resourcePacks(report), ClientReport.shaders(report),
+				ClientReport.agents(report)).violations();
+
+		if (violations.isEmpty()) {
+			return;
+		}
+
+		for (ServerArtefactAudit.Violation violation : violations) {
+			SecureClientAdditions.LOGGER.warn("{} has the not allowed {} {} - {}",
+					state.name, violation.kind().label(), violation.name(), violation.reason());
+		}
+
+		state.reportStatus = "artefact-violation";
+
+		if (!config.kickOnNotAllowedMod()) {
+			return;
+		}
+
+		ServerArtefactAudit.Violation first = violations.get(0);
+
+		player.connection.disconnect(Component.literal(
+				"Secure Client: " + first.kind().label() + " \"" + first.name() + "\" "
+						+ first.reason() + ". Bitte behebe das Problem und verbinde dich erneut."));
+
+		PLAYERS.remove(player.getUUID());
 	}
 
 	/**
@@ -856,55 +1014,7 @@ public final class ScServer {
 		return ClientReport.mods(report);
 	}
 
-	/**
-	 * The findings of the check, as the client reported them.
-	 *
-	 * <p>They say what the client did with every file: a file of the player that is not
-	 * allowed was renamed ({@code BLOCK}), a file that the launcher manages was only
-	 * reported ({@code REPORT}). The server needs that to tell the player the truth: a
-	 * file that was only reported was <em>not</em> blocked.</p>
-	 *
-	 * @param report the report of the client
-	 * @return the findings of the check
-	 */
-	private static List<ModReportPayload.Finding> findings(JsonObject report) {
-		return ClientReport.findings(report);
-	}
 
-	/**
-	 * Whether the client has blocked the given mod.
-	 *
-	 * <p>A mod that the client only reported - because the launcher manages the place it
-	 * lies in - was <em>not</em> blocked. The server must not tell the player the
-	 * opposite: the file would still be there the next time the game starts, and the
-	 * player would not understand why the same message appears again.</p>
-	 *
-	 * @param findings the findings of the check
-	 * @param id the id of the mod
-	 * @param name the name of the mod
-	 * @return whether the file was renamed by the client
-	 */
-	private static boolean wasBlocked(List<ModReportPayload.Finding> findings, String id, String name) {
-		for (ModReportPayload.Finding finding : findings) {
-			if (finding == null) {
-				continue;
-			}
-
-			if (!"BLOCK".equalsIgnoreCase(finding.action())) {
-				continue;
-			}
-
-			if (id != null && id.equals(finding.id())) {
-				return true;
-			}
-
-			if (name != null && !name.isBlank() && name.equals(finding.name())) {
-				return true;
-			}
-		}
-
-		return false;
-	}
 
 	public static Optional<PlayerState> state(UUID uuid) {
 		return Optional.ofNullable(PLAYERS.get(uuid));

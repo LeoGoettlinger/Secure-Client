@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
-import com.samplecraft.secureclientadditions.ArtefactOwner;
 import com.samplecraft.secureclientadditions.config.ScConfig;
 
 import org.junit.jupiter.api.Test;
@@ -14,9 +13,11 @@ import org.junit.jupiter.api.Test;
 /**
  * Tests the audit of the server about the reports of the clients.
  *
- * <p>The audit decides what the server does with a report: it accepts it, it rejects it
- * because a hash does not fit, or it records a violation because the report names a mod
- * of the player that is not allowed.</p>
+ * <p>The audit applies the same rule as the check of the client: every reported mod has to
+ * fit the allow list - where its file lies and who put it there does not matter, because the
+ * report of a client cannot prove that anyway. What the allow list requires has to be in the
+ * report, unless the entry is optional. A report that fits is accepted; one that names
+ * something that does not fit is a violation, and the player does not stay on the server.</p>
  */
 class ServerReportAuditTest {
 	/** The UUID of the player of the test. */
@@ -29,65 +30,132 @@ class ServerReportAuditTest {
 
 	/** A mod that is on the allow list. */
 	private static ModReportPayload.ModInfo sodium() {
-		return new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "aaa", "LAUNCHER",
-				"sodium.jar");
+		return new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "aaa", "sodium.jar");
 	}
 
-	/** A mod of the player that is not on the allow list. */
+	/** The second mod of the allow list. */
+	private static ModReportPayload.ModInfo fabricApi() {
+		return new ModReportPayload.ModInfo("fabric-api", "Fabric API", "0.100.0", "bbb",
+				"fabric-api.jar");
+	}
+
+	/** A mod that is not on the allow list. */
 	private static ModReportPayload.ModInfo hack() {
-		return new ModReportPayload.ModInfo("hackclient", "Hack Client", "1.0.0", "ccc", "PLAYER",
+		return new ModReportPayload.ModInfo("hackclient", "Hack Client", "1.0.0", "ccc",
 				"hackclient.jar");
+	}
+
+	/** The mods that fit the allow list of the test. */
+	private static List<ModReportPayload.ModInfo> fitting() {
+		return List.of(sodium(), fabricApi());
 	}
 
 	@Test
 	void aReportThatFitsIsAccepted() {
 		ServerReportAudit audit = new ServerReportAudit();
 
-		ServerReportAudit.Result result = audit.check(PLAYER, List.of(sodium()), ALLOW_LIST,
-				List.of(), true);
+		ServerReportAudit.Result result = audit.check(PLAYER, fitting(), ALLOW_LIST,
+				List.of(), true, true);
 
 		assertEquals(ServerReportAudit.Verdict.ACCEPTED, result.verdict());
 		assertTrue(result.findings().isEmpty());
 	}
 
+	/**
+	 * Fabric Language Kotlin in the file name the loader libraries use: a version
+	 * with the Kotlin version behind a plus sign, against the build id name of the
+	 * official pack. The audit must accept this file - it was reported as not the
+	 * allowed file in every report, while the client let the mod pass by its name.
+	 */
 	@Test
-	void aModOfThePlayerThatIsNotAllowedIsAViolation() {
+	void fabricLanguageKotlinWithSuffixVersionFitsItsEntry() {
+		List<ScConfig.AllowedEntry> allowList = List.of(new ScConfig.AllowedEntry(
+				"Fabric Language Kotlin", "fabric-language-kotlin", null, "", "", null,
+				"fabric-language-kotlin-SKW1BTL3.jar", null));
+
+		ServerReportAudit audit = new ServerReportAudit();
+		ServerReportAudit.Result result = audit.check(PLAYER,
+				List.of(new ModReportPayload.ModInfo("fabric-language-kotlin",
+						"Fabric Language Kotlin", "1.14.4+kotlin.2.5.0", "",
+						"fabric-language-kotlin-1.14.4+kotlin.2.5.0.jar")),
+				allowList, List.of(), true, true);
+
+		assertEquals(ServerReportAudit.Verdict.ACCEPTED, result.verdict());
+		assertTrue(result.findings().isEmpty(), result.findings().toString());
+	}
+
+	@Test
+	void aModThatIsNotAllowedIsAViolation() {
 		ServerReportAudit audit = new ServerReportAudit();
 
-		ServerReportAudit.Result result = audit.check(PLAYER, List.of(sodium(), hack()), ALLOW_LIST,
-				List.of(), true);
+		List<ModReportPayload.ModInfo> mods = new java.util.ArrayList<>(fitting());
+		mods.add(hack());
+
+		ServerReportAudit.Result result = audit.check(PLAYER, mods, ALLOW_LIST,
+				List.of(), true, true);
 
 		assertEquals(ServerReportAudit.Verdict.VIOLATION, result.verdict());
 		assertEquals(1, result.findings().size());
 		assertTrue(result.findings().get(0).fatal());
+		assertEquals("hackclient", result.findings().get(0).modId());
 	}
 
 	@Test
 	void aModOnTheBlockListIsAViolationEvenWhenItIsAllowed() {
 		ServerReportAudit audit = new ServerReportAudit();
 
-		ServerReportAudit.Result result = audit.check(PLAYER, List.of(sodium()), ALLOW_LIST,
-				List.of("sodium"), true);
+		ServerReportAudit.Result result = audit.check(PLAYER, fitting(), ALLOW_LIST,
+				List.of("sodium"), true, true);
 
 		assertEquals(ServerReportAudit.Verdict.VIOLATION, result.verdict());
+		assertEquals(1, result.findings().size());
 		assertTrue(result.findings().get(0).fatal());
 	}
 
+	/** A required entry that the report does not name is missing - a violation. */
 	@Test
-	void aModOfTheLauncherThatIsNotAllowedIsOnlyRecorded() {
+	void aMissingRequiredModIsAViolation() {
 		ServerReportAudit audit = new ServerReportAudit();
 
-		ServerReportAudit.Result result = audit.check(PLAYER,
-				List.of(new ModReportPayload.ModInfo("launchermod", "Launcher Mod", "1.0.0", "ddd", "LAUNCHER",
-						"launchermod.jar")),
-				ALLOW_LIST, List.of(), true);
+		ServerReportAudit.Result result = audit.check(PLAYER, List.of(sodium()), ALLOW_LIST,
+				List.of(), true, true);
 
-		// Der Besitz des Launchers bleibt ohne Folgen fuer den Spieler: die Datei wird
-		// aufgezeichnet, aber der Report ist kein Verstoss.
-		assertEquals(ServerReportAudit.Verdict.ACCEPTED, result.verdict());
+		assertEquals(ServerReportAudit.Verdict.VIOLATION, result.verdict());
 		assertEquals(1, result.findings().size());
-		assertFalse(result.findings().get(0).fatal());
-		assertEquals(0, audit.violationCount(PLAYER));
+		assertEquals("fabric-api", result.findings().get(0).modId());
+		assertTrue(result.findings().get(0).reason().contains("fehlt"),
+				result.findings().get(0).reason());
+		assertTrue(result.findings().get(0).fatal());
+	}
+
+	/** An optional entry may be missing from the report. */
+	@Test
+	void aMissingOptionalModIsNoViolation() {
+		ServerReportAudit audit = new ServerReportAudit();
+
+		List<ScConfig.AllowedEntry> allowList = List.of(
+				new ScConfig.AllowedEntry("Sodium", "sodium", null, "aaa", "", null, "sodium.jar",
+						null, false, true),
+				new ScConfig.AllowedEntry("Fabric API", "fabric-api", null, "bbb", "", null,
+						"fabric-api.jar", null, false, true));
+
+		ServerReportAudit.Result result = audit.check(PLAYER, List.of(sodium()), allowList,
+				List.of(), true, true);
+
+		assertEquals(ServerReportAudit.Verdict.ACCEPTED, result.verdict());
+		assertTrue(result.findings().isEmpty());
+	}
+
+	/** An empty allow list means that the mods are not checked - on the server as well. */
+	@Test
+	void anEmptyAllowListChecksNothing() {
+		ServerReportAudit audit = new ServerReportAudit();
+
+		ServerReportAudit.Result result = audit.check(PLAYER, List.of(hack()), ALLOW_LIST,
+				List.of(), true, false);
+
+		assertEquals(ServerReportAudit.Verdict.ACCEPTED, result.verdict());
+		assertTrue(result.findings().isEmpty());
 	}
 
 	@Test
@@ -95,11 +163,11 @@ class ServerReportAuditTest {
 		ServerReportAudit audit = new ServerReportAudit();
 
 		ServerReportAudit.Result result = audit.check(PLAYER,
-				List.of(new ModReportPayload.ModInfo("minecraft", "Minecraft", "26.3", "", "INSTALLATION",
-							"minecraft.jar"),
-						new ModReportPayload.ModInfo("fabricloader", "Fabric Loader", "0.20.1", "", "INSTALLATION",
-							"fabric-loader.jar")),
-				ALLOW_LIST, List.of(), true);
+				List.of(new ModReportPayload.ModInfo("minecraft", "Minecraft", "26.3", "",
+								"minecraft.jar"),
+						new ModReportPayload.ModInfo("fabricloader", "Fabric Loader", "0.20.1", "",
+								"fabric-loader.jar")),
+				List.of(), List.of(), true, true);
 
 		// Das Spiel und der Loader stehen nie in der Allowlist - sie sind keine Mod
 		// des Spielers.
@@ -107,32 +175,37 @@ class ServerReportAuditTest {
 		assertEquals(ServerReportAudit.Verdict.ACCEPTED, result.verdict());
 	}
 
+	/** The detail of the audit names every violation - for the log and for the player. */
 	@Test
-	void theTextNamesOnlyTheFaultsOfThePlayerAndCountsTheRest() {
+	void theDetailNamesEveryViolation() {
 		ServerReportAudit audit = new ServerReportAudit();
 
-		ServerReportAudit.Result result = audit.check(PLAYER,
-				List.of(hack(),
-						new ModReportPayload.ModInfo("launchermod", "Launcher Mod", "1.0.0", "ddd", "LAUNCHER",
-						"launchermod.jar")),
-				ALLOW_LIST, List.of(), true);
+		List<ModReportPayload.ModInfo> mods = new java.util.ArrayList<>(fitting());
+		mods.add(hack());
+
+		ServerReportAudit.Result result = audit.check(PLAYER, mods, ALLOW_LIST,
+				List.of(), true, true);
 
 		assertEquals(ServerReportAudit.Verdict.VIOLATION, result.verdict());
 		assertTrue(result.detail().contains("Hack Client"), result.detail());
-		assertFalse(result.detail().contains("Launcher Mod"), result.detail());
-		assertTrue(result.detail().contains("1 Datei des Launchers"), result.detail());
+		assertTrue(result.detail().contains("Allowlist"), result.detail());
+		assertFalse(result.detail().contains("Sodium"), result.detail());
 	}
 
+	/** A hash that does not fit the allow list is a violation - and the report is rejected. */
 	@Test
-	void aHashThatDoesNotFitIsRejected() {
+	void aHashThatDoesNotFitIsAViolation() {
 		ServerReportAudit audit = new ServerReportAudit();
 
 		ServerReportAudit.Result result = audit.check(PLAYER,
-				List.of(new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "zzz", "LAUNCHER", "sodium.jar")),
-				ALLOW_LIST, List.of(), true);
+				List.of(new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "zzz",
+								"sodium.jar"),
+						fabricApi()),
+				ALLOW_LIST, List.of(), true, true);
 
-		assertEquals(ServerReportAudit.Verdict.REJECTED, result.verdict());
+		assertEquals(ServerReportAudit.Verdict.VIOLATION, result.verdict());
 		assertEquals(1, audit.rejectedReports(PLAYER));
+		assertEquals(1, audit.violationCount(PLAYER));
 	}
 
 	@Test
@@ -140,32 +213,47 @@ class ServerReportAuditTest {
 		ServerReportAudit audit = new ServerReportAudit();
 
 		ServerReportAudit.Result result = audit.check(PLAYER, List.of(hack()), ALLOW_LIST,
-				List.of(), false);
+				List.of(), false, true);
 
 		assertEquals(ServerReportAudit.Verdict.ACCEPTED, result.verdict());
 		assertTrue(result.findings().isEmpty());
+		assertEquals("keine Allowlist geladen", result.detail());
 	}
 
+	/**
+	 * A hash that changes between two reports is noticed - without rejecting the report.
+	 *
+	 * <p>The allow list of this test names no hash, so both reports fit it. The change
+	 * itself is written down: a mod that is exchanged while the game runs is worth a
+	 * look, but it is nothing the player did wrong in this report.</p>
+	 */
 	@Test
 	void aHashThatChangesBetweenTwoReportsIsNoticed() {
 		ServerReportAudit audit = new ServerReportAudit();
 
-		audit.check(PLAYER, List.of(sodium()), ALLOW_LIST, List.of(), true);
+		List<ScConfig.AllowedEntry> allowList = List.of(new ScConfig.AllowedEntry("Sodium",
+				"sodium", null, null, "", null, "sodium.jar", null));
+
+		audit.check(PLAYER, List.of(sodium()), allowList, List.of(), true, true);
 
 		ServerReportAudit.Result result = audit.check(PLAYER,
-				List.of(new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "ddd", "LAUNCHER", "sodium.jar")),
-				ALLOW_LIST, List.of(), true);
+				List.of(new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "ddd",
+						"sodium.jar")),
+				allowList, List.of(), true, true);
 
-		// Der Report selbst passt nicht mehr zur Allowlist - er wird abgelehnt.
-		assertEquals(ServerReportAudit.Verdict.REJECTED, result.verdict());
+		assertEquals(ServerReportAudit.Verdict.ACCEPTED, result.verdict());
+		assertEquals(1, result.findings().size());
+		assertFalse(result.findings().get(0).fatal());
+		assertEquals(1, audit.changedHashCount(PLAYER));
+		assertEquals(0, audit.rejectedReports(PLAYER));
 	}
 
 	@Test
 	void theNumberOfTheReportsIsCounted() {
 		ServerReportAudit audit = new ServerReportAudit();
 
-		audit.check(PLAYER, List.of(sodium()), ALLOW_LIST, List.of(), true);
-		audit.check(PLAYER, List.of(sodium()), ALLOW_LIST, List.of(), true);
+		audit.check(PLAYER, fitting(), ALLOW_LIST, List.of(), true, true);
+		audit.check(PLAYER, fitting(), ALLOW_LIST, List.of(), true, true);
 
 		assertEquals(2, audit.reportCount(PLAYER));
 		assertEquals(0, audit.rejectedReports(PLAYER));
@@ -175,22 +263,26 @@ class ServerReportAuditTest {
 	void aForgottenPlayerIsNotCountedAnyMore() {
 		ServerReportAudit audit = new ServerReportAudit();
 
-		audit.check(PLAYER, List.of(sodium()), ALLOW_LIST, List.of(), true);
+		audit.check(PLAYER, fitting(), ALLOW_LIST, List.of(), true, true);
 		audit.forget(PLAYER);
 
 		assertEquals(0, audit.reportCount(PLAYER));
 	}
 
+	/** Only the id decides whether a mod belongs to the installation. */
 	@Test
-	void theFilesOfThePlayerAreRecognized() {
-		assertTrue(ServerReportAudit.isPlayerFile(
-				new ModReportPayload.ModInfo("hack", "Hack", "1", "a", "PLAYER", "hack.jar")));
-		assertTrue(ServerReportAudit.isPlayerFile(
-				new ModReportPayload.ModInfo("hack", "Hack", "1", "a", "Spieler", "hack.jar")));
-		assertFalse(ServerReportAudit.isPlayerFile(
-				new ModReportPayload.ModInfo("sodium", "Sodium", "1", "a", "LAUNCHER", "sodium.jar")));
-		assertFalse(ServerReportAudit.isPlayerFile(
-				new ModReportPayload.ModInfo("sodium", "Sodium", "1", "a", null, "sodium.jar")));
+	void theModsOfTheInstallationAreRecognizedByTheirId() {
+		assertTrue(ServerReportAudit.belongsToTheInstallation(
+				new ModReportPayload.ModInfo("minecraft", "Minecraft", "26.3", "",
+						"minecraft.jar")));
+		assertTrue(ServerReportAudit.belongsToTheInstallation(
+				new ModReportPayload.ModInfo("fabricloader", "Fabric Loader", "0.20.1", "",
+						"fabric-loader.jar")));
+		assertFalse(ServerReportAudit.belongsToTheInstallation(
+				new ModReportPayload.ModInfo("sodium", "Sodium", "1", "a", "sodium.jar")));
+		assertFalse(ServerReportAudit.belongsToTheInstallation(
+				new ModReportPayload.ModInfo(null, "Sodium", "1", "a", "sodium.jar")));
+		assertFalse(ServerReportAudit.belongsToTheInstallation(null));
 	}
 
 	/**
@@ -198,48 +290,23 @@ class ServerReportAuditTest {
 	 *
 	 * <p>The allow list names the mod {@code sodium} and the file
 	 * {@code sodium.jar}. A file that calls itself {@code sodium} but is called
-	 * {@code evil.jar} is a different file - it is not allowed, and it belongs to the
-	 * player, even when the client says that the launcher owns it. Without this rule a
-	 * cheat client would only have to call itself like an allowed mod to get the
-	 * protection of the launcher.</p>
+	 * {@code evil.jar} is a different file - it is not allowed. Without this rule a
+	 * cheat client would only have to call itself like an allowed mod.</p>
 	 */
 	@Test
 	void aFileThatIsNotTheFileOfTheAllowListIsAViolation() {
 		ServerReportAudit audit = new ServerReportAudit();
 
 		ServerReportAudit.Result result = audit.check(PLAYER,
-				List.of(new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "aaa", "LAUNCHER",
+				List.of(new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "aaa",
 						"evil.jar")),
-				ALLOW_LIST, List.of(), true);
+				List.of(ALLOW_LIST.get(0)), List.of(), true, true);
 
 		assertEquals(ServerReportAudit.Verdict.VIOLATION, result.verdict());
 		assertEquals(1, result.findings().size());
-		assertTrue(result.findings().get(0).fatal(),
-				"eine Datei, die nicht die erlaubte ist, gehoert dem Spieler");
-	}
-
-	/**
-	 * The owner is computed from the allow list, not taken from the client.
-	 *
-	 * <p>The client is the program of the player - it can be replaced by one that lies.
-	 * The entry of the allow list names the launcher as the owner of its file; that
-	 * protection belongs to the file the entry names.</p>
-	 */
-	@Test
-	void theOwnerIsComputedFromTheAllowList() {
-		ScConfig.AllowedEntry launcher = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				null, "", null, "sodium.jar", null, ScConfig.OWNER_LAUNCHER);
-
-		// Die erlaubte Datei gehoert dem Launcher - egal was der Client behauptet.
-		assertEquals(ArtefactOwner.LAUNCHER, ServerReportAudit.effectiveOwner(launcher,
-				new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "aaa", "PLAYER",
-						"sodium.jar")));
-
-		// Eine andere Datei mit demselben Namen gehoert dem Spieler - die Behauptung
-		// des Launchers kann sie nicht schuetzen.
-		assertEquals(ArtefactOwner.PLAYER, ServerReportAudit.effectiveOwner(launcher,
-				new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "aaa", "LAUNCHER",
-						"evil.jar")));
+		assertTrue(result.findings().get(0).fatal());
+		assertTrue(result.findings().get(0).reason().contains("erlaubte Datei"),
+				result.findings().get(0).reason());
 	}
 
 	/**
@@ -253,13 +320,13 @@ class ServerReportAuditTest {
 	void theSameModInAnotherBuildIsAllowed() {
 		ServerReportAudit audit = new ServerReportAudit();
 
-		ScConfig.AllowedEntry launcher = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				null, "", null, "sodium-WpLMZKBh.jar", null, ScConfig.OWNER_LAUNCHER);
+		ScConfig.AllowedEntry pinned = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				null, "", null, "sodium-WpLMZKBh.jar", null);
 
 		ServerReportAudit.Result result = audit.check(PLAYER,
-				List.of(new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "", "LAUNCHER",
+				List.of(new ModReportPayload.ModInfo("sodium", "Sodium", "0.6.0", "",
 						"sodium-Q5eO2uNw.jar")),
-				List.of(launcher), List.of(), true);
+				List.of(pinned), List.of(), true, true);
 
 		assertEquals(ServerReportAudit.Verdict.ACCEPTED, result.verdict());
 		assertTrue(result.findings().isEmpty(), "die Datei ist die erlaubte - nur ein anderer Build");

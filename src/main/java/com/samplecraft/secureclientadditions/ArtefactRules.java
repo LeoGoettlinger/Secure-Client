@@ -1,6 +1,5 @@
 package com.samplecraft.secureclientadditions;
 
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 
@@ -360,6 +359,11 @@ public final class ArtefactRules {
 	 *       digits are at the same places are the same file - the number of the build
 	 *       changes with every update, and so does the number of the game version
 	 *       behind it.</li>
+	 *   <li><strong>Version and build mixed.</strong> A name that carries its version
+	 *       (with the game version and the loader) where the official pack carries
+	 *       the build id of Modrinth: {@code sodium-mc26.3-0.9.4-fabric.jar} and
+	 *       {@code sodium-WpLMZKBh.jar} are the same file. Both names say which
+	 *       build they are - only the stem in front of it must be the same.</li>
 	 * </ul>
 	 *
 	 * <p><strong>The two names must be of the same kind.</strong> A name without any
@@ -418,7 +422,120 @@ public final class ArtefactRules {
 			return true;
 		}
 
+		// Der Dateiname von Modrinth gegen die Build-ID des offiziellen Packs:
+		// "sodium-mc26.3-0.9.4-fabric.jar" und "sodium-WpLMZKBh.jar" sind
+		// dieselbe Datei. Beide Namen tragen ihre Build-Angabe - Version,
+		// mc-Version, Loader oder Build-ID - der Stamm davor ist der Name
+		// der Mod. Ein Name ohne jede Build-Angabe ("sodium.jar",
+		// "sodium-evil.jar") bleibt ein anderer: der Stamm allein schuetzt
+		// nicht, die Angabe dahinter muss eine echte sein.
+		String stemA = buildStem(baseA);
+		String stemB = buildStem(baseB);
+
+		if (stemA != null && stemB != null
+				&& ScConfig.normalize(stemA).equals(ScConfig.normalize(stemB))) {
+			return true;
+		}
+
 		return false;
+	}
+
+	/**
+	 * The stem of a file name: the name of the mod without the parts at the end
+	 * that say which build it is.
+	 *
+	 * <p>The parts that are cut off are a loader ({@code fabric}, {@code forge},
+	 * ...), a version ({@code 0.9.4}), also with a suffix behind a plus sign
+	 * ({@code 1.14.4+kotlin.2.5.0}), a game version ({@code mc26.3}) or the
+	 * build id of Modrinth ({@code WpLMZKBh}). At least one of them must really
+	 * say which build the file is - a name that only ends in a word
+	 * ({@code sodium-evil}) or in a loader ({@code sodium-fabric}) has no stem
+	 * here and stays a different file.</p>
+	 *
+	 * @param base the name without its extension
+	 * @return the stem, or {@code null} when the name says nothing about its build
+	 */
+	private static String buildStem(String base) {
+		if (base == null || base.isBlank()) {
+			return null;
+		}
+
+		String[] parts = base.split("-", -1);
+		int end = parts.length;
+		boolean build = false;
+
+		while (end > 1) {
+			String part = parts[end - 1];
+
+			if (isLoaderPart(part)) {
+				end--;
+				continue;
+			}
+
+			if (isVersionPart(part) || isBuildPart(part) || isMcVersionPart(part)
+					|| isVersionWithSuffix(part)) {
+				build = true;
+				end--;
+				continue;
+			}
+
+			break;
+		}
+
+		if (!build || end == 0) {
+			return null;
+		}
+
+		return String.join("-", java.util.Arrays.copyOf(parts, end));
+	}
+
+	/** Whether a part of a name is the loader a build was made for. */
+	private static boolean isLoaderPart(String part) {
+		return part != null && (part.equalsIgnoreCase("fabric")
+				|| part.equalsIgnoreCase("forge")
+				|| part.equalsIgnoreCase("neoforge")
+				|| part.equalsIgnoreCase("quilt"));
+	}
+
+	/** Whether a part of a name is a game version: {@code mc26.3}. */
+	private static boolean isMcVersionPart(String part) {
+		return part != null && part.length() > 2
+				&& (part.charAt(0) == 'm' || part.charAt(0) == 'M')
+				&& (part.charAt(1) == 'c' || part.charAt(1) == 'C')
+				&& Character.isDigit(part.charAt(2));
+	}
+
+	/**
+	 * Whether a part of a name is a version with a suffix behind a plus sign:
+	 * {@code 1.14.4+kotlin.2.5.0} - the version of Fabric Language Kotlin, whose
+	 * file in the loader libraries carries the Kotlin version in its name. The part
+	 * before the plus is a version; what follows may contain letters, but no second
+	 * plus sign. Without this rule the entry of the official pack (the build id of
+	 * Modrinth) and the file of the player were two different files - on the server
+	 * a finding on every report, because there a mod must not pass on its name
+	 * alone.
+	 */
+	private static boolean isVersionWithSuffix(String part) {
+		if (part == null) {
+			return false;
+		}
+
+		int plus = part.indexOf('+');
+
+		if (plus <= 0 || plus == part.length() - 1
+				|| !isVersionPart(part.substring(0, plus))) {
+			return false;
+		}
+
+		for (int i = plus + 1; i < part.length(); i++) {
+			char c = part.charAt(i);
+
+			if (!Character.isLetterOrDigit(c) && c != '.' && c != '-' && c != '_') {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
@@ -518,12 +635,9 @@ public final class ArtefactRules {
 	 * that also names the file allows exactly that file: a file that only calls itself
 	 * like the mod is a different file and is not allowed.</p>
 	 *
-	 * <p>That difference decides who owns the file. The entry of a mod of the launcher
-	 * says that the launcher is in charge of the file and may update it whenever it
-	 * wants. That protection belongs to the file the entry names - not to every file
-	 * that claims to be the same mod. Without this rule a cheat client that calls
-	 * itself {@code sodium} and lies in the mods folder of the player would inherit the
-	 * protection of the official sodium and would never be blocked.</p>
+	 * <p>The protection belongs to the file the entry names - not to every file that
+	 * claims to be the same mod. Without this rule a cheat client that calls itself
+	 * {@code sodium} would pass as the allowed sodium file.</p>
 	 *
 	 * <p>An entry without a file name allows the mod. An entry with a file name allows
 	 * only that file - but the comparison is generous: the same mod in another build
@@ -554,6 +668,30 @@ public final class ArtefactRules {
 	/**
 	 * Finds the allow list entry that belongs to an installed file.
 	 *
+	 * @param allowList the entries of the allow list
+	 * @param id the id of the mod
+	 * @param name the display name of the mod
+	 * @param fileName the name of the file the mod was loaded from
+	 * @return the entry that belongs to the file, or {@code null} if there is none
+	 */
+	public static ScConfig.AllowedEntry findEntry(List<ScConfig.AllowedEntry> allowList,
+		String id, String name, String fileName) {
+		if (allowList == null) {
+			return null;
+		}
+
+		for (ScConfig.AllowedEntry entry : allowList) {
+			if (matches(entry, id, name, fileName)) {
+				return entry;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Whether an allow list entry belongs to a file with this id, name and file name.
+	 *
 	 * <p>The name of the mod, its id and the name of the file it was loaded from are compared.
 	 * The file name is also compared without its extension and without its version suffix,
 	 * because a file can be called {@code sodium-0.6.0.jar}.</p>
@@ -565,51 +703,46 @@ public final class ArtefactRules {
 	 * rule such a mod would look like an unknown mod and the player would be reported
 	 * for a mod of the official pack.</p>
 	 *
-	 * @param allowList the entries of the allow list
+	 * <p>Which folder the file lies in does not matter here - an entry carries no origin.</p>
+	 *
+	 * @param entry the entry of the allow list
 	 * @param id the id of the mod
 	 * @param name the display name of the mod
 	 * @param fileName the name of the file the mod was loaded from
-	 * @return the entry that belongs to the file, or {@code null} if there is none
+	 * @return whether the entry belongs to the file
 	 */
-	public static ScConfig.AllowedEntry findEntry(List<ScConfig.AllowedEntry> allowList,
-			String id, String name, String fileName) {
-		if (allowList == null) {
-			return null;
+	public static boolean matches(ScConfig.AllowedEntry entry, String id, String name, String fileName) {
+		if (entry == null) {
+			return false;
 		}
 
-		for (ScConfig.AllowedEntry entry : allowList) {
-			if (entry.matchesName(name) || entry.matchesName(id)) {
-				return entry;
-			}
+		if (entry.matchesName(name) || entry.matchesName(id)) {
+			return true;
+		}
 
-			// A file name may carry an extension and a version suffix, for example
-			// "sodium-0.6.0.jar".
-			if (entry.matchesName(stripFileName(name))
-					|| entry.matchesName(stripVersion(stripFileName(name)))) {
-				return entry;
-			}
+		// A file name may carry an extension and a version suffix, for example
+		// "sodium-0.6.0.jar".
+		if (entry.matchesName(stripFileName(name))
+				|| entry.matchesName(stripVersion(stripFileName(name)))) {
+			return true;
+		}
 
-			// The name of the file the artefact was loaded from is used as well, because the
-			// display name of a mod does not always match its file name.
-			if (fileName != null && !fileName.isEmpty()
-					&& (entry.matchesName(fileName)
+		// The name of the file the artefact was loaded from is used as well, because the
+		// display name of a mod does not always match its file name.
+		if (fileName != null && !fileName.isEmpty()
+				&& (entry.matchesName(fileName)
 					|| entry.matchesName(stripFileName(fileName))
 					|| entry.matchesName(stripVersion(stripFileName(fileName))))) {
-				return entry;
-			}
-
-			// The pack names a mod by the slug of its project, the mod itself announces
-			// another id. The difference between a dash, an underscore and a space is
-			// not a difference.
-			if (matchesLoosely(entry, name) || matchesLoosely(entry, id)
-					|| matchesLoosely(entry, fileName)
-					|| matchesLoosely(entry, stripFileName(fileName))
-					|| matchesLoosely(entry, stripVersion(stripFileName(fileName)))) {
-				return entry;
-			}
+			return true;
 		}
 
-		return null;
+		// The pack names a mod by the slug of its project, the mod itself announces
+		// another id. The difference between a dash, an underscore and a space is
+		// not a difference.
+		return matchesLoosely(entry, name) || matchesLoosely(entry, id)
+				|| matchesLoosely(entry, fileName)
+				|| matchesLoosely(entry, stripFileName(fileName))
+				|| matchesLoosely(entry, stripVersion(stripFileName(fileName)));
 	}
 
 	/**
@@ -750,177 +883,27 @@ public final class ArtefactRules {
 	}
 
 	/**
-	 * What follows from a verdict for a file of a given owner.
+	 * Whether an entry names anything at all.
 	 *
-	 * <p>The owner decides what the mod is allowed to do:</p>
+	 * <p>An entry without a name, an id and a file name cannot be found in the game - and
+	 * it cannot be required either. Such an entry is ignored by the missing check on both
+	 * sides.</p>
 	 *
-	 * <ul>
-	 *   <li>a file of the launcher is never touched at all - the launcher is in charge of it
-	 *       and may update it whenever it wants,</li>
-	 *   <li>a file of the player is blocked when it is not allowed: it is renamed and is not
-	 *       loaded the next time the game starts, but it is never deleted,</li>
-	 *   <li>a file of the mod pack is downloaded again,</li>
-	 *   <li>a file of the installation is only reported.</li>
-	 * </ul>
-	 *
-	 * @param verdict what the check found
-	 * @param owner who owns the file
-	 * @return what the mod does with the file
+	 * @param entry the entry of the allow list
+	 * @return whether the entry names an artefact
 	 */
-	public static ArtefactAction actionFor(Verdict verdict, ArtefactOwner owner) {
-		if (verdict == null || verdict == Verdict.ALLOWED) {
-			return ArtefactAction.NONE;
+	public static boolean isNamed(ScConfig.AllowedEntry entry) {
+		if (entry == null) {
+			return false;
 		}
 
-		ArtefactOwner ownerOfFile = owner == null ? ArtefactOwner.INSTALLATION : owner;
-
-		if (ownerOfFile == ArtefactOwner.LAUNCHER) {
-			// The mods of the official packs are in the cache of the launcher. The
-			// launcher updates them itself, and the mod pack does not name them at all.
-			// They are not checked, not blocked and not removed.
-			return ArtefactAction.NONE;
-		}
-
-		if (ownerOfFile == ArtefactOwner.SECURE_CLIENT) {
-			// The file belongs to the mod pack. A file that does not fit is downloaded
-			// again. The mod never blocks itself.
-			return verdict == Verdict.BLOCKED ? ArtefactAction.NONE : ArtefactAction.REPAIR;
-		}
-
-		if (ownerOfFile == ArtefactOwner.PLAYER) {
-			// A file of the player that is not allowed is blocked. The file stays on the
-			// disk - it is only renamed, so that it is not loaded the next time.
-			return ArtefactAction.BLOCK;
-		}
-
-		// A file of the installation - an agent of the system for example - cannot be
-		// blocked by the client. It is reported, so that the administrator sees it.
-		return ArtefactAction.REPORT;
+		return isSet(entry.name()) || isSet(entry.id()) || isSet(entry.modId())
+				|| !entry.targetName().isEmpty();
 	}
 
-	/**
-	 * What follows from a verdict for a file that is named in the allow list.
-	 *
-	 * <p>Three rules decide what happens with a file:</p>
-	 *
-	 * <ul>
-	 *   <li><strong>A file of the launcher is never touched.</strong> The launcher is in
-	 *       charge of it and may update it whenever it wants. A file that was replaced in
-	 *       the meantime is only reported. That protection belongs to the file the entry
-	 *       names: a file that the entry does not allow is not a file of the launcher,
-	 *       even when it calls itself like one.</li>
-	 *   <li><strong>A file in a place that the launcher manages is only reported.</strong>
-	 *       The official launcher writes its list file at every start and names the file
-	 *       of its mod cache in it. A file that the client renamed there would be
-	 *       downloaded again by the launcher, and the list file would name a file that is
-	 *       not there any more. A mod that the player installed over the launcher is
-	 *       therefore reported - to the log, to the player and to the server - but the
-	 *       file itself stays where it is.</li>
-	 *   <li><strong>Everything else follows from the owner.</strong> A file of the player
-	 *       is blocked by renaming it, a file of the mod pack is downloaded again.</li>
-	 * </ul>
-	 *
-	 * @param entry the entry of the allow list, or {@code null} if the file is not named
-	 * @param verdict what the check found
-	 * @param owner who owns the file
-	 * @param managedByTheLauncher whether the launcher manages the place the file lies in
-	 * @param fileName the name of the file the artefact was loaded from
-	 * @return what the mod does with the file
-	 */
-	public static ArtefactAction actionFor(ScConfig.AllowedEntry entry, Verdict verdict,
-			ArtefactOwner owner, boolean managedByTheLauncher, String fileName) {
-		if (entry != null && entry.isLauncherOwned() && allowsArtefact(entry, fileName)) {
-			if (verdict == Verdict.HASH_MISMATCH || verdict == Verdict.VERSION_MISMATCH) {
-				return ArtefactAction.REPORT;
-			}
-
-			return ArtefactAction.NONE;
-		}
-
-		if (managedByTheLauncher && verdict != Verdict.ALLOWED) {
-			// The file belongs to the player, but it lies in a place that the launcher
-			// manages. The client must not touch it - the launcher would only download
-			// it again. The finding is reported, and the server acts on it.
-			return ArtefactAction.REPORT;
-		}
-
-		return actionFor(verdict, owner);
-	}
-
-	/**
-	 * Who owns an installed file.
-	 *
-	 * <p>The allow list knows best: an entry that names the launcher says that the launcher
-	 * is in charge of the file, an entry of the player says that the player is in charge of
-	 * it, and an entry of the mod pack says that the mod may manage the file.</p>
-	 *
-	 * <p><strong>A file that the allow list does not name at all belongs to the player.</strong>
-	 * That is the important case: the official launcher downloads the mods of the official
-	 * pack into its own mod cache and hands them to the loader with a list file - but it
-	 * downloads the mods that the <em>player</em> installs with the built-in mod downloader
-	 * into the very same cache and into the very same list file. The path alone cannot tell
-	 * the two apart. Only the allow list can: a mod that it names with the owner
-	 * {@code launcher} is an official mod, everything else is a mod that the player wanted
-	 * to have - the launcher was only the one who fetched it.</p>
-	 *
-	 * <p>Before this rule existed, a mod that the player installed over the launcher was
-	 * silently accepted: it was never checked, never reported and never named in the report
-	 * to the server. It was in the game from the first tick on.</p>
-	 *
-	 * @param entry the entry of the allow list, or {@code null} if the file is not named
-	 * @param pathOwner the owner that the path of the file says
-	 * @param thisMod whether the file is the mod itself
-	 * @param fileName the name of the file the artefact was loaded from
-	 * @return the owner of the file
-	 */
-	public static ArtefactOwner ownerOf(ScConfig.AllowedEntry entry, ArtefactOwner pathOwner,
-			boolean thisMod, String fileName) {
-		if (thisMod) {
-			// The mod always belongs to the mod pack - it updates itself.
-			return ArtefactOwner.SECURE_CLIENT;
-		}
-
-		if (entry != null) {
-			if (!allowsArtefact(entry, fileName)) {
-				// Die Allowlist nennt diese Mod, aber nicht diese Datei. Der Besitz
-				// des Eintrags gehoert zu der Datei, die er nennt - eine andere
-				// Datei, die sich so nennt, gehoert dem Spieler.
-				return ownerOfThePath(pathOwner);
-			}
-
-			if (entry.isLauncherOwned()) {
-				return ArtefactOwner.LAUNCHER;
-			}
-
-			if (entry.isPlayerOwned()) {
-				return ArtefactOwner.PLAYER;
-			}
-
-			return ArtefactOwner.SECURE_CLIENT;
-		}
-
-		// The allow list does not name the file. A file of the launcher is then a mod
-		// that the player had installed - the launcher only fetched it.
-		return ownerOfThePath(pathOwner);
-	}
-
-	/**
-	 * The owner that the path of a file says.
-	 *
-	 * <p>A file in the cache of the launcher that the allow list does not name belongs
-	 * to the player: the official launcher keeps the mods of the official pack and the
-	 * mods that the player installs with its built-in mod downloader in the very same
-	 * cache. Only the allow list tells the two apart.</p>
-	 *
-	 * @param pathOwner the owner that the path of the file says
-	 * @return the owner of the file
-	 */
-	private static ArtefactOwner ownerOfThePath(ArtefactOwner pathOwner) {
-		if (pathOwner == ArtefactOwner.LAUNCHER) {
-			return ArtefactOwner.PLAYER;
-		}
-
-		return pathOwner == null ? ArtefactOwner.INSTALLATION : pathOwner;
+	/** Whether a text is there. */
+	private static boolean isSet(String value) {
+		return value != null && !value.isBlank();
 	}
 
 	/**
@@ -947,64 +930,4 @@ public final class ArtefactRules {
 		return lower.startsWith("fabric-");
 	}
 
-	/**
-	 * Whether the mod belongs to the game or to the loader and is therefore not removed when
-	 * it lies outside of the mods folder.
-	 *
-	 * @param id the id of the mod
-	 * @return whether the mod belongs to the installation
-	 */
-	public static boolean isOwnedByTheInstallation(String id) {
-		if (id == null) {
-			return false;
-		}
-
-		return OWNED_BY_THE_INSTALLATION.contains(id.toLowerCase(Locale.ROOT));
-	}
-
-	/**
-	 * Whether the file lies in a folder where the player could have put a mod.
-	 *
-	 * <p>Das ist der Ordner, den der Loader liest, und der Mods-Ordner des Spiels. Beide
-	 * muessen es sein: der offizielle NoRisk-Launcher gibt dem Loader mit
-	 * {@code fabric.modsFolder} einen eigenen Ordner, legt die Mods eines ModPacks aber in
-	 * den Mods-Ordner des Spiels. Eine Datei, die dort liegt, gehoert dem Spieler - auch
-	 * wenn sie sich {@code minecraft} nennt. Sonst wuerde eine so benannte Mod der
-	 * Installation zugerechnet und nicht geprueft.</p>
-	 *
-	 * <p>Die Dateien des Launchers (sein Mod-Cache) liegen nicht in diesen Ordnern. Sie
-	 * werden wie jede andere Datei geprueft - sie stehen in der Allowlist, wenn sie
-	 * erlaubt sind.</p>
-	 *
-	 * @param file the file in question
-	 * @param loaderFolder the folder the loader takes its mods from
-	 * @param gameFolder the mods folder of the game
-	 * @return whether the player could have put the file there
-	 */
-	public static boolean isPlayerModFile(Path file, Path loaderFolder, Path gameFolder) {
-		if (file == null) {
-			return false;
-		}
-
-		Path wanted = file.toAbsolutePath().normalize();
-
-		if (liesIn(wanted, loaderFolder) || liesIn(wanted, gameFolder)) {
-			return true;
-		}
-
-		return false;
-	}
-
-	/** Whether the file lies in the given folder. */
-	private static boolean liesIn(Path file, Path folder) {
-		if (folder == null) {
-			return false;
-		}
-
-		try {
-			return file.startsWith(folder.toAbsolutePath().normalize());
-		} catch (Exception e) {
-			return false;
-		}
-	}
 }

@@ -73,14 +73,14 @@ class ModPackCompareTest {
 	}
 
 	@Test
-	void theModItselfIsAlwaysAllowed() {
+	void theModItselfIsAllowed() {
 		ModPackCompare.Report report = ModPackCompare.compare(
 				List.of(mod("secureclientadditions", "Secure Client Additions", "1.1.6", "e".repeat(64))),
 				List.of(),
 				List.of());
 
 		assertTrue(report.matches(), "die Mod selbst ist immer erlaubt");
-		assertEquals(ModPackCompare.State.ALWAYS_ALLOWED, report.findings().get(0).state());
+		assertEquals(ModPackCompare.State.ALLOWED, report.findings().get(0).state());
 	}
 
 	@Test
@@ -94,27 +94,16 @@ class ModPackCompareTest {
 	}
 
 	@Test
-	void theGameItselfIsAllowedOutsideOfTheModsFolder() {
+	void theGameItselfIsAllowed() {
+		// Das Spiel selbst gehoert zur Installation - es steht nicht in der
+		// Allowlist und wird nicht geprueft, egal wo seine Datei liegt.
 		ModPackCompare.LoadedMod minecraft = new ModPackCompare.LoadedMod("minecraft", "Minecraft",
-				"26.3", "", "minecraft.jar", false, false, ArtefactOwner.INSTALLATION);
+				"26.3", "", "minecraft.jar");
 
 		ModPackCompare.Report report = ModPackCompare.compare(List.of(minecraft), List.of(),
 				List.of());
 
 		assertTrue(report.matches(), "das Spiel selbst wird nicht geprueft");
-	}
-
-	@Test
-	void theGameItselfIsCheckedInTheModsFolder() {
-		// Eine Datei im Mods-Ordner gehoert dem Spieler - auch wenn sie sich
-		// "minecraft" nennt.
-		ModPackCompare.LoadedMod minecraft = new ModPackCompare.LoadedMod("minecraft", "Minecraft",
-				"26.3", "", "minecraft.jar", false, true, ArtefactOwner.PLAYER);
-
-		ModPackCompare.Report report = ModPackCompare.compare(List.of(minecraft), List.of(),
-				List.of());
-
-		assertFalse(report.matches(), "eine Datei im Mods-Ordner wird geprueft");
 	}
 
 	@Test
@@ -133,8 +122,7 @@ class ModPackCompareTest {
 		// Die Mods des Launchers werden vom Client nie gesperrt - der Administrator
 		// soll sie aber sehen, wenn seine Allowlist sie nicht nennt.
 		ModPackCompare.LoadedMod entityculling = new ModPackCompare.LoadedMod("entityculling",
-				"EntityCulling", "1.0", "a".repeat(64), "entityculling.jar", true, false,
-				ArtefactOwner.LAUNCHER);
+				"EntityCulling", "1.0", "a".repeat(64), "entityculling.jar");
 
 		ModPackCompare.Report report = ModPackCompare.compare(List.of(entityculling), List.of(),
 				List.of());
@@ -165,7 +153,7 @@ class ModPackCompareTest {
 		// Die Datei heisst "sodium-0.6.0.jar" und die Allowlist nennt nur den
 		// Dateinamen - weder die Mod-ID noch der Anzeigename stehen drin.
 		ModPackCompare.LoadedMod sodium = new ModPackCompare.LoadedMod("sodium", "Sodium",
-				"0.6.0", "a".repeat(64), "sodium-0.6.0.jar", false, true, ArtefactOwner.PLAYER);
+				"0.6.0", "a".repeat(64), "sodium-0.6.0.jar");
 
 		ModPackCompare.Report report = ModPackCompare.compare(List.of(sodium),
 				List.of(entry("sodium-0.6.0", null, null, null)), List.of());
@@ -174,14 +162,42 @@ class ModPackCompareTest {
 		assertEquals(List.of(), report.notLoaded());
 	}
 
+	@Test
+	void aJarThatIsNotLoadedIsNoFinding() {
+		// Eine JAR in der Instanz, die der Loader nicht geladen hat, laeuft nicht
+		// im Spiel - die Pruefung meldet sie nicht als Abweichung. Der Entwurf
+		// der Allowlist nimmt sie trotzdem auf (siehe AllowlistWriterTest).
+		ModPackCompare.LoadedMod asleep = new ModPackCompare.LoadedMod("sleepy", "Sleepy",
+				"1.0", "a".repeat(64), "sleepy.jar", false);
+
+		ModPackCompare.Report report = ModPackCompare.compare(List.of(asleep), List.of(),
+				List.of());
+
+		assertTrue(report.matches(), "eine nicht geladene JAR ist keine Abweichung");
+		assertEquals(0, report.loaded(), "geladen ist nur, was laeuft");
+	}
+
+	@Test
+	void aJarThatIsNotLoadedDoesNotCountAsLoaded() {
+		// Der Eintrag der Allowlist, zu dem nur die nicht geladene JAR gehoert,
+		// steht weiterhin unter "nicht geladen" - die JAR macht ihn nicht zum
+		// laufenden Teil des Spiels.
+		ModPackCompare.LoadedMod asleep = new ModPackCompare.LoadedMod("sleepy", "Sleepy",
+				"1.0", "a".repeat(64), "sleepy.jar", false);
+
+		ModPackCompare.Report report = ModPackCompare.compare(List.of(asleep),
+				List.of(entry("Sleepy", "sleepy", null, null)), List.of());
+
+		assertEquals(List.of("Sleepy"), report.notLoaded());
+	}
+
 	/** A mod that is loaded. */
 	private static ModPackCompare.LoadedMod mod(String id, String name, String version, String hash) {
-		return new ModPackCompare.LoadedMod(id, name, version, hash, id + ".jar", false, true,
-				ArtefactOwner.PLAYER);
+		return new ModPackCompare.LoadedMod(id, name, version, hash, id + ".jar");
 	}
 
 	/** An entry of the allow list. */
 	private static ScConfig.AllowedEntry entry(String name, String id, String version, String hash) {
-		return new ScConfig.AllowedEntry(name, id, null, hash, version, null, null, null, "launcher");
+		return new ScConfig.AllowedEntry(name, id, null, hash, version, null, null, null);
 	}
 }

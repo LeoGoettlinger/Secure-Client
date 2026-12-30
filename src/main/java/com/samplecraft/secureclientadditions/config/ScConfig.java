@@ -26,21 +26,6 @@ public final class ScConfig {
 	 */
 	public static final int MAX_CHECK_INTERVAL_TICKS = 20 * 300;
 
-	/** The name of the owner that stands for the mod pack itself. */
-	public static final String OWNER_MODPACK = "modpack";
-
-	/** The name of the owner that stands for the launcher of the player. */
-	public static final String OWNER_LAUNCHER = "launcher";
-
-	/**
-	 * The name of the owner that stands for the player himself.
-	 *
-	 * <p>A file of the player is allowed, but the client does not manage it: it neither
-	 * installs it nor replaces it. It is also never blocked - the entry says that the file
-	 * is wanted.</p>
-	 */
-	public static final String OWNER_PLAYER = "player";
-
 	/**
 	 * A single entry of the allow list (mod, resource pack, shader or java agent).
 	 *
@@ -53,13 +38,15 @@ public final class ScConfig {
 	 * the jar. They can be different - the pack calls the voice chat {@code simple-voice-chat},
 	 * the mod itself calls itself {@code voicechat}. Both are compared.</p>
 	 *
-	 * <p>{@code owner} says who is in charge of the file. {@code modpack} means that the mod
-	 * pack owns it: the client installs it, updates it and replaces it. {@code launcher} means
-	 * that the launcher of the player owns it - the official NoRisk launcher keeps the mods of
-	 * a profile in its own mod cache and puts the mods of a mod pack into the mods folder of
-	 * the instance. Such a file is never installed by the client: it would end up twice in the
-	 * game, and the game refuses to start with two copies of the same mod. The client only
-	 * checks it - the name, and the hash and the version when the allow list names them.</p>
+	 * <p>An entry carries no origin. Every entry counts the same: the check compares every
+	 * installed file with the allow list, wherever it lies and whoever put it there, and a
+	 * file that does not fit is reported - never touched, never downloaded. An
+	 * {@code owner} field from an older allow list is simply not read any more.</p>
+	 *
+	 * <p>{@code optional} says that the artefact may be missing. An entry that is not
+	 * optional has to be installed - if it is not there, the check reports it as missing
+	 * and the player may not join the server. An optional entry is only checked when it
+	 * is there: installed, it has to fit - name, file, hash and version.</p>
 	 *
 	 * <p>{@code versionFromJar} says that the version of the entry was read from the
 	 * {@code fabric.mod.json} of the jar. A version that comes from the official pack is a
@@ -68,29 +55,29 @@ public final class ScConfig {
 	 * does not change an entry behind the back of the administrator.</p>
 	 */
 	public record AllowedEntry(String name, String id, String modId, String sha256, String version, String file,
-			String target, String url, String owner, boolean versionFromJar) {
+			String target, String url, boolean versionFromJar, boolean optional) {
 		/**
-		 * Creates an entry that belongs to the mod pack.
-		 *
-		 * <p>Without a named owner the mod pack is in charge of the file - that is the rule
-		 * that was in force before the owners were introduced.</p>
-		 */
-		public AllowedEntry(String name, String id, String modId, String sha256, String version, String file,
-				String target, String url) {
-			this(name, id, modId, sha256, version, file, target, url, OWNER_MODPACK);
-		}
-
-		/**
-		 * Creates an entry without a named owner.
+		 * Creates an entry without the markers.
 		 *
 		 * <p>Without a marker the version is assumed to come from the jar - that is the rule
 		 * of the allow list: an entry that names a version must name a version that the
 		 * client can read from the mod itself.</p>
 		 */
 		public AllowedEntry(String name, String id, String modId, String sha256, String version, String file,
-				String target, String url, String owner) {
-			this(name, id, modId, sha256, version, file, target, url, owner,
-					version != null && !version.isBlank());
+				String target, String url) {
+			this(name, id, modId, sha256, version, file, target, url,
+					version != null && !version.isBlank(), false);
+		}
+
+		/**
+		 * Creates an entry that is not optional.
+		 *
+		 * <p>Kept so that the older style of calling the entry keeps working - an entry
+		 * that was written before the marker existed is not optional.</p>
+		 */
+		public AllowedEntry(String name, String id, String modId, String sha256, String version, String file,
+				String target, String url, boolean versionFromJar) {
+			this(name, id, modId, sha256, version, file, target, url, versionFromJar, false);
 		}
 
 		public boolean hasHash() {
@@ -114,59 +101,6 @@ public final class ScConfig {
 		}
 
 		/**
-		 * Whether the launcher of the player is in charge of the file.
-		 *
-		 * <p>The official NoRisk launcher manages the mods of the official packs itself and
-		 * puts the mods of a mod pack into the mods folder of the instance. The client must
-		 * not install such a file a second time - the game refuses to start with two copies
-		 * of the same mod.</p>
-		 *
-		 * @return whether the launcher owns the file
-		 */
-		public boolean isLauncherOwned() {
-			return owner != null && OWNER_LAUNCHER.equalsIgnoreCase(owner.trim());
-		}
-
-		/**
-		 * Whether the player himself is in charge of the file.
-		 *
-		 * <p>Such a file is allowed - the entry says so - but the client does not manage
-		 * it: it is not downloaded, not replaced and not restored. It is also never
-		 * blocked, because the entry allows it.</p>
-		 *
-		 * @return whether the player owns the file
-		 */
-		public boolean isPlayerOwned() {
-			return owner != null && OWNER_PLAYER.equalsIgnoreCase(owner.trim());
-		}
-
-		/**
-		 * Whether the client is in charge of the file.
-		 *
-		 * <p>That is the case for the entries of the mod pack: the client installs them,
-		 * updates them and replaces them when they do not fit.</p>
-		 *
-		 * @return whether the mod pack owns the file
-		 */
-		public boolean isModPackOwned() {
-			return !isLauncherOwned() && !isPlayerOwned();
-		}
-
-		/**
-		 * Whether the entry may be downloaded at all.
-		 *
-		 * <p>A file without a SHA-256 in the allow list cannot be checked. Such a file is never
-		 * downloaded - otherwise a wrong file would end up in the game. The allow list has to
-		 * name the hash of every file it allows.</p>
-		 *
-		 * <p>A file that the launcher owns is never downloaded by the client either: the
-		 * launcher delivers it, and a second copy in the game would keep it from starting.</p>
-		 */
-		public boolean isDownloadable() {
-			return hasSource() && hasHash() && isModPackOwned();
-		}
-
-		/**
 		 * Whether a file matches the hash of the entry.
 		 *
 		 * <p>An entry without a SHA-256 matches every file. That is the case for the files
@@ -174,8 +108,8 @@ public final class ScConfig {
 		 * what the mod pack allows. If the mod pack names no hash, there is nothing to
 		 * compare - the file stays as it is.</p>
 		 *
-		 * <p>This is not about downloading. A file is only downloaded when the entry names
-		 * its hash - see {@link #isDownloadable()}.</p>
+		 * <p>An entry without a hash allows every file of the mod it names; the check then
+		 * compares the name (and the file, when the entry names one) only.</p>
 		 *
 		 * @param hash the hash of the file
 		 * @return whether the file matches
@@ -185,7 +119,10 @@ public final class ScConfig {
 		}
 
 		public boolean matchesName(String other) {
-			if (other == null) {
+			// Eine leere Angabe benennt keine Mod. Ohne diese Regel wuerde eine
+			// leere ID auf jeden Eintrag mit leerer modId passen - also auf
+			// fast jeden Eintrag - und eine Datei ohne ID gaelte als benannt.
+			if (other == null || other.isBlank()) {
 				return false;
 			}
 
@@ -750,8 +687,8 @@ public final class ScConfig {
 					string(entry, "file", ""),
 					string(entry, "target", ""),
 					string(entry, "url", ""),
-					string(entry, "owner", OWNER_MODPACK),
-					bool(entry, "versionFromJar", !string(entry, "version", "").isBlank())
+					bool(entry, "versionFromJar", !string(entry, "version", "").isBlank()),
+					bool(entry, "optional", false)
 			));
 		}
 

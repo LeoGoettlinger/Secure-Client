@@ -38,6 +38,24 @@ class ModInfoTest {
 	}
 
 	@Test
+	void derNameWirdGelesen() {
+		assertEquals("Doomsday Client", ModInfo.nameOf(METADATA));
+	}
+
+	@Test
+	void dieVersionWirdGelesen() {
+		assertEquals("1.0.0", ModInfo.versionOf(METADATA));
+	}
+
+	@Test
+	void fehlendeFelderSindNull() {
+		assertEquals(null, ModInfo.nameOf("{\"schemaVersion\": 1}"));
+		assertEquals(null, ModInfo.versionOf("{\"schemaVersion\": 1}"));
+		assertEquals(null, ModInfo.nameOf(null));
+		assertEquals(null, ModInfo.versionOf("kein json"));
+	}
+
+	@Test
 	void aFileWithoutAnIdHasNone() {
 		assertEquals(null, ModInfo.idOf("{\"schemaVersion\": 1}"));
 	}

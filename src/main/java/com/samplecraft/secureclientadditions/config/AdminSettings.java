@@ -36,7 +36,6 @@ public final class AdminSettings {
 
 	private final Path file;
 	private boolean checksForMe;
-	private boolean dryRun;
 	private boolean applyBlocklist = true;
 	private boolean reportToServer = true;
 	private List<String> allowedIds = new ArrayList<>();
@@ -94,7 +93,6 @@ public final class AdminSettings {
 			}
 
 			settings.checksForMe = bool(object, "checksForMe", false);
-			settings.dryRun = bool(object, "dryRun", false);
 			settings.applyBlocklist = bool(object, "applyBlocklist", true);
 			settings.reportToServer = bool(object, "reportToServer", true);
 			settings.allowedIds = strings(object, "allowedIds");
@@ -188,7 +186,6 @@ public final class AdminSettings {
 		StringBuilder builder = new StringBuilder();
 		builder.append("{\n");
 		builder.append("  \"checksForMe\": ").append(this.checksForMe).append(",\n");
-		builder.append("  \"dryRun\": ").append(this.dryRun).append(",\n");
 		builder.append("  \"applyBlocklist\": ").append(this.applyBlocklist).append(",\n");
 		builder.append("  \"reportToServer\": ").append(this.reportToServer).append(",\n");
 		builder.append("  \"allowedIds\": ").append(list(this.allowedIds)).append(",\n");
@@ -224,19 +221,6 @@ public final class AdminSettings {
 
 	public void setChecksForMe(boolean value) {
 		this.checksForMe = value;
-	}
-
-	/**
-	 * Whether the findings are only reported and nothing is blocked.
-	 *
-	 * @return whether the client only reports
-	 */
-	public boolean dryRun() {
-		return this.dryRun;
-	}
-
-	public void setDryRun(boolean value) {
-		this.dryRun = value;
 	}
 
 	/**

@@ -19,6 +19,16 @@ public final class ScConfigService {
 	private volatile long lastFetch;
 	private volatile boolean loaded;
 
+	/**
+	 * The allow list of the mod pack, as it was read.
+	 *
+	 * <p>The text is needed for the draft of the allow list: the draft replaces the
+	 * four lists of this file and keeps everything else - the comment of the file, the
+	 * block list and the settings of the mod pack. Those cannot be rebuilt from the
+	 * parsed lists.</p>
+	 */
+	private volatile String allowlistText;
+
 	private ScConfigService() {
 		this.repository = new ModPackRepository();
 	}
@@ -37,6 +47,15 @@ public final class ScConfigService {
 
 	public long lastFetch() {
 		return lastFetch;
+	}
+
+	/**
+	 * The allow list of the mod pack, as it was read.
+	 *
+	 * @return the text of the file, or {@code null} when it was not read
+	 */
+	public String allowlistText() {
+		return allowlistText;
 	}
 
 	/**
@@ -72,6 +91,7 @@ public final class ScConfigService {
 
 			ScConfig.Data merged = ScConfig.merge(main, allowlist, usernames, functions, bans, admins);
 			this.config = merged;
+			this.allowlistText = allowlist;
 			this.lastFetch = System.currentTimeMillis();
 
 			// Die Konfiguration gilt nur als gelesen, wenn wenigstens die Hauptdatei

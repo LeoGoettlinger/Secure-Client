@@ -43,7 +43,25 @@ jobs:
         run: |
           set -o pipefail
 
-          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+          # Die Tests laufen im Build-Workflow. Sie werden hier nicht wiederholt:
+          # zehn Jobs, die gleichzeitig bauen, machen den Lauf unzuverlaessig, und
+          # der Build-Workflow prueft die Tests ohnehin.
+          #
+          # Der Build wird zweimal versucht: ein Fehler im Netz - beim Download
+          # einer Abhaengigkeit - darf den Test nicht kippen.
+          BUILT=0
+
+          for ATTEMPT in 1 2; do
+            if ./gradlew build -x test --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              BUILT=1
+              break
+            fi
+
+            echo "::warning title=Gradle::Der Build ist beim Versuch ${ATTEMPT} fehlgeschlagen - er wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$BUILT" -ne 1 ]; then
             {
               echo "### Build log"
               echo
@@ -52,7 +70,10 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
-            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            # Die Annotation nennt den Grund des Fehlschlags - nicht nur den
+            # Stacktrace, der am Ende des Logs steht.
+            echo "::error title=Gradle::$(grep -A 25 'What went wrong' "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
+            echo "::error title=Gradle-Ende::$(tail -c 2000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
             exit 1
           fi
 
@@ -314,7 +335,25 @@ jobs:
         run: |
           set -o pipefail
 
-          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+          # Die Tests laufen im Build-Workflow. Sie werden hier nicht wiederholt:
+          # zehn Jobs, die gleichzeitig bauen, machen den Lauf unzuverlaessig, und
+          # der Build-Workflow prueft die Tests ohnehin.
+          #
+          # Der Build wird zweimal versucht: ein Fehler im Netz - beim Download
+          # einer Abhaengigkeit - darf den Test nicht kippen.
+          BUILT=0
+
+          for ATTEMPT in 1 2; do
+            if ./gradlew build -x test --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              BUILT=1
+              break
+            fi
+
+            echo "::warning title=Gradle::Der Build ist beim Versuch ${ATTEMPT} fehlgeschlagen - er wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$BUILT" -ne 1 ]; then
             {
               echo "### Build log"
               echo
@@ -323,7 +362,10 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
-            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            # Die Annotation nennt den Grund des Fehlschlags - nicht nur den
+            # Stacktrace, der am Ende des Logs steht.
+            echo "::error title=Gradle::$(grep -A 25 'What went wrong' "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
+            echo "::error title=Gradle-Ende::$(tail -c 2000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
             exit 1
           fi
 
@@ -416,6 +458,9 @@ jobs:
             echo "NO_GAME_PID" > "$RUNNER_TEMP/attach.txt"
           fi
 
+          # Der Zustand des Spiels wird festgehalten, bevor es beendet wird:
+          bash scripts/runtime_diagnose.sh client.log diagnosis.txt || true
+
           pkill -f KnotClient || true
           pkill -f runClient || true
           kill "$RUN_PID" 2>/dev/null || true
@@ -507,7 +552,25 @@ jobs:
         run: |
           set -o pipefail
 
-          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+          # Die Tests laufen im Build-Workflow. Sie werden hier nicht wiederholt:
+          # zehn Jobs, die gleichzeitig bauen, machen den Lauf unzuverlaessig, und
+          # der Build-Workflow prueft die Tests ohnehin.
+          #
+          # Der Build wird zweimal versucht: ein Fehler im Netz - beim Download
+          # einer Abhaengigkeit - darf den Test nicht kippen.
+          BUILT=0
+
+          for ATTEMPT in 1 2; do
+            if ./gradlew build -x test --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              BUILT=1
+              break
+            fi
+
+            echo "::warning title=Gradle::Der Build ist beim Versuch ${ATTEMPT} fehlgeschlagen - er wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$BUILT" -ne 1 ]; then
             {
               echo "### Build log"
               echo
@@ -516,7 +579,10 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
-            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            # Die Annotation nennt den Grund des Fehlschlags - nicht nur den
+            # Stacktrace, der am Ende des Logs steht.
+            echo "::error title=Gradle::$(grep -A 25 'What went wrong' "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
+            echo "::error title=Gradle-Ende::$(tail -c 2000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
             exit 1
           fi
 
@@ -632,7 +698,7 @@ jobs:
             done
 
             for _ in $(seq 1 60); do
-              if grep -q "Blocked not allowed Mod:.*doomsday-client-1.0.0.jar" "client-attempt-${ATTEMPT}.log"; then
+              if grep -q "Not allowed Mod:.*doomsday-client-1.0.0.jar" "client-attempt-${ATTEMPT}.log"; then
                 REPORTED=1
                 break
               fi
@@ -642,6 +708,9 @@ jobs:
 
             # Dem Logger noch einen Moment geben, die letzten Zeilen zu schreiben.
             sleep 5
+
+            # Der Zustand des Spiels wird festgehalten, bevor es beendet wird:
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt || true
 
             pkill -f KnotClient || true
             pkill -f runClient || true
@@ -664,7 +733,7 @@ jobs:
             echo "### Client log"
             echo
             echo '```'
-            grep -E "Not allowed|Blocked not allowed|reset to the allowed state|locked|Secure Client|Configuration|doomsday" client.log | head -30
+            grep -E "Not allowed|The check found|reset to the allowed state|locked|Secure Client|Configuration|doomsday" client.log | head -30
             echo '```'
             echo
             echo "### Ende des Logs"
@@ -692,15 +761,15 @@ jobs:
         run: |
           set -uo pipefail
 
-          if [ -e run/mods/doomsday-client-1.0.0.jar ]; then
-            echo "::error title=Hack client::The hack client is still in the mods folder"
+          # Der Client aendert keine Datei: die Mod liegt unveraendert im Ordner und
+          # wird nur als Verstoss gemeldet. Umbenannt (`.disabled`) wird nichts mehr.
+          if [ ! -e run/mods/doomsday-client-1.0.0.jar ]; then
+            echo "::error title=Hack client::The hack client file is gone - the client must not change files"
             exit 1
           fi
 
-          # Gesperrt heisst umbenannt: die Datei liegt noch da, der Loader nimmt sie
-          # aber nicht mehr mit.
-          if ! ls run/mods/doomsday-client-1.0.0.jar.disabled* >/dev/null 2>&1; then
-            echo "::error title=Hack client::The hack client was not renamed: $(ls run/mods | tr '\n' ' ')"
+          if ls run/mods/doomsday-client-1.0.0.jar.disabled* >/dev/null 2>&1; then
+            echo "::error title=Hack client::The hack client was renamed - the client must not rename files: $(ls run/mods | tr '\n' ' ')"
             exit 1
           fi
 
@@ -709,12 +778,12 @@ jobs:
             exit 1
           fi
 
-          if ! grep -q "Blocked not allowed Mod:.*doomsday-client-1.0.0.jar" client.log; then
-            echo "::error title=Hack client::The hack client was not blocked"
+          if ! grep -q "Not allowed Mod:.*Doomsday Client.*doomsday-client-1.0.0.jar" client.log; then
+            echo "::error title=Hack client::The hack client was not reported with its file name"
             exit 1
           fi
 
-          echo "The hack client was found and blocked"
+          echo "The hack client was found and reported - its file was not changed"
 
       - name: Show what the client did
         if: always()
@@ -732,7 +801,7 @@ jobs:
             echo "### Ausschnitt aus dem Client-Log"
             echo
             echo '```'
-            grep -E "Not allowed|Blocked not allowed|Secure Client|Configuration|Mod pack|Exception|ERROR|doomsday" client.log | head -40
+            grep -E "Not allowed|The check found|Secure Client|Configuration|Mod pack|Exception|ERROR|doomsday" client.log | head -40
             echo '```'
             echo
             echo "### Die Mods, die der Loader geladen hat"
@@ -746,7 +815,7 @@ jobs:
           # wird von GitHub verworfen - deshalb steht hinter jedem Wert noch ein Text,
           # damit die Zeile nicht leer bleibt.
           echo "::error title=Mods-Ordner::$(ls run/mods 2>&1 | tr '\n' ' ' | cut -c1-200) (leer, wenn die Mod entfernt wurde)"
-          echo "::error title=Sperrung::$(grep -E 'Blocked not allowed|is locked|could not be blocked|set to the allowed state|A reset is already' client.log | tr '\n' ' | ' | cut -c1-700) (keine Zeile, wenn nichts gesperrt wurde)"
+          echo "::error title=Verstoesse im Detail::$(grep -E 'The check found|Not allowed' client.log | tr '\n' ' | ' | cut -c1-700) (keine Zeile, wenn alles erlaubt ist)"
           echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log | tr '\n' ' | ' | cut -c1-700) (keine Zeile, wenn nichts gemeldet wurde)"
           echo "::error title=Loader::$(grep -iE 'loading [0-9]+ mods' client.log | tr '\n' ' | ' | cut -c1-400) (der Loader listet die geladenen Mods beim Start)"
           echo "::error title=Ende des Logs::$(tail -3 client.log | tr '\n' ' | ' | cut -c1-600)"
@@ -792,7 +861,25 @@ jobs:
         run: |
           set -o pipefail
 
-          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+          # Die Tests laufen im Build-Workflow. Sie werden hier nicht wiederholt:
+          # zehn Jobs, die gleichzeitig bauen, machen den Lauf unzuverlaessig, und
+          # der Build-Workflow prueft die Tests ohnehin.
+          #
+          # Der Build wird zweimal versucht: ein Fehler im Netz - beim Download
+          # einer Abhaengigkeit - darf den Test nicht kippen.
+          BUILT=0
+
+          for ATTEMPT in 1 2; do
+            if ./gradlew build -x test --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              BUILT=1
+              break
+            fi
+
+            echo "::warning title=Gradle::Der Build ist beim Versuch ${ATTEMPT} fehlgeschlagen - er wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$BUILT" -ne 1 ]; then
             {
               echo "### Build log"
               echo
@@ -801,7 +888,10 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
-            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            # Die Annotation nennt den Grund des Fehlschlags - nicht nur den
+            # Stacktrace, der am Ende des Logs steht.
+            echo "::error title=Gradle::$(grep -A 25 'What went wrong' "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
+            echo "::error title=Gradle-Ende::$(tail -c 2000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
             exit 1
           fi
 
@@ -892,17 +982,21 @@ jobs:
 
           FOUND=0
 
-          # Der Client muss erst starten, dann den Agenten finden und dann das Spiel
-          # stoppen. Auf einem ausgelasteten Laeufer dauert das laenger als die
+          # Der Client muss erst starten, dann den Agenten finden und ihn als
+          # Verstoss melden. Das Spiel laeuft weiter - gestoppt wird es nicht mehr.
+          # Auf einem ausgelasteten Laeufer dauert das laenger als die
           # vier Minuten, die der Test vorher wartete.
           for _ in $(seq 1 90); do
-            if grep -q "The violations could not be blocked" client.log; then
+            if grep -q "Not allowed Injection" client.log; then
               FOUND=1
               break
             fi
 
             sleep 5
           done
+
+          # Der Zustand des Spiels wird festgehalten, bevor es beendet wird:
+          bash scripts/runtime_diagnose.sh client.log diagnosis.txt || true
 
           pkill -f KnotClient || true
           pkill -f runClient || true
@@ -923,7 +1017,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$FOUND" -ne 1 ]; then
-            echo "::error title=Injection::The game was not stopped, although an agent was loaded"
+            echo "::error title=Injection::The agent was not reported, although it was loaded"
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt annotate || true
             grep -E "Not allowed|could not be blocked|Exception" client.log | head -30
             exit 1
           fi
@@ -944,8 +1039,16 @@ jobs:
             exit 1
           fi
 
-          if ! grep -q "The violations could not be blocked" client.log; then
-            echo "::error title=Injection::The game was not stopped"
+          # The game must NOT stop any more: the agent is a finding like every other
+          # file. The player cannot join a server while it is there, and the server
+          # kicks him - but the game itself keeps running.
+          if grep -q "The violations could not be blocked" client.log; then
+            echo "::error title=Injection::The game was stopped - a finding must not stop it"
+            exit 1
+          fi
+
+          if ! grep -q "The check found" client.log; then
+            echo "::error title=Injection::The problems were not counted in the log"
             exit 1
           fi
 
@@ -956,7 +1059,7 @@ jobs:
             exit 1
           fi
 
-          echo "The agent was found and the game was stopped"
+          echo "The agent was found and reported - the game was not stopped"
 
       - name: Show what the client did
         if: always()
@@ -1015,7 +1118,25 @@ jobs:
         run: |
           set -o pipefail
 
-          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+          # Die Tests laufen im Build-Workflow. Sie werden hier nicht wiederholt:
+          # zehn Jobs, die gleichzeitig bauen, machen den Lauf unzuverlaessig, und
+          # der Build-Workflow prueft die Tests ohnehin.
+          #
+          # Der Build wird zweimal versucht: ein Fehler im Netz - beim Download
+          # einer Abhaengigkeit - darf den Test nicht kippen.
+          BUILT=0
+
+          for ATTEMPT in 1 2; do
+            if ./gradlew build -x test --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              BUILT=1
+              break
+            fi
+
+            echo "::warning title=Gradle::Der Build ist beim Versuch ${ATTEMPT} fehlgeschlagen - er wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$BUILT" -ne 1 ]; then
             {
               echo "### Build log"
               echo
@@ -1024,7 +1145,10 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
-            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            # Die Annotation nennt den Grund des Fehlschlags - nicht nur den
+            # Stacktrace, der am Ende des Logs steht.
+            echo "::error title=Gradle::$(grep -A 25 'What went wrong' "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
+            echo "::error title=Gradle-Ende::$(tail -c 2000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
             exit 1
           fi
 
@@ -1123,7 +1247,7 @@ jobs:
           make_mod "voicechat" "Simple Voice Chat" "1.0.0" \
             "$MODS/simple-voice-chat-OLnMVWXy.jar"
 
-          # 3. Ein Hack Client im Ordner des Launchers. Er muss erkannt und entfernt werden.
+          # 3. Ein Hack Client im Ordner des Launchers. Er muss erkannt und gemeldet werden.
           make_mod "doomsday" "Doomsday Client" "1.0.0" "$MODS/doomsday-client-1.0.0.jar"
 
           # 4. Ein zweiter Hack Client, den der Launcher ueber fabric.addMods laedt. Er
@@ -1161,14 +1285,17 @@ jobs:
           # Der Client muss erst starten. Auf einem ausgelasteten Laeufer dauert
           # das laenger - der Test wartet deshalb zehn Minuten.
           for _ in $(seq 1 120); do
-            if [ ! -e "run/nrc-instance/profiles/Fabric 26.3/mods/nrc-26.3-fabric/doomsday-client-1.0.0.jar" ] \
-               && [ ! -e "run/nrc-instance/profiles/Fabric 26.3/extra/doomsday-add.jar" ]; then
+            if grep -q "Not allowed Mod: Mod 'Doomsday Client'" client.log \
+               && grep -q "Not allowed Mod: Mod 'Doomsday Add'" client.log; then
               FOUND=1
               break
             fi
 
             sleep 5
           done
+
+          # Der Zustand des Spiels wird festgehalten, bevor es beendet wird:
+          bash scripts/runtime_diagnose.sh client.log diagnosis.txt || true
 
           pkill -f KnotClient || true
           pkill -f runClient || true
@@ -1178,7 +1305,7 @@ jobs:
             echo "### Client log"
             echo
             echo '```'
-            grep -E "Not allowed|Blocked not allowed|Secure Client|Configuration|Exception|ERROR" client.log | head -30
+            grep -E "Not allowed|The check found|Secure Client|Configuration|Exception|ERROR" client.log | head -30
             echo '```'
             echo
             echo "### Ende des Logs"
@@ -1189,8 +1316,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$FOUND" -ne 1 ]; then
-            echo "::error title=NoRisk-Layout::Der Hack Client wurde nicht entfernt"
-            grep -E "Not allowed|Blocked not allowed|Exception" client.log | head -30
+            echo "::error title=NoRisk-Layout::Die Hack Clients wurden nicht gemeldet"
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt annotate || true
+            grep -E "Not allowed|The check found|Exception" client.log | head -30
             exit 1
           fi
 
@@ -1228,32 +1356,23 @@ jobs:
             exit 1
           fi
 
-          if ! grep -q "Blocked not allowed Mod:.*nrc-26.3-fabric/doomsday-client-1.0.0.jar" client.log; then
-            echo "::error title=NoRisk-Layout::Der Hack Client wurde nicht aus dem Ordner des Launchers entfernt"
-            exit 1
-          fi
-
-          # Der Hack Client aus fabric.addMods muss genauso erkannt und entfernt werden.
+          # Der Hack Client aus fabric.addMods muss genauso erkannt und gemeldet werden
+          # wie der aus dem Ordner des Launchers - der Ordner entscheidet nichts.
           if ! grep -q "Not allowed Mod: Mod 'Doomsday Add'" client.log; then
             echo "::error title=NoRisk-Layout::Der Hack Client aus fabric.addMods wurde nicht gemeldet"
             exit 1
           fi
 
-          if ! grep -q "Blocked not allowed Mod:.*extra/doomsday-add.jar" client.log; then
-            echo "::error title=NoRisk-Layout::Der Hack Client aus fabric.addMods wurde nicht gesperrt"
+          # Der Client aendert keine Datei: beide Hack Clients liegen unveraendert da,
+          # umbenannt (`.disabled`) wird nichts, geloescht wird nichts.
+          if [ ! -e "$MODS/doomsday-client-1.0.0.jar" ] || [ ! -e "run/nrc-instance/profiles/Fabric 26.3/extra/doomsday-add.jar" ]; then
+            echo "::error title=NoRisk-Layout::Eine Datei wurde veraendert - der Client darf keine Datei anfassen"
             exit 1
           fi
 
-          if [ -e "$MODS/doomsday-client-1.0.0.jar" ] || [ -e "run/nrc-instance/profiles/Fabric 26.3/extra/doomsday-add.jar" ]; then
-            echo "::error title=NoRisk-Layout::Ein Hack Client ist noch da"
-            exit 1
-          fi
-
-          # Gesperrt heisst umbenannt: die Dateien liegen noch da, werden aber nicht
-          # mehr geladen.
-          if ! ls "$MODS"/doomsday-client-1.0.0.jar.disabled* >/dev/null 2>&1 \
-             || ! ls "run/nrc-instance/profiles/Fabric 26.3/extra/"doomsday-add.jar.disabled* >/dev/null 2>&1; then
-            echo "::error title=NoRisk-Layout::Ein Hack Client wurde nicht umbenannt: $(ls "$MODS" | tr '\n' ' ')"
+          if ls "$MODS"/doomsday-client-1.0.0.jar.disabled* >/dev/null 2>&1 \
+             || ls "run/nrc-instance/profiles/Fabric 26.3/extra/"doomsday-add.jar.disabled* >/dev/null 2>&1; then
+            echo "::error title=NoRisk-Layout::Eine Datei wurde umbenannt - der Client benennt nichts um"
             exit 1
           fi
 
@@ -1266,6 +1385,7 @@ jobs:
           # die Mod ihre Mods sucht.
           if ! grep -q "The mods of the game are in .*profiles/Fabric 26.3/mods/nrc-26.3-fabric" client.log; then
             echo "::error title=NoRisk-Layout::Die Mod prueft nicht den Ordner des Launchers"
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt annotate || true
             grep -E "The mods of the game are in" client.log | head -5
             exit 1
           fi
@@ -1282,6 +1402,7 @@ jobs:
           # seine Mods liest.
           if grep -q "The mod is not a file that the loader reads" client.log; then
             echo "::error title=NoRisk-Layout::Das Selbst-Update benutzt den Ordner des Spiels statt den des Launchers"
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt annotate || true
             grep -E "The mod is not a file that the loader reads|not updated" client.log | head -5
             exit 1
           fi
@@ -1303,7 +1424,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
           echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log 2>/dev/null | tr '\n' ' | ' | cut -c1-700)"
-          echo "::error title=Sperrung::$(grep -E 'Blocked not allowed' client.log 2>/dev/null | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Verstoesse::$(grep -E 'The check found|Not allowed' client.log 2>/dev/null | tr '\n' ' | ' | cut -c1-700)"
           echo "::error title=Ordner::$(ls run/nrc-instance/profiles/Fabric 26.3/mods/nrc-26.3-fabric 2>&1 | tr '\n' ' ' | cut -c1-300)"
           echo "::error title=Log-Ende::$(tail -c 3000 client.log 2>/dev/null | tr '\n' ' ' | cut -c1-900)"
           echo "::error title=Log-Anfang::$(head -c 2000 client.log 2>/dev/null | tr '\n' ' ' | cut -c1-900)"
@@ -1338,7 +1459,25 @@ jobs:
         run: |
           set -o pipefail
 
-          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+          # Die Tests laufen im Build-Workflow. Sie werden hier nicht wiederholt:
+          # zehn Jobs, die gleichzeitig bauen, machen den Lauf unzuverlaessig, und
+          # der Build-Workflow prueft die Tests ohnehin.
+          #
+          # Der Build wird zweimal versucht: ein Fehler im Netz - beim Download
+          # einer Abhaengigkeit - darf den Test nicht kippen.
+          BUILT=0
+
+          for ATTEMPT in 1 2; do
+            if ./gradlew build -x test --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              BUILT=1
+              break
+            fi
+
+            echo "::warning title=Gradle::Der Build ist beim Versuch ${ATTEMPT} fehlgeschlagen - er wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$BUILT" -ne 1 ]; then
             {
               echo "### Build log"
               echo
@@ -1347,7 +1486,10 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
-            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            # Die Annotation nennt den Grund des Fehlschlags - nicht nur den
+            # Stacktrace, der am Ende des Logs steht.
+            echo "::error title=Gradle::$(grep -A 25 'What went wrong' "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
+            echo "::error title=Gradle-Ende::$(tail -c 2000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
             exit 1
           fi
 
@@ -1430,13 +1572,17 @@ jobs:
           # Der Client muss erst starten. Auf einem ausgelasteten Laeufer dauert
           # das laenger - der Test wartet deshalb zehn Minuten.
           for _ in $(seq 1 120); do
-            if [ ! -e run/resourcepacks/evil-pack.zip ] && [ ! -e run/shaderpacks/evil-shader.zip ]; then
+            if grep -q "Not allowed Resource Pack" client.log \
+               && grep -q "Not allowed Shader" client.log; then
               FOUND=1
               break
             fi
 
             sleep 5
           done
+
+          # Der Zustand des Spiels wird festgehalten, bevor es beendet wird:
+          bash scripts/runtime_diagnose.sh client.log diagnosis.txt || true
 
           pkill -f KnotClient || true
           pkill -f runClient || true
@@ -1446,7 +1592,7 @@ jobs:
             echo "### Client log"
             echo
             echo '```'
-            grep -E "Not allowed|Blocked not allowed|Secure Client|Configuration|Exception|ERROR" client.log | head -30
+            grep -E "Not allowed|The check found|Secure Client|Configuration|Exception|ERROR" client.log | head -30
             echo '```'
             echo
             echo "### Ende des Logs"
@@ -1457,8 +1603,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$FOUND" -ne 1 ]; then
-            echo "::error title=Resource Packs::Der nicht erlaubte Resource Pack oder Shader wurde nicht gesperrt"
-            grep -E "Not allowed|Blocked not allowed|Exception" client.log | head -30
+            echo "::error title=Resource Packs::Der nicht erlaubte Resource Pack oder Shader wurde nicht gemeldet"
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt annotate || true
+            grep -E "Not allowed|The check found|Exception" client.log | head -30
             exit 1
           fi
 
@@ -1477,21 +1624,26 @@ jobs:
             exit 1
           fi
 
-          if ! grep -q "Blocked not allowed Resource Pack" client.log; then
-            echo "::error title=Resource Packs::Der nicht erlaubte Resource Pack wurde nicht gesperrt"
+          if ! grep -q "Not allowed Resource Pack: Resource Pack 'evil-pack.zip'" client.log; then
+            echo "::error title=Resource Packs::Der nicht erlaubte Resource Pack wurde nicht gemeldet"
             exit 1
           fi
 
-          if ! grep -q "Blocked not allowed Shader" client.log; then
-            echo "::error title=Resource Packs::Der nicht erlaubte Shader wurde nicht gesperrt"
+          if ! grep -q "Not allowed Shader: Shader 'evil-shader.zip'" client.log; then
+            echo "::error title=Resource Packs::Der nicht erlaubte Shader wurde nicht gemeldet"
             exit 1
           fi
 
-          # Gesperrt heisst umbenannt: die Dateien liegen noch da, werden aber nicht
-          # mehr geladen.
-          if ! ls run/resourcepacks/evil-pack.zip.disabled* >/dev/null 2>&1 \
-             || ! ls run/shaderpacks/evil-shader.zip.disabled* >/dev/null 2>&1; then
-            echo "::error title=Resource Packs::Ein nicht erlaubtes Paket wurde nicht umbenannt: $(ls run/resourcepacks run/shaderpacks | tr '\n' ' ')"
+          # Der Client aendert keine Datei: die Pakete liegen unveraendert da -
+          # umbenannt (`.disabled`) oder geloescht wird nichts.
+          if [ ! -e run/resourcepacks/evil-pack.zip ] || [ ! -e run/shaderpacks/evil-shader.zip ]; then
+            echo "::error title=Resource Packs::Eine Datei wurde entfernt - der Client darf keine Datei anfassen"
+            exit 1
+          fi
+
+          if ls run/resourcepacks/evil-pack.zip.disabled* >/dev/null 2>&1 \
+             || ls run/shaderpacks/evil-shader.zip.disabled* >/dev/null 2>&1; then
+            echo "::error title=Resource Packs::Ein Paket wurde umbenannt - der Client benennt nichts um"
             exit 1
           fi
 
@@ -1512,7 +1664,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
           echo "::error title=Verletzungen::$(grep -E 'Not allowed' client.log 2>/dev/null | tr '\n' ' | ' | cut -c1-700)"
-          echo "::error title=Sperrung::$(grep -E 'Blocked not allowed' client.log 2>/dev/null | tr '\n' ' | ' | cut -c1-700)"
+          echo "::error title=Verstoesse::$(grep -E 'The check found|Not allowed' client.log 2>/dev/null | tr '\n' ' | ' | cut -c1-700)"
           echo "::error title=Resource Packs im Log::$(grep -a -i -E 'resource pack|pack.mcmeta|pack_format|incompatible' client.log 2>/dev/null | head -6 | tr '\n' ' ' | cut -c1-900)"
           echo "::error title=Optionen::$(cat run/options.txt 2>/dev/null | tr '\n' ' ' | cut -c1-400)"
           echo "::error title=Log-Ende::$(tail -c 3000 client.log 2>/dev/null | tr '\n' ' ' | cut -c1-900)"
@@ -1609,21 +1761,20 @@ jobs:
 
           rm -f client.log
 
-          # Der Test laeuft mit aktivierten Downloads. Das Test-Repository enthaelt
-          # zwei Dateien: eine mit SHA-256 in der Allowlist, eine ohne. Nur die
-          # erste darf geladen werden - das prueft die Kernregel am echten Client.
+          # Das Test-Repository enthaelt zwei erlaubte Mod-Dateien: eine mit SHA-256
+          # in der Allowlist, eine ohne. Der Client laedt **keine** von beiden nach -
+          # das ist die Kernregel am echten Client: er prueft nur und meldet das
+          # Fehlende. Frueher wurde die Datei mit SHA-256 heruntergeladen.
           xvfb-run -a ./gradlew --no-daemon runClient 2>&1 | tee client.log &
           RUN_PID=$!
 
           READY=0
 
-          # Der Client beendet sich von selbst, wenn er eine Datei geladen hat -
-          # das Spiel startet dann neu. Der Test wartet deshalb nicht auf einen
-          # laufenden Client, sondern auf eine Meldung, die der Client schreibt.
+          # Der Client laeuft weiter (er startet nichts neu und beendet sich nicht).
+          # Der Test wartet auf die Meldung der Pruefung im Log.
           for _ in $(seq 1 180); do
-            if grep -q "Secure Client Additions client initialised" client.log \
-               || grep -q "allowed files were updated" client.log \
-               || grep -q "has no SHA-256" client.log; then
+            if grep -q "The check found" client.log \
+               || grep -q "All installed artefacts are allowed" client.log; then
               READY=1
               break
             fi
@@ -1632,6 +1783,9 @@ jobs:
           done
 
           sleep 20
+
+          # Der Zustand des Spiels wird festgehalten, bevor es beendet wird:
+          bash scripts/runtime_diagnose.sh client.log diagnosis.txt || true
 
           pkill -f KnotClient || true
           pkill -f runClient || true
@@ -1653,7 +1807,7 @@ jobs:
             exit 1
           fi
 
-      - name: Check what was downloaded
+      - name: Check that nothing was downloaded
         shell: bash
         run: |
           set -uo pipefail
@@ -1665,13 +1819,15 @@ jobs:
             echo "### Download"
             echo
             echo '```'
-            echo "mit SHA-256:  ${MIT:-nicht geladen}"
-            echo "ohne SHA-256: ${OHNE:-nicht geladen}"
+            echo "mit SHA-256:  ${MIT:-nicht heruntergeladen}"
+            echo "ohne SHA-256: ${OHNE:-nicht heruntergeladen}"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-          if [ -z "$MIT" ]; then
-            echo "MISSING: the file with a SHA-256 was not downloaded"
+          # Der Client laedt keine Datei herunter - auch die mit SHA-256 nicht.
+          # Trotz des Eintrags in der Allowlist bleibt der Ordner leer.
+          if [ -n "$MIT" ]; then
+            echo "WRONG: the file with a SHA-256 was downloaded - the client must not download anything"
             exit 1
           fi
 
@@ -1680,7 +1836,20 @@ jobs:
             exit 1
           fi
 
-          echo "OK: only the file with a SHA-256 was downloaded"
+          # Stattdessen meldet der Client beide fehlenden Dateien als Verstoss.
+          if ! grep -q "Not allowed Mod: Mod 'sc-test-mit-hash' (fehlt)" client.log; then
+            echo "MISSING: the missing file with a SHA-256 was not reported"
+            grep -E "sc-test" client.log | head -10
+            exit 1
+          fi
+
+          if ! grep -q "Not allowed Mod: Mod 'sc-test-ohne-hash' (fehlt)" client.log; then
+            echo "MISSING: the missing file without a SHA-256 was not reported"
+            grep -E "sc-test" client.log | head -10
+            exit 1
+          fi
+
+          echo "OK: nothing was downloaded, both missing files were reported"
 
       - name: Upload the client log
         if: always()
@@ -1720,7 +1889,25 @@ jobs:
         run: |
           set -o pipefail
 
-          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+          # Die Tests laufen im Build-Workflow. Sie werden hier nicht wiederholt:
+          # zehn Jobs, die gleichzeitig bauen, machen den Lauf unzuverlaessig, und
+          # der Build-Workflow prueft die Tests ohnehin.
+          #
+          # Der Build wird zweimal versucht: ein Fehler im Netz - beim Download
+          # einer Abhaengigkeit - darf den Test nicht kippen.
+          BUILT=0
+
+          for ATTEMPT in 1 2; do
+            if ./gradlew build -x test --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              BUILT=1
+              break
+            fi
+
+            echo "::warning title=Gradle::Der Build ist beim Versuch ${ATTEMPT} fehlgeschlagen - er wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$BUILT" -ne 1 ]; then
             {
               echo "### Build log"
               echo
@@ -1729,7 +1916,10 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
-            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            # Die Annotation nennt den Grund des Fehlschlags - nicht nur den
+            # Stacktrace, der am Ende des Logs steht.
+            echo "::error title=Gradle::$(grep -A 25 'What went wrong' "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
+            echo "::error title=Gradle-Ende::$(tail -c 2000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
             exit 1
           fi
 
@@ -1793,7 +1983,7 @@ jobs:
           READY=0
 
           for _ in $(seq 1 120); do
-            if grep -q "has no usable target name" client.log \
+            if grep -q "The check found" client.log \
                || grep -q "Secure Client Additions client initialised" client.log; then
               READY=1
               break
@@ -1804,6 +1994,9 @@ jobs:
 
           sleep 20
 
+          # Der Zustand des Spiels wird festgehalten, bevor es beendet wird:
+          bash scripts/runtime_diagnose.sh client.log diagnosis.txt || true
+
           pkill -f KnotClient || true
           pkill -f runClient || true
           kill "$RUN_PID" 2>/dev/null || true
@@ -1812,7 +2005,7 @@ jobs:
             echo "### Client log"
             echo
             echo '```'
-            grep -E "not installed|target name|allowed files were updated|Secure Client|Configuration|Exception|ERROR" client.log | head -30
+            grep -E "Not allowed|The check found|Secure Client|Configuration|Exception|ERROR" client.log | head -30
             echo '```'
             echo
             echo "### Ende des Logs"
@@ -1849,10 +2042,13 @@ jobs:
             fi
           done
 
-          # Der Client muss melden, dass er das Ziel nicht benutzen kann.
-          if ! grep -q "has no usable target name" client.log; then
-            echo "::error title=Pfad::Der Client hat das unbrauchbare Ziel nicht gemeldet"
-            grep -E "target|installed" client.log | head -10
+          # Der Client laedt keine Datei - ein Ziel ausserhalb des Ordners kann
+          # deshalb gar nicht erst beschrieben werden. Die fehlende Datei wird als
+          # Verstoss gemeldet (das unbrauchbare Ziel steht im Eintrag).
+          if ! grep -q "Not allowed Mod: Mod 'sc-test-ausserhalb' (fehlt)" client.log; then
+            echo "::error title=Pfad::Die fehlende Mod mit dem unbrauchbaren Ziel wurde nicht gemeldet"
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt annotate || true
+            grep -E "sc-test-ausserhalb|Not allowed" client.log | head -10
             exit 1
           fi
 
@@ -1864,7 +2060,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "Die Datei wurde nirgends ausserhalb des Ordners der Mods geschrieben"
+          echo "Die Datei wurde nirgends geschrieben - der Client laedt nichts herunter"
 
       - name: Upload the client log
         if: always()
@@ -1904,7 +2100,25 @@ jobs:
         run: |
           set -o pipefail
 
-          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+          # Die Tests laufen im Build-Workflow. Sie werden hier nicht wiederholt:
+          # zehn Jobs, die gleichzeitig bauen, machen den Lauf unzuverlaessig, und
+          # der Build-Workflow prueft die Tests ohnehin.
+          #
+          # Der Build wird zweimal versucht: ein Fehler im Netz - beim Download
+          # einer Abhaengigkeit - darf den Test nicht kippen.
+          BUILT=0
+
+          for ATTEMPT in 1 2; do
+            if ./gradlew build -x test --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              BUILT=1
+              break
+            fi
+
+            echo "::warning title=Gradle::Der Build ist beim Versuch ${ATTEMPT} fehlgeschlagen - er wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$BUILT" -ne 1 ]; then
             {
               echo "### Build log"
               echo
@@ -1913,7 +2127,10 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
-            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            # Die Annotation nennt den Grund des Fehlschlags - nicht nur den
+            # Stacktrace, der am Ende des Logs steht.
+            echo "::error title=Gradle::$(grep -A 25 'What went wrong' "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
+            echo "::error title=Gradle-Ende::$(tail -c 2000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
             exit 1
           fi
 
@@ -2021,13 +2238,16 @@ jobs:
           # Der Client muss erst starten. Auf einem ausgelasteten Laeufer dauert
           # das laenger - der Test wartet deshalb zehn Minuten.
           for _ in $(seq 1 120); do
-            if [ ! -e run/mods/zzz-sc-test-falsch.jar ]; then
+            if grep -q "Not allowed Mod:.*zzz-sc-test-falsch.jar" client.log; then
               FOUND=1
               break
             fi
 
             sleep 5
           done
+
+          # Der Zustand des Spiels wird festgehalten, bevor es beendet wird:
+          bash scripts/runtime_diagnose.sh client.log diagnosis.txt || true
 
           pkill -f KnotClient || true
           pkill -f runClient || true
@@ -2037,7 +2257,7 @@ jobs:
             echo "### Client log"
             echo
             echo '```'
-            grep -E "Not allowed|Blocked not allowed|Secure Client|Configuration|Exception|ERROR" client.log | head -30
+            grep -E "Not allowed|The check found|Secure Client|Configuration|Exception|ERROR" client.log | head -30
             echo '```'
             echo
             echo "### Ende des Logs"
@@ -2048,8 +2268,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$FOUND" -ne 1 ]; then
-            echo "::error title=Gleicher Name::Die nicht erlaubte Mod wurde nicht entfernt"
-            grep -E "Not allowed|Blocked not allowed|Exception" client.log | head -30
+            echo "::error title=Gleicher Name::Die nicht erlaubte Mod wurde nicht gemeldet"
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt annotate || true
+            grep -E "Not allowed|The check found|Exception" client.log | head -30
             exit 1
           fi
 
@@ -2058,37 +2279,44 @@ jobs:
         run: |
           set -uo pipefail
 
-          # Die erlaubte Mod muss da sein. Vorher wurde die Datei nach dem Namen
-          # gesucht - dann waere die erlaubte Mod gelöscht worden.
+          # Beide Dateien muessen unveraendert da sein: der Client fasst keine Datei
+          # an. Gemeldet wird nur die falsche - an ihrem Dateinamen zu erkennen, denn
+          # beide Mods heissen gleich.
           if [ ! -e run/mods/aaa-sc-test-echt.jar ]; then
-            echo "::error title=Gleicher Name::Die erlaubte Mod wurde entfernt"
+            echo "::error title=Gleicher Name::Die erlaubte Mod wurde veraendert"
             exit 1
           fi
 
-          if [ -e run/mods/zzz-sc-test-falsch.jar ]; then
-            echo "::error title=Gleicher Name::Die nicht erlaubte Mod ist noch da"
+          if [ ! -e run/mods/zzz-sc-test-falsch.jar ]; then
+            echo "::error title=Gleicher Name::Die nicht erlaubte Mod wurde veraendert - der Client darf keine Datei anfassen"
             exit 1
           fi
 
-          # Und es muss genau die Datei der Verletzung entfernt worden sein.
-          if ! grep -q "Blocked not allowed Mod:.*zzz-sc-test-falsch.jar" client.log; then
-            echo "::error title=Gleicher Name::Es wurde nicht die Datei der Verletzung gesperrt"
-            grep -E "Blocked not allowed" client.log | head -10
+          if ls run/mods/*.disabled* >/dev/null 2>&1; then
+            echo "::error title=Gleicher Name::Eine Datei wurde umbenannt - der Client benennt nichts um"
             exit 1
           fi
 
-          if grep -q "Blocked not allowed Mod:.*aaa-sc-test-echt.jar" client.log; then
-            echo "::error title=Gleicher Name::Die erlaubte Mod wurde entfernt"
+          # Genau die falsche Datei muss als Verstoss gemeldet worden sein.
+          if ! grep -q "Not allowed Mod:.*zzz-sc-test-falsch.jar" client.log; then
+            echo "::error title=Gleicher Name::Es wurde nicht die falsche Datei gemeldet"
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt annotate || true
+            grep -E "Not allowed" client.log | head -10
             exit 1
           fi
 
-          # Die nicht erlaubte Mod muss auch gemeldet worden sein.
-          if ! grep -q "Not allowed Mod" client.log; then
-            echo "::error title=Gleicher Name::Die nicht erlaubte Mod wurde nicht gemeldet"
+          if grep -q "Not allowed Mod:.*aaa-sc-test-echt.jar" client.log; then
+            echo "::error title=Gleicher Name::Die erlaubte Mod wurde als Verstoss gemeldet"
             exit 1
           fi
 
-          echo "Die erlaubte Mod ist geblieben, die andere wurde entfernt"
+          # Und es muss genau ein Verstoss dieser Art gewesen sein.
+          if [ "$(grep -c "Not allowed Mod: Mod 'Gleicher Name'" client.log)" != "1" ]; then
+            echo "::error title=Gleicher Name::Der Verstoss wurde nicht genau einmal gemeldet"
+            exit 1
+          fi
+
+          echo "Die erlaubte Mod ist erlaubt geblieben, die falsche wurde gemeldet - veraendert wurde keine"
 
       - name: Upload the client log
         if: always()
@@ -2127,7 +2355,25 @@ jobs:
         run: |
           set -o pipefail
 
-          if ! ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+          # Die Tests laufen im Build-Workflow. Sie werden hier nicht wiederholt:
+          # zehn Jobs, die gleichzeitig bauen, machen den Lauf unzuverlaessig, und
+          # der Build-Workflow prueft die Tests ohnehin.
+          #
+          # Der Build wird zweimal versucht: ein Fehler im Netz - beim Download
+          # einer Abhaengigkeit - darf den Test nicht kippen.
+          BUILT=0
+
+          for ATTEMPT in 1 2; do
+            if ./gradlew build -x test --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              BUILT=1
+              break
+            fi
+
+            echo "::warning title=Gradle::Der Build ist beim Versuch ${ATTEMPT} fehlgeschlagen - er wird erneut versucht"
+            sleep 10
+          done
+
+          if [ "$BUILT" -ne 1 ]; then
             {
               echo "### Build log"
               echo
@@ -2136,7 +2382,10 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
-            echo "::error title=Gradle::$(tail -c 3000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|')"
+            # Die Annotation nennt den Grund des Fehlschlags - nicht nur den
+            # Stacktrace, der am Ende des Logs steht.
+            echo "::error title=Gradle::$(grep -A 25 'What went wrong' "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
+            echo "::error title=Gradle-Ende::$(tail -c 2000 "$RUNNER_TEMP/build.log" | tr '%' '%25' | tr '\n' '|' | cut -c1-2000)"
             exit 1
           fi
 
@@ -2226,6 +2475,9 @@ jobs:
 
           sleep 20
 
+          # Der Zustand des Spiels wird festgehalten, bevor es beendet wird:
+          bash scripts/runtime_diagnose.sh client.log diagnosis.txt || true
+
           pkill -f KnotClient || true
           pkill -f runClient || true
           kill "$RUN_PID" 2>/dev/null || true
@@ -2234,7 +2486,7 @@ jobs:
             echo "### Client log"
             echo
             echo '```'
-            grep -E "allow list is empty|Could not download|Not allowed|Blocked not allowed|Secure Client|Configuration" client.log | head -30
+            grep -E "allow list is empty|Could not download|Not allowed|The check found|Secure Client|Configuration" client.log | head -30
             echo '```'
             echo
             echo "### Ende des Logs"
@@ -2263,6 +2515,7 @@ jobs:
 
           if ! grep -q "The mod allow list is empty - no mod is checked" client.log; then
             echo "::error title=Offline::Der Client hat nicht gemeldet, dass die Allowlist leer ist"
+            bash scripts/runtime_diagnose.sh client.log diagnosis.txt annotate || true
             grep -E "allow list" client.log | head -10
             exit 1
           fi

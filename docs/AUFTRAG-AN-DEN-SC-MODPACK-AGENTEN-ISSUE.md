@@ -18,21 +18,28 @@ Der Client prueft **jede geladene Mod**, unabhaengig davon, wo sie liegt. Er mel
 dem Server, was er gefunden hat, und der Server entfernt den Spieler, wenn eine Mod
 nicht auf der Allowlist steht.
 
-| Wo die Mod liegt | Wer besitzt sie | Was der Client tut |
-|---|---|---|
-| `<Instanz>/mods` | der Spieler | `.jar` wird zu `.jar.disabled` umbenannt (**nicht** geloescht) |
-| `<Launcher-Daten>/mod_cache`, unbekannt | der Spieler | nur gemeldet - der Launcher laedt die Datei sonst wieder herunter |
-| `<Launcher-Daten>/mod_cache`, offizielles Pack | der Launcher | nichts |
-| `.noriskpack` des Administrators | der Launcher | nichts |
+| Wo die Mod liegt | Was der Client tut |
+|---|---|
+| `<Instanz>/mods` | gegen die Allowlist geprueft; Verstoss wird gemeldet, die Datei bleibt liegen |
+| `<Launcher-Daten>/mod_cache` | gegen die Allowlist geprueft; Verstoss wird gemeldet, die Datei bleibt liegen |
+| `.noriskpack` des Administrators | gegen die Allowlist geprueft |
 
-**Der Besitzer steht in der Allowlist.** Jeder Eintrag nennt `owner`:
+Der Client aendert **keine** Datei: er laedt nichts herunter (ausser sich selbst),
+benennt nichts um und loescht nichts. Was nicht passt, meldet er dem Spieler - beim
+Start in einem schliessbaren Warnbildschirm, beim Beitritt in einem Bildschirm mit
+**"Erneut pruefen"**. Der Ordner, aus dem eine Datei kommt, ist nur eine Information.
 
-* `modpack` - das ModPack besitzt die Datei. Der Client laedt sie, aktualisiert sie
-  und ersetzt sie, wenn sie fehlt. Das ist der Default.
-* `launcher` - der offizielle NoRisk-Launcher besitzt die Datei. Der Client laedt sie
-  **nicht**: der Launcher liefert sie aus seinem `mod_cache`. Zwei Kopien derselben
-  Mod lassen das Spiel nicht starten.
+**Der Besitzer steht in der Allowlist - als Herkunftsangabe.** Jeder Eintrag kann
+`owner` nennen:
+
+* `modpack` - die Datei gehoert zum ModPack. Das ist der Default.
+* `launcher` - der offizielle NoRisk-Launcher liefert die Datei aus seinem
+  `mod_cache`.
 * `player` - der Spieler hat die Datei selbst gelegt.
+
+Die Pruefung liest das Feld **nicht**. Ob eine Datei erlaubt ist, entscheidet allein
+der Eintrag, der zu ihr passt. Ein Eintrag mit `optional: true` darf zusaetzlich
+fehlen; ist die Datei da, muss sie passen.
 
 Fuer die Mods des **offiziellen Packs** steht `owner: "launcher"` und ihre echte
 Adresse vom Launcher-Maven. Fuer eine Mod, die der Administrator ueber die
@@ -69,21 +76,22 @@ aussieht, und die Strenge ist gewollt.
 `sodium-WpLMZKBh.jar`. Sonst koennte ein Cheat-Client den einfachsten Namen nehmen
 und waere die erlaubte Datei.
 
-**Der Besitz gehoert zu der Datei, die der Eintrag nennt.** Ein Eintrag mit
-`owner: "launcher"` schuetzt nur seine Datei - eine Datei, die sich nur so nennt,
-erbt den Schutz nicht. Der Schutz des Launchers bedeutet, dass eine Datei **nie
-gesperrt und nie gemeldet** wird; er darf nicht an einen Namen vergeben werden.
+**Ein Eintrag erlaubt genau die Datei, die er nennt.** Eine Datei, die sich nur so
+nennt, ist eine andere Datei: sie gilt nicht als die erlaubte - sie wird gemeldet wie
+jeder andere Verstoss. Einen "Schutz" gibt es nicht: was der Eintrag nicht trifft,
+ist nicht erlaubt, auch nicht im Mod-Cache des Launchers.
 
-**Der Besitz folgt der Allowlist, wenn sie die Datei nennt, und sonst dem Pfad.** Eine
-Datei aus dem Mod-Cache des Launchers, die die Allowlist nicht nennt, gehoert dem
-Spieler: der offizielle Launcher laedt die Mods des offiziellen Packs und die Mods,
-die der Spieler mit seinem eingebauten Mod-Downloader installiert hat, in denselben
-Cache.
+**Die Allowlist entscheidet, nicht der Pfad.** Eine Datei aus dem Mod-Cache des
+Launchers, die die Allowlist nicht nennt, ist ein Verstoss: der offizielle Launcher
+laedt die Mods des offiziellen Packs und die Mods, die der Spieler mit seinem
+eingebauten Mod-Downloader installiert hat, in denselben Cache - der Pfad kann die
+beiden nicht unterscheiden, und die Pruefung versucht es nicht.
 
-**Was das fuer dich heisst:** Der `target` eines Eintrags ist die Datei, die der
-Client installieren oder pruefen soll. Er muss der Datei entsprechen, die der
-Launcher wirklich liefert - und er muss **weggelassen** werden, wenn die Allowlist
-die ganze Mod erlauben soll.
+**Was das fuer dich heisst:** Der `target` eines Eintrags ist die Datei, die geprueft
+wird. Er muss der Datei entsprechen, die der Launcher wirklich liefert - und er muss
+**weggelassen** werden, wenn die Allowlist die ganze Mod erlauben soll. Der Client
+installiert gar nichts; `url` und `file` dokumentieren nur, woher die erlaubte Datei
+kommt.
 
 ---
 

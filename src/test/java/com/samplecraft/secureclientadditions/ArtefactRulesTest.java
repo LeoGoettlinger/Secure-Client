@@ -6,10 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -19,9 +15,9 @@ import com.samplecraft.secureclientadditions.config.ScConfig;
 /**
  * Tests the rules that decide whether an installed file belongs to the mod pack.
  *
- * <p>These rules decide what happens to a file on the computer of a player. A rule that is
- * wrong lets a hack client through, or removes a mod that the server wants. Every rule is
- * therefore checked on its own.</p>
+ * <p>These rules decide whether a file on the computer of a player belongs to the mod
+ * pack. A rule that is wrong lets a hack client through, or reports a mod that the server
+ * wants. Every rule is therefore checked on its own.</p>
  */
 class ArtefactRulesTest {
 	@Test
@@ -135,8 +131,7 @@ class ArtefactRulesTest {
 	void anEntryIsFoundForTheBuildOfAnotherMinecraftVersion() {
 		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("Sodium", "sodium", null,
 				null, null, null, "sodium-WpLMZKBh.jar",
-				"https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
-				"launcher");
+				"https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar");
 
 		// The build of 26.3 - the file name is the one of the allow list.
 		assertEquals(entry, ArtefactRules.findEntry(List.of(entry), "sodium", "Sodium",
@@ -159,7 +154,7 @@ class ArtefactRulesTest {
 	@Test
 	void anEntryIsFoundEvenIfThePackDoesNotDeliverItForThisVersion() {
 		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("Wavey Capes", "waveycapes", null,
-				null, null, null, "waveycapes-HzJI5xeL.jar", null, "launcher");
+				null, null, null, "waveycapes-HzJI5xeL.jar", null);
 
 		assertEquals(entry, ArtefactRules.findEntry(List.of(entry), "waveycapes", "Wavey Capes",
 				"waveycapes-HzJI5xeL.jar"));
@@ -174,7 +169,7 @@ class ArtefactRulesTest {
 	@Test
 	void anEntryIsFoundWhenOnlyTheSeparatorsDiffer() {
 		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("WaveyCapes", "waveycapes", null,
-				null, null, null, "wavey-capes-HzJI5xeL.jar", null, "launcher");
+				null, null, null, "wavey-capes-HzJI5xeL.jar", null);
 
 		// The mod announces an id with a dash.
 		assertEquals(entry, ArtefactRules.findEntry(List.of(entry), "wavey-capes", "Wavey Capes",
@@ -196,7 +191,7 @@ class ArtefactRulesTest {
 	@Test
 	void anEntryIsFoundWhenTheNameOfTheModCarriesASpace() {
 		ScConfig.AllowedEntry entry = new ScConfig.AllowedEntry("Cloth Config API", "cloth-config",
-				null, null, null, null, "cloth-config-fg2uyxOW.jar", null, "launcher");
+				null, null, null, null, "cloth-config-fg2uyxOW.jar", null);
 
 		assertEquals(entry, ArtefactRules.findEntry(List.of(entry), "clothconfig", "Cloth Config API",
 				"cloth-config-fg2uyxOW.jar"));
@@ -278,16 +273,16 @@ class ArtefactRulesTest {
 	@Test
 	void theGameAndTheLoaderBelongToTheInstallation() {
 		// These files must never be removed - they would destroy the installation.
-		assertTrue(ArtefactRules.isOwnedByTheInstallation("minecraft"));
-		assertTrue(ArtefactRules.isOwnedByTheInstallation("mixinextras"));
-		assertTrue(ArtefactRules.isOwnedByTheInstallation("java"));
+		assertTrue(ArtefactRules.isPartOfTheInstallation("minecraft"));
+		assertTrue(ArtefactRules.isPartOfTheInstallation("mixinextras"));
+		assertTrue(ArtefactRules.isPartOfTheInstallation("java"));
 	}
 
 	@Test
 	void aNormalModDoesNotBelongToTheInstallation() {
-		assertFalse(ArtefactRules.isOwnedByTheInstallation("sodium"));
-		assertFalse(ArtefactRules.isOwnedByTheInstallation("doomsday"));
-		assertFalse(ArtefactRules.isOwnedByTheInstallation(null));
+		assertFalse(ArtefactRules.isPartOfTheInstallation("sodium"));
+		assertFalse(ArtefactRules.isPartOfTheInstallation("doomsday"));
+		assertFalse(ArtefactRules.isPartOfTheInstallation(null));
 	}
 
 	@Test
@@ -367,24 +362,23 @@ class ArtefactRulesTest {
 	}
 
 	/**
-	 * A file that the launcher owns is still checked.
+	 * Every file is checked the same way - by its entry alone.
 	 *
-	 * <p>Der Besitzer entscheidet darueber, wer die Datei installiert - nicht darueber,
-	 * ob sie geprueft wird. Eine ausgetauschte Datei eines Spielers muss auffallen,
-	 * auch wenn der Launcher sie verwaltet.</p>
+	 * <p>Where a file comes from decides nothing: a swapped file must be reported,
+	 * no matter who put it in the mods folder.</p>
 	 */
 	@Test
-	void aLauncherOwnedFileIsStillChecked() {
-		ScConfig.AllowedEntry launcher = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				"abc", "0.6.0", null, null, null, ScConfig.OWNER_LAUNCHER);
+	void everyFileIsCheckedTheSameWay() {
+		ScConfig.AllowedEntry pinned = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				"abc", "0.6.0", null, null, null);
 
-		assertEquals(ArtefactRules.Verdict.HASH_MISMATCH, ArtefactRules.check(List.of(), launcher,
+		assertEquals(ArtefactRules.Verdict.HASH_MISMATCH, ArtefactRules.check(List.of(), pinned,
 				"sodium", "Sodium", "0.6.0", "def", ""));
 
-		assertEquals(ArtefactRules.Verdict.VERSION_MISMATCH, ArtefactRules.check(List.of(), launcher,
+		assertEquals(ArtefactRules.Verdict.VERSION_MISMATCH, ArtefactRules.check(List.of(), pinned,
 				"sodium", "Sodium", "0.5.0", "abc", ""));
 
-		assertEquals(ArtefactRules.Verdict.ALLOWED, ArtefactRules.check(List.of(), launcher,
+		assertEquals(ArtefactRules.Verdict.ALLOWED, ArtefactRules.check(List.of(), pinned,
 				"sodium", "Sodium", "0.6.0", "abc", ""));
 	}
 
@@ -424,90 +418,8 @@ class ArtefactRulesTest {
 		assertFalse(ArtefactRules.checksResourcePacks(notRead));
 	}
 
-	/**
-	 * A file in the mods folder belongs to the player - also when it calls itself
-	 * "minecraft".
-	 *
-	 * <p>Der offizielle NoRisk-Launcher gibt dem Loader einen eigenen Ordner, legt die
-	 * Mods eines ModPacks aber in den Mods-Ordner des Spiels. Beide Ordner muessen
-	 * gelten, sonst wuerde eine so benannte Mod der Installation zugerechnet und nicht
-	 * geprueft.</p>
-	 */
-	@Test
-	void aFileInAModsFolderBelongsToThePlayer() throws IOException {
-		Path game = Files.createTempDirectory("secure-client");
-		Path loader = game.resolve("mods").resolve("nrc-26.3-fabric");
-		Files.createDirectories(loader);
 
-		Path inGameFolder = game.resolve("mods").resolve("minecraft.jar");
-		Files.write(inGameFolder, "cheat".getBytes(StandardCharsets.UTF_8));
 
-		Path inLoaderFolder = loader.resolve("java.jar");
-		Files.write(inLoaderFolder, "cheat".getBytes(StandardCharsets.UTF_8));
-
-		Path inTheLauncher = game.resolve("mod_cache").resolve("mixinextras.jar");
-		Files.createDirectories(inTheLauncher.getParent());
-		Files.write(inTheLauncher, "game".getBytes(StandardCharsets.UTF_8));
-
-		assertTrue(ArtefactRules.isPlayerModFile(inGameFolder, loader, game.resolve("mods")),
-				"Eine Datei im Mods-Ordner des Spiels gehoert dem Spieler");
-		assertTrue(ArtefactRules.isPlayerModFile(inLoaderFolder, loader, game.resolve("mods")),
-				"Eine Datei im Ordner des Loaders gehoert dem Spieler");
-		assertFalse(ArtefactRules.isPlayerModFile(inTheLauncher, loader, game.resolve("mods")),
-				"Eine Datei im Mod-Cache des Launchers gehoert nicht dem Spieler");
-		assertFalse(ArtefactRules.isPlayerModFile(null, loader, game.resolve("mods")));
-	}
-
-	/**
-	 * A mod that the player installed with the mod downloader of the launcher belongs to
-	 * the player - even though it lies in the mod cache of the launcher.
-	 *
-	 * <p>The official launcher keeps the mods of the official pack in its mod cache - and
-	 * it keeps the mods that the player installs with the built-in mod downloader in the
-	 * very same cache. The allow list tells the two apart: a mod that it does not name is
-	 * a mod of the player. That is the only way a cheat client that was installed over the
-	 * launcher can be found at all - it would otherwise look like a mod of the official
-	 * pack and would never be reported.</p>
-	 */
-	@Test
-	void aModOfTheCacheOfTheLauncherThatIsNotNamedBelongsToThePlayer() {
-		// Der Pfad liegt im Mod-Cache des Launchers: der Besitzer nach dem Pfad
-		// ist der Launcher.
-		ArtefactOwner pathOwner = ArtefactOwner.LAUNCHER;
-
-		// Die Allowlist nennt die Mod nicht: sie ist eine Mod des Spielers.
-		ArtefactOwner owner = ArtefactRules.ownerOf(null, pathOwner, false, "");
-
-		assertEquals(ArtefactOwner.PLAYER, owner,
-				"eine Mod des Launchers, die die Allowlist nicht nennt, gehoert dem Spieler");
-
-		// Und deshalb wird sie gemeldet - der Server haelt den Spieler fest.
-		assertEquals(ArtefactAction.REPORT, ArtefactRules.actionFor(null,
-				ArtefactRules.Verdict.NOT_ALLOWED, owner, true, ""),
-				"die Mod wird gemeldet, damit der Server den Spieler hinauswirft");
-	}
-
-	/**
-	 * A mod of the official pack stays with the launcher.
-	 *
-	 * <p>The allow list names it as a mod of the launcher - with the address of the
-	 * official pack. It is never checked, never blocked and never reported: the launcher
-	 * updates it itself.</p>
-	 */
-	@Test
-	void aModOfTheOfficialPackStaysWithTheLauncher() {
-		ScConfig.AllowedEntry official = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				"", "", null, "sodium-WpLMZKBh.jar",
-				"https://api.modrinth.com/maven/maven/modrinth/sodium/WpLMZKBh/sodium-WpLMZKBh.jar",
-				ScConfig.OWNER_LAUNCHER);
-
-		ArtefactOwner owner = ArtefactRules.ownerOf(official, ArtefactOwner.LAUNCHER, false, "");
-
-		assertEquals(ArtefactOwner.LAUNCHER, owner);
-		assertEquals(ArtefactAction.NONE, ArtefactRules.actionFor(official,
-				ArtefactRules.Verdict.NOT_ALLOWED, owner, true, ""),
-				"eine Mod des offiziellen Packs wird nie angefasst");
-	}
 
 	/** An allow list entry that only names a mod. */
 	private static ScConfig.AllowedEntry entry(String name) {
@@ -531,6 +443,57 @@ class ArtefactRulesTest {
 				"eine gesperrte Datei ist dieselbe Datei");
 		assertTrue(ArtefactRules.sameFile("wavey-capes-HzJI5xeL.jar", "waveycapes-HzJI5xeL.jar"),
 				"ein Bindestrich ist kein Unterschied");
+	}
+
+	/**
+	 * A file name from Modrinth and the build id of the official pack are the
+	 * same file.
+	 *
+	 * <p>The official pack names its files with the build id of Modrinth
+	 * ({@code sodium-WpLMZKBh.jar}); a player who installs the mod himself gets
+	 * the file name of Modrinth ({@code modmenu-21.0.3.jar},
+	 * {@code sodium-mc26.3-0.9.4-fabric.jar}). Both names say which build they
+	 * are - the stem in front of it must be the same. A name without any build
+	 * information stays a different file.</p>
+	 */
+	@Test
+	void aModrinthFileNameIsTheBuildOfTheOfficialEntry() {
+		assertTrue(ArtefactRules.sameFile("sodium-WpLMZKBh.jar", "sodium-0.9.4.jar"),
+				"eine Version statt einer Build-ID ist derselbe Build");
+		assertTrue(ArtefactRules.sameFile("sodium-WpLMZKBh.jar",
+				"sodium-mc26.3-0.9.4-fabric.jar"),
+				"mc-Version und Loader im Namen sind kein Unterschied");
+		assertTrue(ArtefactRules.sameFile("modmenu-kyy7dbrZ.jar", "modmenu-21.0.3.jar"),
+				"Mod Menu aus dem Mods-Ordner ist die Datei des offiziellen Packs");
+		assertTrue(ArtefactRules.sameFile("cloth-config-fg2uyxOW.jar",
+				"cloth-config-26.3.172.jar"),
+				"Cloth Config aus dem Mods-Ordner ist die Datei des offiziellen Packs");
+		assertFalse(ArtefactRules.sameFile("sodium-WpLMZKBh.jar", "sodium-fabric.jar"),
+				"ein Loader allein ist keine Build-Angabe");
+		assertFalse(ArtefactRules.sameFile("sodium-WpLMZKBh.jar", "sodium-evil-1.0.jar"),
+				"ein anderer Stamm ist eine andere Datei");
+		assertFalse(ArtefactRules.sameFile("sodium-WpLMZKBh.jar", "sodium.jar"),
+				"ohne Build-Angabe bleibt es eine andere Datei");
+	}
+
+	/**
+	 * A version with a suffix behind a plus sign is a version: the file of Fabric
+	 * Language Kotlin carries its Kotlin version in the name
+	 * ({@code fabric-language-kotlin-1.14.4+kotlin.2.5.0.jar}), while the entry of
+	 * the official pack names the build id of Modrinth. The server reported this
+	 * file as not the allowed file in every report.
+	 */
+	@Test
+	void aVersionWithASuffixIsTheBuildOfTheOfficialEntry() {
+		assertTrue(ArtefactRules.sameFile("fabric-language-kotlin-SKW1BTL3.jar",
+				"fabric-language-kotlin-1.14.4+kotlin.2.5.0.jar"),
+				"der Anhang hinter dem Plus gehoert zur Version");
+		assertTrue(ArtefactRules.sameFile("fabric-language-kotlin-SKW1BTL3.jar",
+				"fabric-language-kotlin-mc26.3-1.14.4+kotlin.2.5.0.jar"),
+				"mc-Version und Version mit Anhang zusammen");
+		assertFalse(ArtefactRules.sameFile("fabric-language-kotlin-SKW1BTL3.jar",
+				"fabric-language-kotlin-1.14.4+kotlin.2.5.0-evil.jar"),
+				"ein Wort hinter der Version bleibt eine andere Datei");
 	}
 
 	/**
@@ -610,7 +573,7 @@ class ArtefactRulesTest {
 	@Test
 	void anEntryThatNamesAFileAllowsThatFile() {
 		ScConfig.AllowedEntry pinned = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				null, "", null, "sodium-WpLMZKBh.jar", null, ScConfig.OWNER_LAUNCHER);
+				null, "", null, "sodium-WpLMZKBh.jar", null);
 
 		assertTrue(ArtefactRules.allowsArtefact(pinned, "sodium-WpLMZKBh.jar"),
 				"die erlaubte Datei ist erlaubt");
@@ -633,7 +596,7 @@ class ArtefactRulesTest {
 	@Test
 	void aFileThatTheEntryDoesNotAllowIsNotAllowed() {
 		ScConfig.AllowedEntry pinned = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				null, "", null, "sodium-WpLMZKBh.jar", null, ScConfig.OWNER_LAUNCHER);
+				null, "", null, "sodium-WpLMZKBh.jar", null);
 
 		assertEquals(ArtefactRules.Verdict.NOT_ALLOWED, ArtefactRules.check(List.of(), pinned,
 				"sodium", "Sodium", "0.6.0", "", "evil.jar"),
@@ -644,33 +607,4 @@ class ArtefactRulesTest {
 				"dieselbe Mod in einer anderen Baustufe ist erlaubt");
 	}
 
-	/**
-	 * The protection of the launcher belongs to the file that the entry names.
-	 *
-	 * <p>A file that only calls itself like an allowed mod of the launcher must not
-	 * inherit that protection - it would never be blocked and never be reported.</p>
-	 */
-	@Test
-	void theProtectionOfTheLauncherBelongsToTheFileItNames() {
-		ScConfig.AllowedEntry launcher = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				null, "", null, "sodium-WpLMZKBh.jar", null, ScConfig.OWNER_LAUNCHER);
-
-		// Die erlaubte Datei gehoert dem Launcher und wird nie angefasst.
-		ArtefactOwner erlaubt = ArtefactRules.ownerOf(launcher, ArtefactOwner.LAUNCHER, false,
-				"sodium-WpLMZKBh.jar");
-
-		assertEquals(ArtefactOwner.LAUNCHER, erlaubt);
-		assertEquals(ArtefactAction.NONE, ArtefactRules.actionFor(launcher,
-				ArtefactRules.Verdict.ALLOWED, erlaubt, true, "sodium-WpLMZKBh.jar"));
-
-		// Eine andere Datei, die sich so nennt, gehoert dem Spieler.
-		ArtefactOwner fremd = ArtefactRules.ownerOf(launcher, ArtefactOwner.PLAYER, false,
-				"evil.jar");
-
-		assertEquals(ArtefactOwner.PLAYER, fremd,
-				"eine Datei, die nicht die erlaubte ist, gehoert dem Spieler");
-		assertEquals(ArtefactAction.BLOCK, ArtefactRules.actionFor(launcher,
-				ArtefactRules.Verdict.NOT_ALLOWED, fremd, false, "evil.jar"),
-				"eine fremde Datei wird gesperrt und nicht geschuetzt");
-	}
 }

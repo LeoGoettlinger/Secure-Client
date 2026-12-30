@@ -9,8 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.samplecraft.secureclientadditions.AllowlistArtefacts;
 import com.samplecraft.secureclientadditions.AllowlistWriter;
-import com.samplecraft.secureclientadditions.FileBlocking;
 import com.samplecraft.secureclientadditions.ModPackCompare;
 import com.samplecraft.secureclientadditions.SecureClientAdditions;
 import com.samplecraft.secureclientadditions.config.AdminSettings;
@@ -153,6 +153,9 @@ public class ScAdminScreen extends Screen {
 	/** The text of the draft of the allow list. */
 	private List<String> draft = List.of();
 
+	/** The warnings that belong to the draft of the allow list. */
+	private List<String> draftWarnings = List.of();
+
 	/** The first line of the draft that is shown. */
 	private int draftOffset;
 
@@ -161,6 +164,12 @@ public class ScAdminScreen extends Screen {
 
 	/** How far the text is scrolled down. */
 	private int scroll;
+
+	/** The reading of the artefacts, while it runs. */
+	private java.util.concurrent.CompletableFuture<ScAdminData> pending;
+
+	/** The data that was read, while the screen does not show it yet. */
+	private ScAdminData done;
 
 	public ScAdminScreen() {
 		super(Component.literal("Secure Client - Administration"));
@@ -182,10 +191,43 @@ public class ScAdminScreen extends Screen {
 		this.rebuild();
 	}
 
+	/**
+	 * Whether the artefacts are still being read.
+	 *
+	 * @return whether the screen is waiting for the files
+	 */
+	private boolean loading() {
+		return this.done == null;
+	}
+
+	/**
+	 * Takes the result of the background work, when it is there.
+	 *
+	 * <p>The reading of the artefacts happens in the background, so that opening the
+	 * menu does not freeze the game. When the result arrives, the page is built
+	 * again.</p>
+	 */
+	private void update() {
+		if (this.done == null && this.pending == null) {
+			this.pending = AdminArtefacts.get().thenApply(data -> {
+				this.done = data;
+				return data;
+			});
+		}
+
+		if (this.pending != null && this.pending.isDone() && this.done != null
+				&& this.data != this.done) {
+			this.data = this.done;
+			this.pending = null;
+			this.rebuild();
+		}
+	}
+
 	/** Builds the lines of the page that is shown. */
 	private void rebuild() {
 		if (this.data == null) {
-			this.data = ScAdminData.collect();
+			// The artefacts are read in the background - the screen opens right away.
+			this.data = AdminArtefacts.current();
 		}
 
 		List<Row> rows = new ArrayList<>();
@@ -208,6 +250,12 @@ public class ScAdminScreen extends Screen {
 	/** The page with the state of the client. */
 	private List<Row> pageOverview() {
 		List<Row> rows = new ArrayList<>();
+
+		if (this.loading()) {
+			rows.add(new Row("Die Dateien werden gelesen ... das dauert einen Moment.",
+					COLOR_TEXT, 0, null));
+			rows.add(new Row("", COLOR_TEXT, 0, null));
+		}
 
 		for (String line : this.data.overview()) {
 			rows.add(new Row(line, colourOfOverview(line), 0, null));
@@ -274,26 +322,66 @@ public class ScAdminScreen extends Screen {
 					+ "zum Produktionspack)", COLOR_DIM, 1, null));
 		}
 
-		rows.add(new Row("Allowlist aus den geladenen Mods erzeugen", COLOR_HEADING, 0, null));
+		rows.add(new Row("Allowlist aus den geladenen Dateien erzeugen", COLOR_HEADING, 0, null));
 
-		rows.add(new Row("Der Entwurf ist die Allowlist, wie sie ist, plus die Mods, die "
-				+ "gerade laufen und die Allowlist noch nicht nennt. Die Eintraege, die "
-				+ "nicht geladen sind, bleiben stehen - nrc-mini und nrc-standalone sind "
-				+ "Alternativen zum Produktionspack. Eine eigene Mod des Administrators "
-				+ "kommt aus der .noriskpack: der Launcher liefert sie. Ihr Eintrag "
-				+ "bekommt den SHA-256 und die Version aus dem JAR und gehoert dem Launcher "
-				+ "- ihre JAR gehoert NICHT ins ModPack-Repository, sonst laeuft die Mod "
-				+ "zweimal im Spiel und das Spiel startet nicht. Eine Mod, die aus dem "
-				+ "Cache des Launchers kommt und die nicht in der Allowlist steht, ist "
-				+ "keine Mod des ModPacks - der Spieler hat sie ueber den eingebauten "
-				+ "Mod-Downloader installiert. Sie wird nicht eingetragen: die Allowlist "
-				+ "ist die Erlaubnisliste, und ein Eintrag wuerde sie allen Spielern "
-				+ "erlauben. Sie bleibt eine Meldung.", COLOR_DIM, 0, null));
+		rows.add(new Row("Der Entwurf traegt alle vier Listen der Allowlist und nennt die "
+				+ "ganze Instanz: die geladenen Mods und die JARs aus den Mods-Ordnern, die "
+				+ "der Loader bekommen hat - auch wenn sie gerade nicht geladen sind. Sie "
+				+ "bekommen einen Eintrag mit dem Hinweis, dass sie nicht laufen. Die "
+				+ "Eintraege, die in der Allowlist stehen, bleiben unveraendert - auch die, "
+				+ "die nicht geladen sind: nrc-mini und nrc-standalone sind Alternativen zum "
+				+ "Produktionspack. Jede andere Mod der Instanz kommt als festgenagelter "
+				+ "Eintrag mit SHA-256 und Version aus ihrer JAR hinein - woher ihre Datei "
+				+ "kommt, entscheidet nichts. Ihre JAR gehoert NICHT ins "
+				+ "ModPack-Repository, sonst laeuft sie zweimal und das Spiel startet "
+				+ "nicht.", COLOR_DIM, 0, null));
 
-		rows.add(new Row("Allowlist erzeugen", COLOR_BUTTON_TEXT, 0, () -> createDraft()));
+		rows.add(new Row("Die Resource Packs und die Shader sind Positivlisten: eine leere "
+				+ "Liste heisst, dass nichts von der Art erlaubt ist. Neue Packs und Shader "
+				+ "werden als Dateien des ModPacks eingetragen (files/resourcepacks/... "
+				+ "bzw. files/shaders/...) - ihre Dateien muessen ins Repository kopiert "
+				+ "werden, dann liefert der Client sie jedem Spieler. Die Injectionen sind "
+				+ "das Gegenteil - eine leere Liste heisst, dass keine Injection erlaubt "
+				+ "ist. Eine Injection laeuft bereits, wenn der Client startet: sie kann "
+				+ "nicht gestoppt werden, deshalb sperrt der Client die Datei und beendet "
+				+ "das Spiel. Eine Injection ohne Datei oder ohne SHA-256 kann nicht "
+				+ "eingetragen werden - sie steht unter 'Nicht eingetragen' und bleibt "
+				+ "verboten.", COLOR_DIM, 0, null));
+
+		rows.add(new Row("Der Entwurf ist die ganze allowlist.json des ModPacks: er "
+				+ "ersetzt die vier Listen und laesst alles andere stehen - den Kommentar "
+				+ "der Datei, die Blockliste und die Einstellungen des ModPacks. Er kann "
+				+ "also ueber die Datei im Repository gelegt werden, ohne dass etwas "
+				+ "verloren geht. Was der Entwurf nicht wissen kann, steht als Hinweis "
+				+ "bei den neuen Eintraegen: die Adresse einer Mod des offiziellen Packs, "
+				+ "ob eine Mod aus dem Cache eine eigene Mod ist - und die Dateien der "
+				+ "neuen Packs und Shader gehoeren ins Repository (secure-client/files/...). "
+				+ "Ohne die Datei kann der Client einen neuen Pack nicht wiederherstellen, "
+				+ "wenn er fehlt.", COLOR_DIM, 0, null));
+
+		if (!this.data.allowlistLoaded()) {
+			// Ohne die Allowlist des ModPacks waere der Entwurf unbrauchbar: er
+			// haette nur die Dateien des Spielers. Wird er eingefuegt, verliert
+			// der ModPack alle seine Eintraege.
+			rows.add(new Row("Die Allowlist des ModPacks wurde nicht gelesen - der Entwurf "
+					+ "wuerde alle Eintraege des ModPacks verlieren. Erst die Verbindung "
+					+ "zum Repository herstellen, dann den Entwurf erzeugen.", COLOR_BAD, 0, null));
+		} else {
+			rows.add(new Row("Allowlist erzeugen", COLOR_BUTTON_TEXT, 0, () -> createDraft()));
+		}
+
+		// Die Probleme der Allowlist stehen schon vor dem Entwurf da - der
+		// Administrator soll sie sehen, bevor er den Entwurf erzeugt.
+		for (String problem : AllowlistArtefacts.sourceProblems(this.data.allowlistText())) {
+			rows.add(new Row(problem, COLOR_BAD, 1, null));
+		}
 
 		if (!this.draft.isEmpty()) {
 			rows.add(new Row("Entwurf: " + ScAdminData.allowlistDraftFile(), COLOR_FILE, 0, null));
+
+			for (String warning : this.draftWarnings) {
+				rows.add(new Row(warning, COLOR_BAD, 1, null));
+			}
 
 			for (String hint : this.data.allowlistDraftHints()) {
 				rows.add(new Row(hint, COLOR_TEXT, 1, null));
@@ -353,28 +441,7 @@ public class ScAdminScreen extends Screen {
 		rows.add(new Row("Konfiguration neu laden", COLOR_BUTTON_TEXT, 0,
 				() -> SecureClientAdditionsClient.requestRefresh()));
 		rows.add(new Row("Spiel neu starten", COLOR_BUTTON_TEXT, 0,
-				() -> ScResetter.restart(this.minecraft)));
-
-		rows.add(new Row("Gesperrte Dateien", COLOR_HEADING, 0, null));
-
-		List<Path> blocked = this.data.blockedFiles();
-
-		if (blocked.isEmpty()) {
-			rows.add(new Row("Es ist keine Datei gesperrt.", COLOR_TEXT, 1, null));
-		}
-
-		for (Path file : blocked) {
-			rows.add(new Row(file.getFileName() + "  ->  zurueckholen", COLOR_BUTTON_TEXT, 1, () -> {
-				Path restored = FileBlocking.restore(file);
-
-				if (restored != null) {
-					SecureClientAdditions.LOGGER.info("The blocked file {} was restored", restored);
-				}
-
-				this.data = null;
-				this.rebuildWidgets();
-			}));
-		}
+				() -> ScSelfUpdate.restart(this.minecraft)));
 
 		rows.add(new Row("Server", COLOR_HEADING, 0, null));
 
@@ -440,13 +507,6 @@ public class ScAdminScreen extends Screen {
 			this.rebuildWidgets();
 		}));
 
-		rows.add(new Row("Nur melden, nichts sperren: "
-				+ (settings.dryRun() ? "ja" : "nein"), COLOR_BUTTON_TEXT, 0, () -> {
-			settings.setDryRun(!settings.dryRun());
-			settings.save();
-			this.data = null;
-			this.rebuildWidgets();
-		}));
 
 		rows.add(new Row("Blockliste anwenden: "
 				+ (settings.applyBlocklist() ? "ja" : "nein"), COLOR_BUTTON_TEXT, 0, () -> {
@@ -512,14 +572,29 @@ public class ScAdminScreen extends Screen {
 			groups.computeIfAbsent(skipped.reason(), key -> new ArrayList<>()).add(skipped.name());
 		}
 
-		if (groups.isEmpty()) {
+		Map<String, List<String>> artefacts = new LinkedHashMap<>();
+
+		for (AllowlistArtefacts.Skipped skipped : this.data.allowlistDraftSkippedArtefacts()) {
+			artefacts.computeIfAbsent(skipped.reason(), key -> new ArrayList<>())
+					.add(skipped.name());
+		}
+
+		if (groups.isEmpty() && artefacts.isEmpty()) {
 			return rows;
 		}
 
 		rows.add(new Row("Nicht eingetragen", COLOR_HEADING, 0, null));
 
+		addGroups(rows, groups, "Mods");
+		addGroups(rows, artefacts, "Dateien");
+
+		return rows;
+	}
+
+	/** The groups of the skipped files as lines: the count with the reason, then the names. */
+	private static void addGroups(List<Row> rows, Map<String, List<String>> groups, String what) {
 		for (Map.Entry<String, List<String>> group : groups.entrySet()) {
-			rows.add(new Row(group.getValue().size() + " Mods - " + group.getKey(),
+			rows.add(new Row(group.getValue().size() + " " + what + " - " + group.getKey(),
 					COLOR_DIM, 1, null));
 
 			StringBuilder names = new StringBuilder();
@@ -534,8 +609,6 @@ public class ScAdminScreen extends Screen {
 
 			rows.add(new Row(names.toString(), COLOR_FILE, 1, null));
 		}
-
-		return rows;
 	}
 
 	/** The colour of a line of the overview. */
@@ -562,7 +635,7 @@ public class ScAdminScreen extends Screen {
 	/** The colour of a finding of the comparison. */
 	private static int colourOfFinding(ModPackCompare.Finding finding) {
 		return switch (finding.state()) {
-			case ALLOWED, ALWAYS_ALLOWED -> COLOR_OK;
+			case ALLOWED -> COLOR_OK;
 			case BLOCKED, NOT_ALLOWED -> COLOR_BAD;
 			case HASH_MISMATCH, VERSION_MISMATCH -> COLOR_FILE;
 		};
@@ -572,6 +645,8 @@ public class ScAdminScreen extends Screen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+		this.update();
+
 		AdminLayout.Geometry g = geometry();
 
 		int left = g.left();
@@ -846,7 +921,32 @@ public class ScAdminScreen extends Screen {
 	 * pastes the text into the allow list of the mod pack repository.</p>
 	 */
 	private void createDraft() {
-		String text = this.data.allowlistDraft();
+		if (!this.data.allowlistLoaded()) {
+			// Ohne die Allowlist des ModPacks waere der Entwurf unbrauchbar. Er
+			// wird nicht geschrieben - sonst verliert der ModPack beim Einfuegen
+			// alle seine Eintraege.
+			SecureClientAdditions.LOGGER.warn("The draft of the allow list was not written - "
+					+ "the allow list of the mod pack was not read");
+
+			this.rebuild();
+			return;
+		}
+
+		String mods = this.data.allowlistDraft();
+		String packs = AllowlistArtefacts.toJson(this.data.allowlistDraftResourcePacks());
+		String shaders = AllowlistArtefacts.toJson(this.data.allowlistDraftShaders());
+		String agents = AllowlistArtefacts.toJson(this.data.allowlistDraftAgents());
+
+		String text = AllowlistArtefacts.toDraft(this.data.allowlistText(),
+				mods, packs, shaders, agents);
+
+		this.draftWarnings = AllowlistArtefacts.warnings(this.data.allowlistText(),
+				mods, packs, shaders, agents);
+
+		for (String warning : this.draftWarnings) {
+			SecureClientAdditions.LOGGER.warn("The draft of the allow list: {}", warning);
+		}
+
 		Path file = ScAdminData.allowlistDraftFile();
 
 		try {

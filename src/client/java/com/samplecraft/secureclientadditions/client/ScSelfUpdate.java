@@ -92,7 +92,7 @@ public final class ScSelfUpdate {
 		ScConfig.AllowedEntry allowed = found.get();
 
 		ModPackRepository repository = ScConfigService.get().repository();
-		Optional<byte[]> content = ScResetter.fetch(allowed, repository);
+		Optional<byte[]> content = fetch(allowed, repository);
 
 		if (content.isEmpty()) {
 			SecureClientAdditions.LOGGER.warn("The version {} of the mod is not available - "
@@ -102,9 +102,9 @@ public final class ScSelfUpdate {
 
 		byte[] data = content.get();
 
-		if (!allowed.matchesHash(ScResetter.hash(data))) {
+		if (!allowed.matchesHash(hash(data))) {
 			SecureClientAdditions.LOGGER.warn("The version {} of the mod has the hash {} instead of {} - "
-					+ "it is not installed", wanted, ScResetter.hash(data), allowed.sha256());
+					+ "it is not installed", wanted, hash(data), allowed.sha256());
 			return;
 		}
 
@@ -115,7 +115,7 @@ public final class ScSelfUpdate {
 		SecureClientAdditions.LOGGER.info("The mod was updated from {} to {} - the game is restarted",
 				SecureClientAdditions.version(), wanted);
 
-		ScResetter.restart(client);
+		restart(client);
 	}
 
 	/**
@@ -181,4 +181,102 @@ public final class ScSelfUpdate {
 	private static boolean write(Path own, byte[] data) {
 		return SelfUpdate.replace(own, data);
 	}
+
+	/**
+	 * Fetches the new version of the mod from the address of the mod pack.
+	 *
+	 * <p>This is the only file the client ever downloads - the mod itself. Every other
+	 * file of the player stays untouched: what does not fit is reported to him, and he
+	 * changes it himself.</p>
+	 *
+	 * @param entry the entry of the mod itself in the allow list
+	 * @param repository the repository of the mod pack, for the path in the repository
+	 * @return the content of the file, or empty when it could not be fetched
+	 */
+	public static Optional<byte[]> fetch(ScConfig.AllowedEntry entry, ModPackRepository repository) {
+		if (repository == null || entry == null) {
+			return Optional.empty();
+		}
+
+		if (entry.url() != null && !entry.url().isBlank()) {
+			return repository.fetchUrl(entry.url().trim());
+		}
+
+		if (entry.file() != null && !entry.file().isBlank()) {
+			return repository.fetch(entry.file().trim());
+		}
+
+		return Optional.empty();
+	}
+
+	/** The SHA-256 of a byte array, as lower-case hex. */
+	public static String hash(byte[] data) {
+		try {
+			byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(data);
+
+			StringBuilder builder = new StringBuilder(digest.length * 2);
+
+			for (byte b : digest) {
+				builder.append(String.format("%02x", b & 0xff));
+			}
+
+			return builder.toString();
+		} catch (Exception e) {
+			return "";
+		}
+	}
+
+	/** Restarts the game with the same command line, so that the new version of the mod is used. */
+	public static void restart(Minecraft client) {
+		String commandLine = ProcessHandle.current().info().commandLine().orElse("");
+
+		try {
+			if (!commandLine.isBlank()) {
+				new ProcessBuilder(splitCommand(commandLine))
+					.directory(FabricLoader.getInstance().getGameDir().toFile())
+					.inheritIO()
+					.start();
+
+				SecureClientAdditions.LOGGER.info("A new instance of the game was started");
+			}
+		} catch (Exception e) {
+			SecureClientAdditions.LOGGER.error("Could not restart the game", e);
+		}
+
+		client.stop();
+	}
+
+	/** Splits a command line into its parts, honouring quotes. */
+	private static String[] splitCommand(String commandLine) {
+		java.util.List<String> parts = new java.util.ArrayList<>();
+		StringBuilder current = new StringBuilder();
+		boolean quoted = false;
+
+		for (int i = 0; i < commandLine.length(); i++) {
+			char c = commandLine.charAt(i);
+
+			if (c == '"') {
+				quoted = !quoted;
+				continue;
+			}
+
+			if (c == ' ' && !quoted) {
+				if (current.length() > 0) {
+					parts.add(current.toString());
+					current.setLength(0);
+				}
+
+				continue;
+			}
+
+			current.append(c);
+		}
+
+		if (current.length() > 0) {
+			parts.add(current.toString());
+		}
+
+		return parts.toArray(new String[0]);
+	}
+
 }
