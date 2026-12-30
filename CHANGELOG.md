@@ -6,6 +6,8 @@ Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
 ## Unreleased
 
+## v1.2.3
+
 ### Behoben
 
 * **Der Dateivergleich erkennt Versionen mit `+`-Anhang.** Die Datei von Fabric Language
