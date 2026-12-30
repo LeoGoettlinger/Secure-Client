@@ -622,18 +622,18 @@
     {
       "id": "xaerominimap",
       "name": "Xaero's Minimap",
-      "version": "26.6.3",
+      "version": "26.6.8",
       "versionFromJar": true,
-      "sha256": "9c64b1a54878c656b487971419b261bd56932abf1265cc2ccd0af9496b9688ef",
-      "target": "xaerominimap-fabric-26.3-26.6.3.jar"
+      "sha256": "b76cbd7f2cde8f03dc5087a81279f260dd538dad2ae700fb6cb2f593e9cda9b0",
+      "target": "xaerominimap-fabric-26.3-26.6.8.jar"
     },
     {
       "id": "xaeroworldmap",
       "name": "Xaero's World Map",
-      "version": "1.47.3",
+      "version": "1.47.10",
       "versionFromJar": true,
-      "sha256": "e38c243c589061288ce5be94b6deb5dc17db1daea8c1a4ff5f1ffbf633841580",
-      "target": "xaeroworldmap-fabric-26.3-1.47.3.jar"
+      "sha256": "c7600002c16e9b139da1be79b75d3215c96f350cc577bf678ce61da6e2504d46",
+      "target": "xaeroworldmap-fabric-26.3-1.47.10.jar"
     }
   ],
   "resourcePacks": [
