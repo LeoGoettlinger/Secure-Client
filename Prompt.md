@@ -96,7 +96,7 @@ Alle Pfade sind **relativ** zu `secure-client/`.
     "resourcePackCheck": true,
     "shaderCheck": true,
     "injectionCheck": true,
-    "forceConfigFiles": true,
+    "forceConfigFiles": false,
     "noriskFunctions": true,
     "requireModOnServer": true,
     "kickTimeoutSeconds": 15,
@@ -130,7 +130,7 @@ Alle Pfade sind **relativ** zu `secure-client/`.
 | `features.resourcePackCheck` | bool | `true` | Resource Packs werden geprueft. |
 | `features.shaderCheck` | bool | `true` | Shader werden geprueft. |
 | `features.injectionCheck` | bool | `true` | Java-Agents (`-javaagent`) werden geprueft. |
-| `features.forceConfigFiles` | bool | `true` | Schalter fuer die erzwungenen Config-Dateien. Er wird gelesen, aber der Client schreibt keine Config-Dateien mehr - das Feld bleibt nur im Format (Abschnitt 9). |
+| `features.forceConfigFiles` | bool | `false` | Schalter fuer die erzwungenen Config-Dateien. Er wird gelesen, aber der Client schreibt keine Config-Dateien mehr - das Feld bleibt nur im Format (Abschnitt 9). |
 | `features.noriskFunctions` | bool | `true` | Der Server schaltet die in `disabled-norisk-functions.json` genannten NoRisk-Module ab. |
 | `features.requireModOnServer` | bool | `true` | Spieler ohne Mod werden vom Server entfernt. |
 | `features.kickTimeoutSeconds` | int | `15` | Wartezeit, bevor ein Spieler ohne Mod entfernt wird. |

@@ -17,7 +17,7 @@
     "resourcePackCheck": true,
     "shaderCheck": true,
     "injectionCheck": true,
-    "forceConfigFiles": true,
+    "forceConfigFiles": false,
     "noriskFunctions": true,
     "requireModOnServer": true,
     "kickTimeoutSeconds": 15,
