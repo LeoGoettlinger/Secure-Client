@@ -510,10 +510,10 @@
     {
       "id": "rusticdelight",
       "name": "Rustic Delight",
-      "version": "1.7.0",
+      "version": "1.8.0",
       "versionFromJar": true,
-      "sha256": "b01591bce147fd6af0f517055a88e08f104d8abb6b192a543f4c596096325e3f",
-      "target": "rusticdelight-fabric-26.3-1.7.0.jar"
+      "sha256": "a3c6e0c15558a93f3cc9cd22831b61f2fb6d001ff16b60a1418b2a01ec30e2b1",
+      "target": "rusticdelight-fabric-26.3-1.8.0.jar"
     },
     {
       "id": "scribble",
