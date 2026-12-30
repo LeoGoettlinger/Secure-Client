@@ -44,11 +44,11 @@
     {
       "id": "secureclientadditions",
       "name": "Secure Client Additions",
-      "version": "1.2.2",
+      "version": "1.2.3",
       "versionFromJar": true,
-      "sha256": "fa89516b084091444b42dbb86230aa21e216a798102c6060b17ca8c325f91d33",
-      "target": "secure-client-additions-1.2.2.jar",
-      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.2.2/secure-client-additions-1.2.2.jar",
+      "sha256": "6bc98ee576d115d703a24e9a31667fad455b2f7b7476df8f5f6d7dd6a66f0c69",
+      "target": "secure-client-additions-1.2.3.jar",
+      "url": "https://github.com/LeoGoettlinger/Secure-Client/releases/download/v1.2.3/secure-client-additions-1.2.3.jar",
       "optional": true
     },
     {
