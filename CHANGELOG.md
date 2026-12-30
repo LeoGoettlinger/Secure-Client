@@ -6,6 +6,16 @@ Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
 ## Unreleased
 
+### Behoben
+
+* **Der Dateivergleich erkennt Versionen mit `+`-Anhang.** Die Datei von Fabric Language
+  Kotlin heisst bei den Spielern `...-1.14.4+kotlin.2.5.0.jar` - der Anhang hinter dem
+  Plus enthaelt Buchstaben und wurde nicht als Version erkannt. Der Client liess die Mod
+  als Teil der Installation ohnehin durch, der Server meldete sie aber bei jedem Report
+  (etwa alle 30 Sekunden) als "nicht die erlaubte Datei der Allowlist". Die strenge
+  Server-Regel bleibt: sie prueft weiterhin jede gemeldete Datei gegen ihren Eintrag -
+  sie erkennt jetzt nur die Datei.
+
 ## v1.2.2
 
 ### Behoben

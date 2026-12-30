@@ -477,6 +477,26 @@ class ArtefactRulesTest {
 	}
 
 	/**
+	 * A version with a suffix behind a plus sign is a version: the file of Fabric
+	 * Language Kotlin carries its Kotlin version in the name
+	 * ({@code fabric-language-kotlin-1.14.4+kotlin.2.5.0.jar}), while the entry of
+	 * the official pack names the build id of Modrinth. The server reported this
+	 * file as not the allowed file in every report.
+	 */
+	@Test
+	void aVersionWithASuffixIsTheBuildOfTheOfficialEntry() {
+		assertTrue(ArtefactRules.sameFile("fabric-language-kotlin-SKW1BTL3.jar",
+				"fabric-language-kotlin-1.14.4+kotlin.2.5.0.jar"),
+				"der Anhang hinter dem Plus gehoert zur Version");
+		assertTrue(ArtefactRules.sameFile("fabric-language-kotlin-SKW1BTL3.jar",
+				"fabric-language-kotlin-mc26.3-1.14.4+kotlin.2.5.0.jar"),
+				"mc-Version und Version mit Anhang zusammen");
+		assertFalse(ArtefactRules.sameFile("fabric-language-kotlin-SKW1BTL3.jar",
+				"fabric-language-kotlin-1.14.4+kotlin.2.5.0-evil.jar"),
+				"ein Wort hinter der Version bleibt eine andere Datei");
+	}
+
+	/**
 	 * A new build of the same mod is the same file.
 	 *
 	 * <p>The mods of the official pack carry their build number in the middle of the

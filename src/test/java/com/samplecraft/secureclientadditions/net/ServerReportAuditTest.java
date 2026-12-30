@@ -61,6 +61,29 @@ class ServerReportAuditTest {
 		assertTrue(result.findings().isEmpty());
 	}
 
+	/**
+	 * Fabric Language Kotlin in the file name the loader libraries use: a version
+	 * with the Kotlin version behind a plus sign, against the build id name of the
+	 * official pack. The audit must accept this file - it was reported as not the
+	 * allowed file in every report, while the client let the mod pass by its name.
+	 */
+	@Test
+	void fabricLanguageKotlinWithSuffixVersionFitsItsEntry() {
+		List<ScConfig.AllowedEntry> allowList = List.of(new ScConfig.AllowedEntry(
+				"Fabric Language Kotlin", "fabric-language-kotlin", null, "", "", null,
+				"fabric-language-kotlin-SKW1BTL3.jar", null));
+
+		ServerReportAudit audit = new ServerReportAudit();
+		ServerReportAudit.Result result = audit.check(PLAYER,
+				List.of(new ModReportPayload.ModInfo("fabric-language-kotlin",
+						"Fabric Language Kotlin", "1.14.4+kotlin.2.5.0", "",
+						"fabric-language-kotlin-1.14.4+kotlin.2.5.0.jar")),
+				allowList, List.of(), true, true);
+
+		assertEquals(ServerReportAudit.Verdict.ACCEPTED, result.verdict());
+		assertTrue(result.findings().isEmpty(), result.findings().toString());
+	}
+
 	@Test
 	void aModThatIsNotAllowedIsAViolation() {
 		ServerReportAudit audit = new ServerReportAudit();

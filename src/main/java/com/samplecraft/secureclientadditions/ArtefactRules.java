@@ -445,7 +445,8 @@ public final class ArtefactRules {
 	 * that say which build it is.
 	 *
 	 * <p>The parts that are cut off are a loader ({@code fabric}, {@code forge},
-	 * ...), a version ({@code 0.9.4}), a game version ({@code mc26.3}) or the
+	 * ...), a version ({@code 0.9.4}), also with a suffix behind a plus sign
+	 * ({@code 1.14.4+kotlin.2.5.0}), a game version ({@code mc26.3}) or the
 	 * build id of Modrinth ({@code WpLMZKBh}). At least one of them must really
 	 * say which build the file is - a name that only ends in a word
 	 * ({@code sodium-evil}) or in a loader ({@code sodium-fabric}) has no stem
@@ -471,7 +472,8 @@ public final class ArtefactRules {
 				continue;
 			}
 
-			if (isVersionPart(part) || isBuildPart(part) || isMcVersionPart(part)) {
+			if (isVersionPart(part) || isBuildPart(part) || isMcVersionPart(part)
+					|| isVersionWithSuffix(part)) {
 				build = true;
 				end--;
 				continue;
@@ -501,6 +503,39 @@ public final class ArtefactRules {
 				&& (part.charAt(0) == 'm' || part.charAt(0) == 'M')
 				&& (part.charAt(1) == 'c' || part.charAt(1) == 'C')
 				&& Character.isDigit(part.charAt(2));
+	}
+
+	/**
+	 * Whether a part of a name is a version with a suffix behind a plus sign:
+	 * {@code 1.14.4+kotlin.2.5.0} - the version of Fabric Language Kotlin, whose
+	 * file in the loader libraries carries the Kotlin version in its name. The part
+	 * before the plus is a version; what follows may contain letters, but no second
+	 * plus sign. Without this rule the entry of the official pack (the build id of
+	 * Modrinth) and the file of the player were two different files - on the server
+	 * a finding on every report, because there a mod must not pass on its name
+	 * alone.
+	 */
+	private static boolean isVersionWithSuffix(String part) {
+		if (part == null) {
+			return false;
+		}
+
+		int plus = part.indexOf('+');
+
+		if (plus <= 0 || plus == part.length() - 1
+				|| !isVersionPart(part.substring(0, plus))) {
+			return false;
+		}
+
+		for (int i = plus + 1; i < part.length(); i++) {
+			char c = part.charAt(i);
+
+			if (!Character.isLetterOrDigit(c) && c != '.' && c != '-' && c != '_') {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
