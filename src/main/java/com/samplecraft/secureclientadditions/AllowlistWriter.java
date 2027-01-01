@@ -22,22 +22,31 @@ import com.samplecraft.secureclientadditions.config.SelfUpdate;
  * <p>Three rules matter:</p>
  *
  * <ul>
- *   <li><strong>A mod that is already named keeps its entry.</strong> The hash of an entry
- *       is the proof that the file was not exchanged. An entry that is built anew from a
- *       running game would accept a file that somebody has exchanged - the proof would be
- *       built from the cheat itself. So the entries of the allow list are never
- *       overwritten, only the unknown mods get a new entry.</li>
+ *   <li><strong>A mod that is already named is pinned anew from the file of this
+ *       instance.</strong> The draft is made by the administrator in his own instance:
+ *       when he updates a mod there and generates the draft afterwards, the updated
+ *       file - its hash, its version and its file name - is what the entry has to name,
+ *       or every player would be reported for exactly the update the administrator
+ *       ships. So an entry whose mod lies in the instance is rebuilt from that file,
+ *       like a new entry, keeping only its {@code optional} marker and its place in
+ *       the list. An entry whose mod is not in the instance stays exactly as written
+ *       (the nightly packs are never loaded in the production instance), and an
+ *       address entry of the official pack is only ever rebuilt as an address entry
+ *       from the pack - never downgraded to the hash of this one instance. The entry
+ *       of the mod itself always stays as written: it is maintained by hand.</li>
  *   <li><strong>A mod of the official pack gets no hash and no version.</strong> The
  *       launcher delivers them in a different build for every loader and every version of
  *       the game. A hash from one build would be a complaint at every player - and a
  *       version from the jar of the launcher is a build number that the client would
  *       compare with a different one. The address of such a mod has to come from the
- *       official pack. That is the rule for the entries that the allow list already
- *       names - they keep their entry. A mod that the allow list does not name yet
- *       gets a new entry: a mod of the official pack the finished entry with its
- *       address (see {@link OfficialPack}), every other mod pinned with the hash and
- *       the version of this instance. The draft must not silently drop a mod that is
- *       running in his game.</li>
+ *       official pack. That is the rule for every entry of such a mod, already named
+ *       or not: it is rebuilt with the address and the file name of the pack (see
+ *       {@link OfficialPack}) - and when the pack cannot be resolved, the entry that
+ *       stands in the allow list keeps its address instead of becoming a pin of this
+ *       instance. A mod that the allow list does not name yet gets a new entry that
+ *       way, and every other mod is pinned with the hash and the version of this
+ *       instance. The draft must not silently drop a mod that is running in his
+ *       game.</li>
  *   <li><strong>Every other mod of the instance is pinned.</strong> Where its file
  *       lies and who put it there does not matter - an entry allows exactly the file
  *       it names, nothing more. The entry gets the hash and the version of the jar -
@@ -142,9 +151,13 @@ public final class AllowlistWriter {
 	 *
 	 * <p>Der Entwurf ist die Allowlist, wie sie ist, plus die Mods der Instanz, die
 	 * die Allowlist noch nicht nennt - die geladenen und die, deren JAR in der
-	 * Instanz liegt. Die Reihenfolge der Allowlist bleibt erhalten, damit der
-	 * Unterschied beim Einfuegen klein bleibt; die neuen Eintraege kommen sortiert
-	 * dahinter, damit der Entwurf bei jedem Lauf gleich aussieht.</p>
+	 * Instanz liegt. Eine Mod, die in der Instanz liegt und deren Datei sich
+	 * geaendert hat (Update des Administrators), bekommt ihren Pin aus der Datei
+	 * der Instanz neu - SHA-256, Version und Dateiname -, damit das Update im
+	 * Entwurf steht und nicht erst von Hand in die Allowlist muss. Die Reihenfolge
+	 * der Allowlist bleibt erhalten, damit der Unterschied beim Einfuegen klein
+	 * bleibt; die neuen Eintraege kommen sortiert dahinter, damit der Entwurf bei
+	 * jedem Lauf gleich aussieht.</p>
 	 *
 	 * <p>Die Eintraege, die **nicht geladen** sind, bleiben auch stehen. Sie zu
 	 * streichen waere ein Fehler: `nrc-mini` und `nrc-standalone` sind Alternativen zum
@@ -175,7 +188,7 @@ public final class AllowlistWriter {
 		for (ScConfig.AllowedEntry known : allowList == null
 				? List.<ScConfig.AllowedEntry>of() : allowList) {
 			if (known != null) {
-				entries.add(fromAllowList(known));
+				entries.add(refreshedEntry(known, mods, officialPack));
 			}
 		}
 
@@ -308,10 +321,145 @@ public final class AllowlistWriter {
 	}
 
 	/**
+	 * The entry of the allow list - refreshed from the instance when its mod lies there.
+	 *
+	 * <p>The draft is generated by the administrator in his own instance. When he has
+	 * updated a mod there, the entry has to name the updated file: its SHA-256, its
+	 * version and its file name are rebuilt from the jar of the instance, exactly like
+	 * the entry of a mod that the allow list does not name yet. Only the
+	 * {@code optional} marker of the entry is kept - whether a file may be missing is
+	 * a decision of the allow list, not of the jar. The place of the entry in the
+	 * list does not move, so the difference stays small.</p>
+	 *
+	 * <p>Everything else stays as written:</p>
+	 *
+	 * <ul>
+	 *   <li>a mod that is not in the instance at all (the nightly packs are never
+	 *       loaded in the production instance) - its entry is taken over unchanged;</li>
+	 *   <li>a mod whose file is unchanged - its entry is taken over unchanged, with
+	 *       the markers and fields as they were written;</li>
+	 *   <li>a mod of the official pack whose address the pack did not resolve this
+	 *       time - its entry keeps its address and is never downgraded to the hash
+	 *       of this one instance, which would be reported at every player with
+	 *       another build;</li>
+	 *   <li>the mod itself - {@link #fromLoadedMod} builds no entry for it, so its
+	 *       entry stays as the administrator maintains it;</li>
+	 *   <li>a mod whose file could not be read - without a hash there is nothing to
+	 *       pin, and the entry that stands keeps standing.</li>
+	 * </ul>
+	 *
+	 * @param known the entry of the allow list
+	 * @param mods the mods of the instance, loaded or not
+	 * @param officialPack the resolved mods of the official pack for this game
+	 * @return the entry for the draft
+	 */
+	private static Entry refreshedEntry(ScConfig.AllowedEntry known,
+			List<ModPackCompare.LoadedMod> mods, List<OfficialPack.Entry> officialPack) {
+		Entry existing = fromAllowList(known);
+
+		ModPackCompare.LoadedMod mod = findInstanceMod(known, mods);
+
+		if (mod == null) {
+			return existing;
+		}
+
+		Entry fresh = fromLoadedMod(mod, officialPack);
+
+		if (fresh == null) {
+			// Die Mod selbst, eine Datei der Installation oder eine JAR ohne
+			// Hash: fuer sie baut der Entwurf keinen Eintrag - der stehende
+			// Eintrag bleibt, wie er ist.
+			return existing;
+		}
+
+		boolean freshHasUrl = fresh.url() != null && !fresh.url().isBlank();
+		boolean knownHasUrl = known.url() != null && !known.url().isBlank();
+
+		if (knownHasUrl && !freshHasUrl) {
+			// Eine Adresse aus dem offiziellen Pack wird nie zum Hash dieser
+			// einen Instanz: der Launcher liefert fuer jeden Spieler eine
+			// andere Baustufe, und ein Pin wuerde sie alle melden. Loest das
+			// Pack die Mod diesmal nicht auf, bleibt die Adresse stehen.
+			return existing;
+		}
+
+		if (!pinChanged(existing, fresh, freshHasUrl)) {
+			return existing;
+		}
+
+		// Der Pin ist der der Datei in der Instanz - genau wie bei einem neuen
+		// Eintrag. Nur das optional des stehenden Eintrags wird uebernommen:
+		// ob eine Datei fehlen darf, entscheidet die Allowlist, nicht die JAR.
+		// Ein file-Feld des alten Eintrags faellt mit dem alten Pin weg - es
+		// zeigte auf die alte Datei.
+		return new Entry(fresh.id(), fresh.name(), fresh.version(), fresh.sha256(),
+				fresh.target(), fresh.file(), fresh.url(), fresh.modId(),
+				fresh.versionFromJar(), fresh.complete(), fresh.loaded(), known.optional());
+	}
+
+	/**
+	 * The mod of the instance that belongs to an entry of the allow list.
+	 *
+	 * <p>The match is the same one the check uses
+	 * ({@link ArtefactRules#matches}), so the entry that is refreshed is the entry
+	 * that would be compared with the file. A loaded mod wins over a jar that only
+	 * lies in the instance: the file that runs is the file of the instance, a jar
+	 * that is not loaded may be a leftover of an older version.</p>
+	 *
+	 * @param known the entry of the allow list
+	 * @param mods the mods of the instance, loaded or not
+	 * @return the mod of the instance, or {@code null} when the instance does not name it
+	 */
+	private static ModPackCompare.LoadedMod findInstanceMod(ScConfig.AllowedEntry known,
+			List<ModPackCompare.LoadedMod> mods) {
+		if (mods == null) {
+			return null;
+		}
+
+		ModPackCompare.LoadedMod asleep = null;
+
+		for (ModPackCompare.LoadedMod mod : mods) {
+			if (mod == null
+					|| !ArtefactRules.matches(known, mod.id(), mod.name(), mod.fileName())) {
+				continue;
+			}
+
+			if (mod.loaded()) {
+				return mod;
+			}
+
+			if (asleep == null) {
+				asleep = mod;
+			}
+		}
+
+		return asleep;
+	}
+
+	/** Whether the file of the instance names something else than the standing entry. */
+	private static boolean pinChanged(Entry existing, Entry fresh, boolean freshHasUrl) {
+		if (freshHasUrl) {
+			return !nz(fresh.url()).equalsIgnoreCase(nz(existing.url()))
+					|| !nz(fresh.target()).equalsIgnoreCase(nz(existing.target()));
+		}
+
+		return !nz(fresh.sha256()).equalsIgnoreCase(nz(existing.sha256()))
+				|| !nz(fresh.version()).equals(nz(existing.version()))
+				|| !nz(fresh.target()).equalsIgnoreCase(nz(existing.target()));
+	}
+
+	/** A text of an entry, empty instead of {@code null}. */
+	private static String nz(String text) {
+		return text == null ? "" : text;
+	}
+
+	/**
 	 * Takes the entry of the allow list as it is.
 	 *
-	 * <p>The hash of the entry is the proof that the file was not exchanged. It must not be
-	 * replaced by the hash of the file that happens to be installed right now.</p>
+	 * <p>This is the entry for every mod that the instance does not name, and for
+	 * every mod whose file the instance names unchanged. Only a file that changed
+	 * in the instance of the administrator gets a new pin - see
+	 * {@link #refreshedEntry}.</p>
 	 */
 	private static Entry fromAllowList(ScConfig.AllowedEntry known) {
 		String version = known.version() == null ? "" : known.version();

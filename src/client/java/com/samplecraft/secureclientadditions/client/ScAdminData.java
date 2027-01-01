@@ -195,8 +195,9 @@ public final class ScAdminData {
 	 * draft writes the whole instance down.</p>
 	 *
 	 * <p>An entry carries no origin: the check compares every file against its entry,
-	 * and the draft pins every mod of the instance that the allow list does not name
-	 * yet.</p>
+	 * and the draft pins every mod of the instance - the ones the allow list does not
+	 * name yet as new entries, and an updated file of a named mod as the new pin of
+	 * its entry.</p>
 	 *
 	 * @return the loaded mods
 	 */

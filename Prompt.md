@@ -205,7 +205,9 @@ liefert, der Spieler sie hingelegt hat oder sie aus dem ModPack stammt - ist in 
 Allowlist nicht vermerkt und entscheidet nichts. Ob eine Datei erlaubt ist, entscheidet
 allein, ob ein Eintrag zu ihr passt - nach Name/ID, `version` und `sha256`. Ein
 `owner`-Feld aus einer aelteren Allowlist wird beim Einlesen ignoriert und beim
-Schreiben entfernt; bestehende Eintraege bleiben sonst unveraendert.
+Schreiben entfernt; bestehende Eintraege bleiben sonst unveraendert - nur der Entwurf
+nagelt eine in der Instanz aktualisierte Mod aus ihrer neuen Datei neu fest (siehe
+"Die Regeln fuer den Entwurf").
 
 ### Die Allowlist erzeugen
 
@@ -330,11 +332,20 @@ Clients (Minus-Taste) hat dafuer die Seite **"Modpack"**:
   `nrc-mini` und `nrc-standalone` sind Alternativen zum Produktionspack und werden bei
   `norisk-prod` nie geladen. Sie zu streichen waere ein Fehler - wer den Entwurf einfuegt,
   wuerde die beiden Nightly-Packs verlieren.
-* **Ein Eintrag, der schon in der Allowlist steht, bleibt unveraendert.** Sein SHA-256 ist
-  der Beweis, dass die Datei nicht ausgetauscht wurde. Ein Eintrag, der neu aus einem
-  laufenden Spiel gebaut wird, wuerde eine ausgetauschte Datei als "richtig" aufnehmen -
-  der Beweis waere aus dem Cheat selbst gebaut. Deshalb werden bestehende Eintraege
-  niemals ueberschrieben; nur unbekannte Mods bekommen einen neuen Eintrag.
+* **Eine aktualisierte Mod bekommt ihren Pin aus der Instanz neu.** Der Entwurf wird
+  vom Administrator in **seiner** Instanz erzeugt: hat er dort eine Mod aktualisiert,
+  nennt der Eintrag im Entwurf die neue Datei - SHA-256, Version und Dateiname aus
+  ihrer JAR, an derselben Stelle und mit demselben `optional`-Marker wie der stehende
+  Eintrag. So landet ein Update mit dem Entwurf in der Allowlist, ohne dass der
+  Administrator den Hash von Hand pinnen muss, und jeder Spieler wird an der neuen
+  Datei gemessen statt am alten Pin. Unveraendert bleibt dagegen: ein Eintrag, dessen
+  Mod **nicht in der Instanz** liegt (die Nightly-Packs oben), ein Eintrag, dessen
+  Datei sich **nicht geaendert** hat (er bleibt, wie er geschrieben war), der Eintrag
+  der Mod selbst (ihn pflegt der Administrator von Hand) und eine **Adresse** des
+  offiziellen Packs, die das Pack diesmal nicht aufloesen konnte - sie wird nie durch
+  den Hash dieser einen Instanz ersetzt, weil der Launcher die Mod fuer jeden Spieler
+  in einer anderen Baustufe liefert. Loest das Pack die Mod auf, wird ihre Adresse
+  aus dem Pack erneuert.
 * **Eine Mod des offiziellen Packs bekommt weder SHA-256 noch Version.** Der offizielle
   Launcher liefert die Mods des offiziellen Packs in einer anderen Baustufe fuer jeden
   Loader und jede Minecraft-Version. Ein Hash aus einem Build wuerde bei jedem Spieler
@@ -898,8 +909,10 @@ Es gibt zwei Wege, und beide bauen dieselben Eintraege:
 | `scripts/generate_allowlist.py <instanz>` | liest die Mods der Instanz und nagelt jede mit SHA-256 und Version aus ihrer JAR fest; die Mods des offiziellen Packs kommen mit ihrer Adresse dazu | der Administrator hat die Instanz auf dem Rechner |
 | die Seite **"Modpack"** im Admin-Menue (Minus-Taste) | schreibt fuer jede Mod der Instanz einen fertigen, festgenagelten Eintrag mit SHA-256 und Version; die Mods des offiziellen Packs bekommen ihre Adresse aus dem Pack | der Administrator erzeugt den Entwurf im Spiel |
 
-Beide Wege fuegen nur neue Mods hinzu; was schon in der Allowlist steht, bleibt
-unveraendert.
+Beide Wege fuegen neue Mods hinzu und nageln eine in der Instanz aktualisierte Mod
+aus ihrer Datei neu fest (SHA-256, Version, Dateiname); was nicht in der Instanz
+liegt oder sich nicht geaendert hat, bleibt unveraendert - und eine Adresse des
+offiziellen Packs wird nie durch den Hash einer Instanz ersetzt.
 
 ### Mods ohne `sha256`
 

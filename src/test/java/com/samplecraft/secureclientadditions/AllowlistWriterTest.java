@@ -15,13 +15,15 @@ import com.samplecraft.secureclientadditions.config.ScConfig;
  * Tests the entries of an allow list that are built from the loaded mods.
  *
  * <p>The administrator of a mod pack uses them to turn the whole instance of his game
- * into the allow list. Four things must not go wrong: an entry that is named already
- * keeps its hash - the hash is the proof that the file was not exchanged - a mod of the
- * launcher that the allow list already names gets no new hash, because the launcher
- * delivers it in a different build for every player, a mod of the launcher cache that
- * the allow list does not name yet is pinned from this instance and marked as not
- * finished, and a mod that cannot be pinned at all (no file, no hash, no id) is not
- * written down but named in the skipped list.</p>
+ * into the allow list. Four things must not go wrong: a mod that he updated in his
+ * instance is pinned anew from the updated file, so the draft carries the update -
+ * an entry for a mod that is not in the instance, or whose file did not change, stays
+ * exactly as written - a mod of the launcher that the allow list already names gets
+ * no hash of this instance, because the launcher delivers it in a different build
+ * for every player, a mod of the launcher cache that the allow list does not name
+ * yet is pinned from this instance and marked as not finished, and a mod that
+ * cannot be pinned at all (no file, no hash, no id) is not written down but named
+ * in the skipped list.</p>
  */
 class AllowlistWriterTest {
 	/**
@@ -390,26 +392,137 @@ class AllowlistWriterTest {
 				"der Hinweis sagt, was dem Eintrag fehlt: " + entry.hint());
 	}
 
+	/**
+	 * An updated mod is pinned anew from the file of the instance.
+	 *
+	 * <p>Der Administrator hat die Mod in seiner Instanz aktualisiert und erzeugt
+	 * danach den Entwurf: der Eintrag muss die neue Datei nennen - SHA-256, Version
+	 * und Dateiname aus der JAR der Instanz -, sonst meldet die Allowlist genau das
+	 * Update, das der Administrator ausliefert. Der Eintrag bleibt an seiner Stelle
+	 * und behält seinen optional-Marker; die Mod kommt nicht doppelt vor.</p>
+	 */
 	@Test
-	void aModThatIsNamedAlreadyKeepsItsEntry() {
-		// Der Hash ist der Beweis, dass die Datei nicht ausgetauscht wurde. Er darf
-		// nicht durch den Hash der gerade laufenden Datei ersetzt werden.
+	void anUpdatedModIsPinnedAnewFromThisInstance() {
 		ScConfig.AllowedEntry known = new ScConfig.AllowedEntry("Sodium", "sodium", null,
-				"c".repeat(64), "0.6.0", null, "sodium-0.6.0.jar", null);
+				"c".repeat(64), "0.6.0", null, "sodium-0.6.0.jar", null, true, true);
 
 		ModPackCompare.LoadedMod sodium = new ModPackCompare.LoadedMod("sodium", "Sodium",
-				"0.6.0", "d".repeat(64), "sodium-0.6.0.jar");
+				"0.7.0", "d".repeat(64), "sodium-0.7.0.jar");
 
 		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(sodium),
 				List.of(known));
 
+		assertEquals(1, entries.size(), "die aktualisierte Mod steht einmal im Entwurf");
+
 		AllowlistWriter.Entry entry = entries.get(0);
 
-		assertEquals("c".repeat(64), entry.sha256(), "der Hash der Allowlist bleibt stehen");
-		assertEquals("0.6.0", entry.version());
+		assertEquals("d".repeat(64), entry.sha256(), "der Hash der neuen Datei aus der Instanz");
+		assertEquals("0.7.0", entry.version(), "die Version der neuen Datei");
+		assertEquals("sodium-0.7.0.jar", entry.target(), "der Dateiname der neuen Datei");
+		assertTrue(entry.versionFromJar(), "die Version kommt aus der JAR");
+		assertTrue(entry.optional(), "der optional-Marker des Eintrags bleibt stehen");
 		assertTrue(entry.complete());
 	}
 
+	/**
+	 * A mod whose file did not change keeps its entry exactly as written.
+	 *
+	 * <p>Nur eine geänderte Datei bekommt einen neuen Pin. Bleibt die Datei gleich,
+	 * bleibt der Eintrag stehen - mit seinen Markern und Feldern, wie sie die
+	 * Allowlist schreibt; der Entwurf erfindet nichts um ihn herum.</p>
+	 */
+	@Test
+	void aModThatDidNotChangeKeepsItsEntryAsWritten() {
+		ScConfig.AllowedEntry known = new ScConfig.AllowedEntry("Sodium", "sodium", null,
+				"c".repeat(64), "0.6.0", "files/mods/sodium-0.6.0.jar", "sodium-0.6.0.jar",
+				null, false, true);
+
+		ModPackCompare.LoadedMod sodium = new ModPackCompare.LoadedMod("sodium", "Sodium",
+				"0.6.0", "c".repeat(64), "sodium-0.6.0.jar");
+
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(sodium),
+				List.of(known));
+
+		assertEquals(1, entries.size());
+
+		AllowlistWriter.Entry entry = entries.get(0);
+
+		assertEquals("c".repeat(64), entry.sha256());
+		assertEquals("files/mods/sodium-0.6.0.jar", entry.file(), "die Datei bleibt stehen");
+		assertFalse(entry.versionFromJar(), "der Marker bleibt, wie er geschrieben war");
+		assertTrue(entry.optional());
+	}
+
+	/**
+	 * A pack entry is refreshed from the pack - address and file name.
+	 *
+	 * <p>Hat das offizielle Pack die Mod auf eine neue Baustufe gehoben, trägt der
+	 * Entwurf Adresse und Dateiname des Packs - nie den Hash dieser Instanz.</p>
+	 */
+	@Test
+	void aPackEntryIsRefreshedFromThePack() {
+		ScConfig.AllowedEntry known = new ScConfig.AllowedEntry("Sodium", "sodium", null, null,
+				"", null, "sodium-oldbuild.jar", "https://example.invalid/sodium-old.jar");
+
+		ModPackCompare.LoadedMod sodium = new ModPackCompare.LoadedMod("sodium", "Sodium",
+				"0.7.0", "d".repeat(64), "sodium-newbuild.jar");
+		List<OfficialPack.Entry> pack = List.of(new OfficialPack.Entry("sodium", "Sodium",
+				"https://example.invalid/sodium-new.jar", "sodium-newbuild.jar"));
+
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(sodium),
+				List.of(known), pack);
+
+		assertEquals(1, entries.size(), "die Pack-Mod steht einmal im Entwurf");
+
+		AllowlistWriter.Entry entry = entries.get(0);
+
+		assertEquals("https://example.invalid/sodium-new.jar", entry.url(),
+				"die Adresse kommt aus dem Pack");
+		assertEquals("sodium-newbuild.jar", entry.target());
+		assertEquals("", entry.sha256(), "kein Hash dieser Instanz im Pack-Eintrag");
+		assertEquals("", entry.version());
+		assertTrue(entry.complete());
+	}
+
+	/**
+	 * The entry of the mod itself is never refreshed from the running game.
+	 *
+	 * <p>Sie aktualisiert sich aus ihrem eigenen Eintrag: würde der Entwurf ihren
+	 * Pin aus der laufenden Datei bauen, vergliche das Update die laufende Datei
+	 * mit ihrem eigenen Hash - und der Eintrag bliebe stehen, wie ihn der
+	 * Administrator pflegt.</p>
+	 */
+	@Test
+	void theEntryOfTheModItselfIsNotRefreshed() {
+		ScConfig.AllowedEntry known = new ScConfig.AllowedEntry("Secure Client Additions",
+				"secureclientadditions", null, "c".repeat(64), "1.2.3", null,
+				"secure-client-additions-1.2.3.jar",
+				"https://example.invalid/secure-client-additions-1.2.3.jar", true, true);
+
+		ModPackCompare.LoadedMod self = new ModPackCompare.LoadedMod("secureclientadditions",
+				"Secure Client Additions", "1.2.3", "d".repeat(64),
+				"secure-client-additions-1.2.3.jar");
+
+		List<AllowlistWriter.Entry> entries = AllowlistWriter.entries(List.of(self),
+				List.of(known));
+
+		assertEquals(1, entries.size());
+
+		AllowlistWriter.Entry entry = entries.get(0);
+
+		assertEquals("c".repeat(64), entry.sha256(),
+				"der Hash des stehenden Eintrags bleibt - nicht der der laufenden Datei");
+		assertTrue(entry.optional());
+	}
+
+	/**
+	 * A pack entry whose pack is not resolved keeps its address.
+	 *
+	 * <p>Ohne Netz löst der Entwurf das offizielle Pack nicht auf - dann darf aus
+	 * dem Adress-Eintrag kein Pin aus dieser Instanz werden: der Launcher liefert
+	 * die Mod für jeden Spieler in einer anderen Baustufe, und ein Hash von hier
+	 * würde sie alle melden.</p>
+	 */
 	@Test
 	void theAddressOfAModOfThePackIsKept() {
 		ScConfig.AllowedEntry known = new ScConfig.AllowedEntry("Sodium", "sodium", null, null,
