@@ -48,7 +48,7 @@ geladen werden.
 ### Konfiguration einrichten (einmalig)
 
 Die Mod liest ihre Konfiguration aus `SC-ModPack/main/secure-client/`. Der Stand von
-**v1.2.3** — der in-game Generator löst die Adressen der Mods des offiziellen Packs selbst auf; die Behandlung der Dateien (nur pruefen - nichts herunterladen, sperren oder loeschen), die Administratoren in
+**v1.2.4** — der in-game Generator nagelt eine aktualisierte Mod aus der Instanz neu fest und löst die Adressen der Mods des offiziellen Packs selbst auf; die Behandlung der Dateien (nur pruefen - nichts herunterladen, sperren oder loeschen), die Administratoren in
 `admins.json`, der Vergleich mit dem offiziellen Launcher für **26.3** — liegt dort
 **noch nicht**; er steckt im Patch `docs/sc-modpack.patch`
 dieses Repos. Für ein späteres Update genügt:

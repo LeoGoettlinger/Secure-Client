@@ -6,6 +6,20 @@ Spezifikation des Konfigurationsformats in [Prompt.md](Prompt.md).
 
 ## Unreleased
 
+## v1.2.4
+
+### Geaendert
+
+* **Der In-Game-Generator nagelt eine aktualisierte Mod neu fest.** Bisher uebernahm
+  der Entwurf jeden Eintrag der Allowlist unveraendert - eine Mod, die der Administrator
+  in seiner Instanz aktualisiert hatte, stand im Entwurf weiter mit dem alten Pin, und
+  der neue SHA-256 musste von Hand in die Allowlist. Jetzt wird der Eintrag einer Mod,
+  die in der Instanz liegt, aus ihrer Datei neu gebaut (SHA-256, Version, Dateiname),
+  an derselben Stelle und mit demselben `optional`-Marker. Unveraendert bleiben
+  Eintraege fuer Mods, die nicht in der Instanz liegen, Dateien, die sich nicht
+  geaendert haben, der Eintrag der Mod selbst - und eine Adresse des offiziellen
+  Packs, die nie durch den Hash einer Instanz ersetzt wird.
+
 ## v1.2.3
 
 ### Behoben
