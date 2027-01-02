@@ -224,10 +224,10 @@
     {
       "id": "architectury",
       "name": "Architectury",
-      "version": "22.1.9",
+      "version": "22.1.10",
       "versionFromJar": true,
-      "sha256": "fc30b343557d4ea139a9a32e37c02d0fe57702cdae15f781dd5e5ff4a44ccfbe",
-      "target": "architectury-fabric-22.1.9.jar"
+      "sha256": "7f87b3668731a543c4e3f2bb387e16f370dc04765dbf6d0e21c3ab7aaa763542",
+      "target": "architectury-fabric-22.1.10.jar"
     },
     {
       "id": "balm",
@@ -644,6 +644,78 @@
       "versionFromJar": true,
       "sha256": "c7600002c16e9b139da1be79b75d3215c96f350cc577bf678ce61da6e2504d46",
       "target": "xaeroworldmap-fabric-26.3-1.47.10.jar"
+    },
+    {
+      "id": "craftedcore",
+      "name": "CraftedCore",
+      "version": "8.3.2",
+      "versionFromJar": true,
+      "sha256": "e8e58f85a05c6ef275a0a426ed96967ca2ce292b9bdebc802a9118db631a6c3f",
+      "target": "craftedcore-fabric-8.3.2.jar"
+    },
+    {
+      "id": "entity_model_features",
+      "name": "Entity Model Features",
+      "version": "3.3.17",
+      "versionFromJar": true,
+      "sha256": "d4e78270aedaf20fe8756f43533f6c768f08de4b41b9be8d5855a75a3c191bbd",
+      "target": "entity_model_features-3.3.17-26.3-fabric.jar"
+    },
+    {
+      "id": "entity_texture_features",
+      "name": "Entity Texture Features",
+      "version": "7.2.11",
+      "versionFromJar": true,
+      "sha256": "ed840e36d6135f2d62dfbe19c3c68bd02287aef6805d19ed370bfd7636e54233",
+      "target": "entity_texture_features-7.2.11-26.3-fabric.jar"
+    },
+    {
+      "id": "ice_caves_backport",
+      "name": "Ice Caves Backport",
+      "version": "0.1.11.1",
+      "versionFromJar": true,
+      "sha256": "98ce5e9c41afdc8ef1433a83434c199da7c9cb29c26fbb1a8f877dc78932d710",
+      "target": "ice_caves_backport-fabric-0.1.11.1+26.3.jar"
+    },
+    {
+      "id": "iceologermod",
+      "name": "Icy foes",
+      "version": "1.0.1",
+      "versionFromJar": true,
+      "sha256": "ec4fa4ccac7e947508498f1a36599fdca688c33c549171f10607c26e0adc4ea1",
+      "target": "iceologermod-1.0.1.jar"
+    },
+    {
+      "id": "launch-command",
+      "name": "Launch Command",
+      "version": "r1.4-26.3[fabric]",
+      "versionFromJar": true,
+      "sha256": "c8fb10945a44fcdd78b03544e16e735727398da3c31e1777bcbf575d3d12dfb8",
+      "target": "launch-command-r1.4-26.3[fabric].jar"
+    },
+    {
+      "id": "mr_the_icewarrior",
+      "name": "The Ice Warrior",
+      "version": "1-r3.1-mc26.3",
+      "versionFromJar": true,
+      "sha256": "d6f90e18b8928fc0e864342d63b55fe27e7e494a0060639befc1d74dfaa9bf44",
+      "target": "the-ice-warrior-r3.1-mc26.3.jar"
+    },
+    {
+      "id": "walkers",
+      "name": "Walkers",
+      "version": "8.4.0",
+      "versionFromJar": true,
+      "sha256": "82545a7e13603ac3e004534cfc432404938cce5298e9f05c0a50fd9ea95f5cfc",
+      "target": "walkers-fabric-8.4.0.jar"
+    },
+    {
+      "id": "worldedit",
+      "name": "WorldEdit",
+      "version": "7.4.6+7648-00664b0",
+      "versionFromJar": true,
+      "sha256": "24f2338ac9d5e7205f15cdb4a118924c5d9cbd48ab0cabf8ba36b07b7d64c22b",
+      "target": "worldedit-mod-7.4.6.jar"
     }
   ],
   "resourcePacks": [
@@ -802,6 +874,12 @@
       "sha256": "a094c10a65fa8e28cf2c4494910375542da735ad4166895de771ab9d9d4a1b8b",
       "target": "§6§lCyberPvP §6§lHalloween §0§lEdition.zip",
       "file": "files/resourcepacks/§6§lCyberPvP §6§lHalloween §0§lEdition.zip"
+    },
+    {
+      "name": "Icy-Foes-FA-Compat-1.0.1.zip",
+      "sha256": "de5d8f3f1b577ffce56dcd8acfd58ba8e58930420e1472e48a89e9fecf1a1df5",
+      "target": "Icy-Foes-FA-Compat-1.0.1.zip",
+      "file": "files/resourcepacks/Icy-Foes-FA-Compat-1.0.1.zip"
     }
   ],
   "shaders": [
